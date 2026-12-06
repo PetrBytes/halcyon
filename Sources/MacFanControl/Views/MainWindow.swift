@@ -1,0 +1,102 @@
+import AppKit
+import FanControlCore
+import SwiftUI
+
+/// The main window: a sidebar on the left, the selected page on the right.
+struct MainWindow: View {
+    static let sceneID = "main"
+
+    enum Page: String, CaseIterable, Identifiable {
+        case fans = "Fans"
+        case curves = "Curves"
+        case sensors = "Sensors"
+        case settings = "Settings"
+        var id: String { rawValue }
+        var symbol: String {
+            switch self {
+            case .fans: return "fanblades"
+            case .curves: return "chart.xyaxis.line"
+            case .sensors: return "thermometer.medium"
+            case .settings: return "gearshape"
+            }
+        }
+    }
+
+    @EnvironmentObject var model: AppModel
+    @State private var page: Page? = .fans
+
+    var body: some View {
+        NavigationSplitView {
+            List(Page.allCases, selection: $page) { p in
+                Label(p.rawValue, systemImage: p.symbol).tag(p)
+            }
+            .navigationSplitViewColumnWidth(min: 160, ideal: 180)
+        } detail: {
+            VStack(spacing: 0) {
+                StatusBanners()
+                switch page ?? .fans {
+                case .fans: FansView()
+                case .curves: CurvesView()
+                case .sensors: SensorsView()
+                case .settings: SettingsView()
+                }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Picker("Profile", selection: Binding(
+                    get: { model.activeProfile.id },
+                    set: { model.selectProfile($0) })) {
+                    ForEach(model.library.profiles) { p in Text(p.name).tag(p.id) }
+                }
+                .frame(minWidth: 160)
+                .help("Active profile")
+            }
+        }
+        .frame(minWidth: 820, minHeight: 520)
+        // The app normally lives only in the menu bar. While the window is open, show it in
+        // the Dock and app switcher like a normal app.
+        .onAppear { NSApp.setActivationPolicy(.regular) }
+        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+    }
+}
+
+/// Warnings shown above every page: demo mode, missing helper, emergency, errors.
+struct StatusBanners: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.emergencyActive {
+                banner("A sensor reached the emergency temperature. All controlled fans are at full speed.",
+                       symbol: "exclamationmark.triangle.fill", color: .red)
+            }
+            if model.isMock {
+                banner("Demo mode: these fans and sensors are simulated. Nothing on your Mac is changed.",
+                       symbol: "theatermasks", color: .orange)
+            } else if !model.canControlFans {
+                HStack {
+                    banner("Fan control helper is not installed. Temperatures are shown, but fan speeds can't be changed.",
+                           symbol: "lock", color: .orange)
+                    if model.installHelper != nil {
+                        Button("Install Helper…") { model.runHelperInstall() }.padding(.trailing, 12)
+                    }
+                }
+            }
+            if let err = model.lastError {
+                HStack {
+                    banner(err, symbol: "exclamationmark.circle", color: .orange)
+                    Button("Dismiss") { model.clearError() }.padding(.trailing, 12)
+                }
+            }
+        }
+    }
+
+    private func banner(_ text: String, symbol: String, color: Color) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(color.opacity(0.15))
+    }
+}

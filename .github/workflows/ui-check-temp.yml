@@ -1,0 +1,13 @@
+# Temporary compile check for the UI branch. Removed before merge.
+name: UI compile check
+on:
+  push:
+    branches: [claude/project-thread-02ww4m]
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - run: swift build 2>&1 | tee build.log
+      - run: swift test
