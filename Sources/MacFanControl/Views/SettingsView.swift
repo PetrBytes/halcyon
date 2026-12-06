@@ -86,9 +86,18 @@ struct SettingsView: View {
             }
 
             Section("About") {
-                Text(model.isMock ? "Running with simulated hardware (demo mode)."
-                                  : (model.canControlFans ? "Fan control helper: connected"
-                                                          : "Fan control helper: not installed"))
+                HStack {
+                    Text(model.isMock ? "Running with simulated hardware (demo mode)."
+                                      : (model.canControlFans ? "Fan control helper: connected"
+                                                              : "Fan control helper: not installed"))
+                    Spacer()
+                    if !model.isMock {
+                        Button(model.canControlFans ? "Reinstall Helper…" : "Install Helper…") { model.runHelperInstall() }
+                            .disabled(model.helperBusy)
+                        Button("Uninstall Helper…", role: .destructive) { model.runHelperUninstall() }
+                            .disabled(model.helperBusy)
+                    }
+                }
                 Text("Profiles are saved in ~/Library/Application Support/MacFanControl/profiles.json")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }

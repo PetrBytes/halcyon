@@ -9,5 +9,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: swift --version
-      - run: swift build 2>&1 | tee build.log
+      - run: swift build
       - run: swift test
+      - run: ./scripts/build-release.sh

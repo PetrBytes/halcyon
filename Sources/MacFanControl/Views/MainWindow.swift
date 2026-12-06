@@ -76,10 +76,12 @@ struct StatusBanners: View {
                        symbol: "theatermasks", color: .orange)
             } else if !model.canControlFans {
                 HStack {
-                    banner("Fan control helper is not installed. Temperatures are shown, but fan speeds can't be changed.",
+                    banner("The fan control helper isn't installed (or needs an update). Temperatures are shown, but fan speeds can't be changed until you install it.",
                            symbol: "lock", color: .orange)
                     if model.installHelper != nil {
-                        Button("Install Helper…") { model.runHelperInstall() }.padding(.trailing, 12)
+                        Button(model.helperBusy ? "Installing…" : "Install Helper…") { model.runHelperInstall() }
+                            .disabled(model.helperBusy)
+                            .padding(.trailing, 12)
                     }
                 }
             }

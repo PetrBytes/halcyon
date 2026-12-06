@@ -30,8 +30,10 @@ final class AppModel: ObservableObject {
 
     let service: FanService
     let isMock: Bool
-    /// Optional hook for installing the privileged helper (set by ServiceFactory).
+    /// Hooks for installing / removing the privileged helper (set by ServiceFactory).
     let installHelper: (() throws -> Void)?
+    let uninstallHelper: (() throws -> Void)?
+    @Published private(set) var helperBusy = false
 
     private let controller = CurveController()
     private let store: ProfileStore
@@ -40,12 +42,16 @@ final class AppModel: ObservableObject {
     private var saveTask: Task<Void, Never>?
     private var lastSent: [Int: (command: FanCommand, at: Date)] = [:]
     private var lastActiveProfileID: UUID?
+    /// After a failed write (e.g. the helper's overheat protection), wait before trying again.
+    private var retryWritesAfter: Date?
 
     init(service: FanService, isMock: Bool, installHelper: (() throws -> Void)? = nil,
+         uninstallHelper: (() throws -> Void)? = nil, startupMessage: String? = nil,
          store: ProfileStore = .defaultStore()) {
         self.service = service
         self.isMock = isMock
         self.installHelper = installHelper
+        self.uninstallHelper = uninstallHelper
         self.store = store
         do {
             library = try store.load() ?? ProfileLibrary.makeDefault(sensorIDs: ["virtual.cpu.max"])
@@ -57,6 +63,7 @@ final class AppModel: ObservableObject {
         if library.activeProfile?.id != library.activeProfileID {
             library.activeProfileID = library.profiles.first?.id
         }
+        if let startupMessage { lastError = startupMessage }
     }
 
     // MARK: - Control loop
@@ -125,6 +132,8 @@ final class AppModel: ObservableObject {
             clearIOError()
             return
         }
+        if let wait = retryWritesAfter, Date() < wait { return }
+        retryWritesAfter = nil
         let toSend = commands.compactMap { cmd -> (Int, FanCommand)? in
             guard let id = Int(cmd.fanKey), let fan = fans.first(where: { $0.id == id }) else { return nil }
             return shouldSend(cmd, fan: fan) ? (id, cmd) : nil
@@ -148,6 +157,7 @@ final class AppModel: ObservableObject {
         } catch {
             setIOError(error)
             for (id, _) in toSend { lastSent[id] = nil }
+            retryWritesAfter = Date().addingTimeInterval(10)
         }
     }
 
@@ -291,12 +301,29 @@ final class AppModel: ObservableObject {
 
     // MARK: - Helper
 
-    func runHelperInstall() {
-        guard let installHelper else { return }
+    func runHelperInstall() { runHelperAction(installHelper) }
+    func runHelperUninstall() {
+        // Hand the fans back first; once the helper is gone nothing else can.
+        let service = self.service
+        io.async { try? service.setAllAuto() }
+        runHelperAction(uninstallHelper)
+    }
+
+    private func runHelperAction(_ action: (() throws -> Void)?) {
+        guard let action, !helperBusy else { return }
+        helperBusy = true
         Task {
-            do { try await onIO { try installHelper() } } catch {
-                lastError = "Helper install failed: \(error.localizedDescription)"
+            do {
+                try await onIO { try action() }
+                lastSent.removeAll()
+                if !lastErrorIsIO { lastError = nil }
+            } catch HelperInstaller.InstallError.cancelled {
+                // User clicked Cancel in the password dialog: nothing to report.
+            } catch {
+                lastError = error.localizedDescription
+                lastErrorIsIO = false
             }
+            helperBusy = false
         }
     }
 

@@ -31,7 +31,9 @@ struct MacFanControlApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor lazy var model: AppModel = {
         let made = ServiceFactory.make()
-        return AppModel(service: made.service, isMock: made.isMock, installHelper: made.installHelper)
+        return AppModel(service: made.service, isMock: made.isMock,
+                        installHelper: made.installHelper, uninstallHelper: made.uninstallHelper,
+                        startupMessage: made.startupMessage)
     }()
 
     @MainActor
