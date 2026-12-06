@@ -42,3 +42,11 @@ Run with `--mock` or `MACFANCONTROL_MOCK=1` to use `MockFanService`:
 ```sh
 swift run MacFanControl --mock
 ```
+
+## Screenshots (demo mode)
+
+| Fans | Curve editor |
+|---|---|
+| ![Fans](screenshots/fans.jpg) | ![Curves](screenshots/curves.jpg) |
+| **Sensors** | **Settings** |
+| ![Sensors](screenshots/sensors.jpg) | ![Settings](screenshots/settings.jpg) |

@@ -137,7 +137,9 @@ struct CurveEditorView: View {
                     .font(.caption.monospacedDigit().bold())
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.orange.opacity(0.2)))
-                    .position(x: min(max(p.x, plot.minX + 50), plot.maxX - 50), y: max(plot.minY + 10, p.y - 18))
+                    // Below-right of the dot, where the (rising) curve has no handles.
+                    .position(x: min(max(p.x + 48, plot.minX + 50), plot.maxX - 50),
+                              y: min(plot.maxY - 10, p.y + 20))
             }
         }
     }
