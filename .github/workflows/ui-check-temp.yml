@@ -11,13 +11,12 @@ jobs:
       - run: swift build
       - name: Screenshots
         run: |
-          .build/debug/MacFanControl --mock &
-          sleep 10
-          osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$!"') to true' || true
-          sleep 2
-          screencapture -x fans.png
-          kill %1 || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: "*.png"
+          for page in fans curves sensors settings; do
+            MACFANCONTROL_START_PAGE=$page .build/debug/MacFanControl --mock &
+            PID=$!
+            sleep 12
+            screencapture -x $page.png
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 1400 $page.png --out $page.jpg >/dev/null
+            echo "BEGIN_IMG $page"; base64 -i $page.jpg | tr -d '\n'; echo; echo "END_IMG $page"
+            kill $PID; sleep 2
+          done

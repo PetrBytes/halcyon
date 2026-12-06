@@ -23,7 +23,10 @@ struct MainWindow: View {
     }
 
     @EnvironmentObject var model: AppModel
-    @State private var page: Page? = .fans
+    // MACFANCONTROL_START_PAGE=curves opens a given page first (handy for screenshots).
+    @State private var page: Page? = Page.allCases.first {
+        $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["MACFANCONTROL_START_PAGE"]
+    } ?? .fans
 
     var body: some View {
         NavigationSplitView {
