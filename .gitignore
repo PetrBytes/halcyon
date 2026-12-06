@@ -1,6 +1,24 @@
+# Swift Package Manager
 .build/
 .swiftpm/
+Package.resolved.bak
+
+# Xcode (if anyone opens the package in Xcode)
 *.xcodeproj/xcuserdata/
+xcuserdata/
 DerivedData/
+*.xcuserstate
+
+# Release output
+build/
 dist/
+*.dmg
+
+# macOS
 .DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
