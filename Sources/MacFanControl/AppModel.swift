@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// Every second (configurable) it:
 ///   1. reads sensors and fans from the FanService on a background queue,
-///   2. asks FanController what each fan should do,
+///   2. asks CurveController what each fan should do,
 ///   3. sends only the commands that changed (plus a periodic keep-alive) back to the service.
 @MainActor
 final class AppModel: ObservableObject {
@@ -33,7 +33,7 @@ final class AppModel: ObservableObject {
     /// Optional hook for installing the privileged helper (set by ServiceFactory).
     let installHelper: (() throws -> Void)?
 
-    private let controller = FanController()
+    private let controller = CurveController()
     private let store: ProfileStore
     private let io = DispatchQueue(label: "MacFanControl.fan-io", qos: .userInitiated)
     private var loopTask: Task<Void, Never>?

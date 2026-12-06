@@ -5,7 +5,7 @@
 - `FanControlEngine` (library, pure Swift, unit tested): curves, mixing, hysteresis,
   smoothing, profiles and the JSON store. It knows nothing about SwiftUI or the SMC.
 - `MacFanControl` (executable): the SwiftUI menu bar app. It reads hardware through
-  `FanService` (from `FanControlCore`), runs `FanController` once per update, and sends the
+  `FanService` (from `FanControlCore`), runs `CurveController` once per update, and sends the
   resulting commands back to the service.
 
 ## How a fan speed is decided (each update, default once per second)

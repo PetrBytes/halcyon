@@ -35,7 +35,7 @@ public enum FanCommand: Hashable, Sendable {
 ///
 /// Call `tick` once per update with the latest sensor readings. It returns one command per fan.
 /// It remembers state between ticks (for hysteresis and smoothing), so keep one instance alive.
-public final class FanController {
+public final class CurveController {
     /// Per-curve memory.
     struct CurveState {
         var reactedTemperature: Double   // temperature the hysteresis logic last accepted

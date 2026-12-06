@@ -43,28 +43,28 @@ final class ControllerTests: XCTestCase {
         let c = FanCurve(name: "c", points: [CurvePoint(temperature: 40, percent: 0),
                                              CurvePoint(temperature: 80, percent: 100)],
                          sensorIDs: ["cpu"], hysteresis: 0, responseTime: 0)
-        let cmds = FanController().tick(profile: profile(curve: c), readings: ["cpu": 60], fans: [fan])
+        let cmds = CurveController().tick(profile: profile(curve: c), readings: ["cpu": 60], fans: [fan])
         XCTAssertEqual(cmds, [.target(fanKey: "0", rpm: 3000, percent: 50)])
     }
 
     func testFixedAndAuto() {
         let c = FanCurve.defaultCurve(sensorIDs: ["cpu"])
-        XCTAssertEqual(FanController().tick(profile: profile(curve: c, mode: .fixed), readings: [:], fans: [fan]),
+        XCTAssertEqual(CurveController().tick(profile: profile(curve: c, mode: .fixed), readings: [:], fans: [fan]),
                        [.target(fanKey: "0", rpm: 2000, percent: 25)])
-        XCTAssertEqual(FanController().tick(profile: profile(curve: c, mode: .auto), readings: [:], fans: [fan]),
+        XCTAssertEqual(CurveController().tick(profile: profile(curve: c, mode: .auto), readings: [:], fans: [fan]),
                        [.auto(fanKey: "0")])
     }
 
     func testMissingSensorFallsBackToAuto() {
         let c = FanCurve.defaultCurve(sensorIDs: ["gone"])
-        let cmds = FanController().tick(profile: profile(curve: c), readings: ["cpu": 60], fans: [fan])
+        let cmds = CurveController().tick(profile: profile(curve: c), readings: ["cpu": 60], fans: [fan])
         XCTAssertEqual(cmds, [.auto(fanKey: "0")])
     }
 
     func testEmergencyOverride() {
         var p = profile(curve: FanCurve.defaultCurve(sensorIDs: ["cpu"]), mode: .fixed)
         p.emergencyTemperature = 90
-        let ctl = FanController()
+        let ctl = CurveController()
         XCTAssertEqual(ctl.tick(profile: p, readings: ["cpu": 95], fans: [fan]),
                        [.target(fanKey: "0", rpm: 5000, percent: 100)])
         XCTAssertTrue(ctl.emergencyActive)
@@ -75,7 +75,7 @@ final class ControllerTests: XCTestCase {
                                              CurvePoint(temperature: 80, percent: 100)],
                          sensorIDs: ["cpu"], hysteresis: 3, responseTime: 0)
         let p = profile(curve: c)
-        let ctl = FanController()
+        let ctl = CurveController()
         let t0 = Date()
         _ = ctl.tick(profile: p, readings: ["cpu": 60], fans: [fan], now: t0)
         // Small drop: ignored.
@@ -94,7 +94,7 @@ final class ControllerTests: XCTestCase {
                                              CurvePoint(temperature: 80, percent: 100)],
                          sensorIDs: ["cpu"], hysteresis: 0, responseTime: 2)
         let p = profile(curve: c)
-        let ctl = FanController()
+        let ctl = CurveController()
         let t0 = Date()
         _ = ctl.tick(profile: p, readings: ["cpu": 40], fans: [fan], now: t0)
         XCTAssertEqual(ctl.curveOutputs[c.id], 0)
