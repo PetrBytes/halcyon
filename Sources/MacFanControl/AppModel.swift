@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import FanControlCore
+@preconcurrency import FanControlCore
 import FanControlEngine
 import Foundation
 import SwiftUI

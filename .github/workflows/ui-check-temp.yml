@@ -1,4 +1,4 @@
-# Temporary compile check for the UI branch. Removed before merge.
+# Temporary: build and screenshot the UI in demo mode. Removed before merge.
 name: UI compile check
 on:
   push:
@@ -8,7 +8,16 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
-      - run: swift --version
       - run: swift build
-      - run: swift test
-      - run: ./scripts/build-release.sh
+      - name: Screenshots
+        run: |
+          .build/debug/MacFanControl --mock &
+          sleep 10
+          osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$!"') to true' || true
+          sleep 2
+          screencapture -x fans.png
+          kill %1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: "*.png"
