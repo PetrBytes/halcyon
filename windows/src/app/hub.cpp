@@ -2,7 +2,9 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "../core/json.h"
 #include "../win/util.h"
@@ -34,6 +36,10 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
     if (read_file(settings_path(), text, 16 * 1024) && json::parse(text, root, {3, 32})) {
         settings_.close_to_tray = root.bool_at("closeToTray").value_or(settings_.close_to_tray);
         settings_.compact_others = root.bool_at("compactOthers").value_or(settings_.compact_others);
+        const char* sides[] = {"windowX", "windowY", "windowW", "windowH"};
+        for (int i = 0; i < 4; i++)
+            settings_.window[i] = static_cast<int>(std::clamp(root.number_at(sides[i]).value_or(0), -100000.0, 100000.0));
+        settings_.window_max = root.bool_at("windowMax").value_or(false);
     }
 
     stats.start([this] {
@@ -308,11 +314,34 @@ Settings Hub::settings() const {
 
 void Hub::save_settings(const Settings& settings) {
     std::lock_guard lock(mutex_);
-    settings_ = settings;
+    // The caller's copy may be older than the window's last move.
+    Settings next = settings;
+    std::copy(std::begin(settings_.window), std::end(settings_.window), std::begin(next.window));
+    next.window_max = settings_.window_max;
+    settings_ = next;
+    write_settings();
+}
+
+void Hub::save_window(const int rect[4], bool maximized) {
+    std::lock_guard lock(mutex_);
+    if (std::equal(rect, rect + 4, std::begin(settings_.window)) && maximized == settings_.window_max) return;
+    std::copy(rect, rect + 4, std::begin(settings_.window));
+    settings_.window_max = maximized;
+    write_settings();
+}
+
+void Hub::write_settings() {
     json::Writer w;
     w.begin_object();
-    w.field("closeToTray", settings.close_to_tray);
-    w.field("compactOthers", settings.compact_others);
+    w.field("closeToTray", settings_.close_to_tray);
+    w.field("compactOthers", settings_.compact_others);
+    if (settings_.window[2] > 0 && settings_.window[3] > 0) {
+        w.field("windowX", settings_.window[0]);
+        w.field("windowY", settings_.window[1]);
+        w.field("windowW", settings_.window[2]);
+        w.field("windowH", settings_.window[3]);
+        w.field("windowMax", settings_.window_max);
+    }
     w.end_object();
     write_file_atomic(settings_path(), w.str());
 }

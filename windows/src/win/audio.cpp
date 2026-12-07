@@ -139,6 +139,7 @@ struct AudioEngine::Impl {
         std::optional<float> volume;
         std::optional<bool> muted;
         bool make_default = false;
+        bool toggle_default = false;
     };
     struct Meta {
         std::string name;
@@ -475,6 +476,12 @@ struct AudioEngine::Impl {
 
     void apply(const Command& c) {
         for (Device& d : devices) {
+            if (c.toggle_default) {
+                if (d.endpoint != default_endpoint) continue;
+                BOOL muted = FALSE;
+                if (SUCCEEDED(d.volume->GetMute(&muted))) d.volume->SetMute(!muted, nullptr);
+                return;
+            }
             if (c.device) {
                 if (d.id != c.id) continue;
                 if (c.volume) d.volume->SetMasterVolumeLevelScalar(std::clamp(*c.volume, 0.0f, 1.0f), nullptr);
@@ -601,6 +608,12 @@ void AudioEngine::set_session(const std::string& id, std::optional<float> volume
 void AudioEngine::set_device(const std::string& id, std::optional<float> volume, std::optional<bool> muted,
                              bool make_default) {
     impl_->post({true, id, volume, muted, make_default});
+}
+
+void AudioEngine::toggle_default_mute() {
+    Impl::Command c;
+    c.toggle_default = true;
+    impl_->post(std::move(c));
 }
 
 }  // namespace hl

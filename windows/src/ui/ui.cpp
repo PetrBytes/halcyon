@@ -10,6 +10,8 @@ namespace hl::ui {
 namespace {
 constexpr uint64_t kHoldFor = 700;  // ms a slider keeps the person's value after they let go
 constexpr float kWheelStep = 72;
+constexpr uint64_t kScrollLatch = 450;  // ms the wheel stays with a page that it has just scrolled
+constexpr float kWheelNudge = 0.02f;    // of a slider's range, for each notch
 constexpr float kFast = 22, kGentle = 14;  // easing rates, per second
 }  // namespace
 
@@ -26,6 +28,7 @@ void Ui::begin_frame(uint64_t now_ms) {
     now = now_ms;
     again = false;
     hot_next_ = 0;
+    wheel_next_ = 0;
     if (map) map->clear();
     // Animation runs on a precise clock: the frames of a 240 Hz display are 4 ms apart, and
     // the millisecond tick count moves in steps of 10 to 16.
@@ -36,6 +39,7 @@ void Ui::begin_frame(uint64_t now_ms) {
 
 void Ui::end_frame() {
     hot_ = hot_next_;
+    wheel_hot_ = wheel_next_;
     // A control that vanished mid-click must not stay active for ever.
     if (in.released || !in.down) active_ = 0;
     in.pressed = in.released = false;
@@ -145,7 +149,7 @@ bool Ui::toggle(std::string_view id, const Rect& r, bool& on) {
 }
 
 bool Ui::slider(std::string_view id, const Rect& r, float& value, float meter, bool muted, float lo, float hi,
-                float home) {
+                float home, const Rect* reach) {
     uint64_t h = hash(id);
     if (map) note(id, r);
     bool over = hovered(r);
@@ -168,6 +172,20 @@ bool Ui::slider(std::string_view id, const Rect& r, float& value, float meter, b
     bool changed = false;
     float shown = std::clamp(value, lo, hi);
     auto hold = held_.find(h);
+    // A list that scrolls keeps the wheel for itself everywhere but on the slider.
+    if (reach && clipped_ && scrolls_[scroll_id_].most > 0) reach = nullptr;
+    bool wheel_here = active_ == 0 && (over || (reach && hovered(*reach)));
+    if (wheel_here) wheel_next_ = h;
+    if (wheel_here && in.wheel != 0 && wheel_hot_ == h && now >= scroll_latch_) {
+        float from = hold != held_.end() && now < hold->second.until ? hold->second.value : shown;
+        float chosen = std::clamp(from + in.wheel * kWheelNudge * (hi - lo), lo, hi);
+        chosen = std::round(chosen * 100) / 100;  // whole percents
+        changed = std::fabs(chosen - from) > 0.0005f;
+        held_[h] = {chosen, now + kHoldFor};
+        hold = held_.find(h);
+        in.wheel = 0;
+        again = true;
+    }
     if (dragging) {
         float t = x1 > x0 ? std::clamp((in.x - x0) / (x1 - x0), 0.0f, 1.0f) : 0.0f;
         float chosen = reset ? home : lo + t * (hi - lo);
@@ -248,7 +266,13 @@ float Ui::begin_scroll(std::string_view id, const Rect& view) {
     scroll_id_ = hash(id);
     scroll_view_ = view;
     Scroll& s = scrolls_[scroll_id_];
-    if (in.wheel != 0 && view.contains(in.x, in.y)) s.target = std::clamp(s.target - in.wheel * kWheelStep, 0.0f, s.most);
+    // A slider under a resting pointer takes the wheel. A page that is being scrolled keeps
+    // it, so the sliders passing under the pointer are left alone.
+    bool for_slider = wheel_hot_ != 0 && now >= scroll_latch_;
+    if (in.wheel != 0 && view.contains(in.x, in.y) && !for_slider) {
+        s.target = std::clamp(s.target - in.wheel * kWheelStep, 0.0f, s.most);
+        if (s.most > 0) scroll_latch_ = now + kScrollLatch;
+    }
     // The page glides to where the wheel sent it instead of jumping a notch at a time.
     if (s.offset != s.target) {
         s.offset += (s.target - s.offset) * (1 - std::exp(-kGentle * dt));

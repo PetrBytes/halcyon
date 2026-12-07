@@ -38,6 +38,9 @@ user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t,
 user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
 user32.ClientToScreen.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 user32.GetClientRect.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_uint]
 user32.GetDC.restype = ctypes.c_void_p
 user32.GetDC.argtypes = [ctypes.c_void_p]
 user32.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
@@ -75,6 +78,7 @@ def grab(left: int, top: int, width: int, height: int, path: str):
 
 WM_CLOSE, WM_KEYDOWN, WM_CHAR = 0x0010, 0x0100, 0x0102
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL = 0x0200, 0x0201, 0x0202, 0x020A
+WM_MBUTTONUP, WM_TRAY, NIN_SELECT, VK_ESCAPE = 0x0208, 0x8000 + 2, 0x0400, 0x1B
 
 
 class Window:
@@ -91,6 +95,13 @@ class Window:
 
     def visible(self) -> bool:
         return bool(self.hwnd) and bool(user32.IsWindowVisible(self.hwnd))
+
+    def shown(self, timeout: float = 8.0) -> bool:
+        """Waits for the window to be on screen."""
+        deadline = time.monotonic() + timeout
+        while not self.visible() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return self.visible()
 
     def spots(self) -> dict:
         """Control id -> (x, y, width, height, reachable), in the window's own pixels."""
@@ -156,6 +167,32 @@ class Window:
         self.move(x, y)
         user32.PostMessageW(self.hwnd, WM_MOUSEWHEEL, (notches * 120) << 16 & 0xFFFFFFFF, 0)
 
+    def wheel_at_rest(self, notches: int, x: float, y: float):
+        """The wheel after the pointer has sat still for a moment, as a hand does it."""
+        self.move(x, y)
+        time.sleep(0.15)
+        user32.PostMessageW(self.hwnd, WM_MOUSEWHEEL, (notches * 120) << 16 & 0xFFFFFFFF, 0)
+
+    def key(self, code: int):
+        user32.PostMessageW(self.hwnd, WM_KEYDOWN, code, 0)
+
+    def tray(self, event: int):
+        """What the tray icon tells the main window: a click, a middle click."""
+        user32.PostMessageW(self.hwnd, WM_TRAY, 0, event)
+
+    def client_height(self) -> int:
+        size = ctypes.wintypes.RECT()
+        user32.GetClientRect(self.hwnd, ctypes.byref(size))
+        return size.bottom
+
+    def place(self, left: int, top: int, width: int, height: int):
+        user32.SetWindowPos(self.hwnd, None, left, top, width, height, 0x0014)  # no z-order change, no activation
+
+    def frame(self):
+        box = ctypes.wintypes.RECT()
+        user32.GetWindowRect(self.hwnd, ctypes.byref(box))
+        return box.left, box.top, box.right - box.left, box.bottom - box.top
+
     def type(self, text: str):
         for character in text:
             user32.PostMessageW(self.hwnd, WM_CHAR, ord(character), 0)
@@ -177,6 +214,23 @@ class Window:
 
 def volume_of(audio: dict, session_id: str):
     return next((s["volume"] for s in audio.get("sessions", []) if s.get("id") == session_id), None)
+
+
+def latest_audio(session, known: dict, wait: float = 0.4) -> dict:
+    """The newest state of the mixer that the Mac has been sent: `known` unless more arrived."""
+    deadline = time.monotonic() + wait
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return known
+        try:
+            message = session.read(left)
+        except TimeoutError:
+            return known
+        if message is None:
+            return known
+        if message.get("t") == "audio":
+            known = message
 
 
 def scenario(check: Checks, exe: str, folder: str, port: int, shots, apps: list):
@@ -294,6 +348,8 @@ def scenario(check: Checks, exe: str, folder: str, port: int, shots, apps: list)
           0 < stats.get("ramUsed", 0) <= stats["ramTotal"] and len(stats.get("cores", [])) == info.get("cores"), stats)
     check("the process list arrives", len(procs.get("list", [])) >= 5 and all("name" in p for p in procs["list"]),
           procs.get("list", [])[:3])
+    check("its first list already says which programs are busy", any(p.get("cpu", 0) > 0 for p in procs.get("list", [])),
+          procs.get("list", [])[:3])
     devices, sessions = audio.get("devices", []), audio.get("sessions", [])
     check("the mixer arrives, with one default output",
           bool(devices) and sum(1 for d in devices if d.get("default")) == 1 and
@@ -302,6 +358,7 @@ def scenario(check: Checks, exe: str, folder: str, port: int, shots, apps: list)
     session.send({"t": "sub", "stats": True, "audio": True})
     time.sleep(0.5)
     main.snap("11-linked")
+    state = audio  # the newest mixer the Mac has been sent
 
     # --- one volume, moved from each side and put back
     target = next((s for s in sessions if s.get("name") == "System sounds"), sessions[0] if sessions else None)
@@ -315,6 +372,7 @@ def scenario(check: Checks, exe: str, folder: str, port: int, shots, apps: list)
         session.send({"t": "set", "target": "session", "id": target["id"], "volume": nudged})
         seen = session.expect("audio", lambda m: abs((volume_of(m, target["id"]) or -1) - nudged) < 0.006)
         check("a volume changed from the Mac is applied by Windows and reported back", seen is not None)
+        state = seen or state
         time.sleep(0.5)
         main.snap("12-volume-from-mac")
         spots = main.spots()
@@ -323,14 +381,102 @@ def scenario(check: Checks, exe: str, folder: str, port: int, shots, apps: list)
             main.drag_slider(slider, nudged, dragged)
             seen = session.expect("audio", lambda m: abs((volume_of(m, target["id"]) or -1) - dragged) < 0.02)
             check("a slider dragged on the PC reaches the Mac", seen is not None, volume_of(seen or {}, target["id"]))
+            state = seen or state
             time.sleep(0.3)
             main.snap("13-volume-from-pc")
         else:
             print("skip  the slider for " + target["name"] + " is not on screen")
         time.sleep(0.8)  # past the moment in which the slider still shows what was dragged
+        spots = main.spots()
+        if slider in spots and spots[slider][4]:
+            x, y, w, h, _ = spots[slider]
+            state = latest_audio(session, state)
+            base = volume_of(state, target["id"])
+            notches = -2 if base > 0.5 else 2
+            wheeled = round(base + notches * 0.02, 2)
+            main.wheel_at_rest(notches, x + w / 2, y + h / 2)
+            seen = session.expect("audio", lambda m: abs((volume_of(m, target["id"]) or -1) - wheeled) < 0.011)
+            check("the wheel over a slider moves it two percent a notch", seen is not None,
+                  (base, wheeled, volume_of(latest_audio(session, state), target["id"])))
+            time.sleep(0.8)
         session.send({"t": "set", "target": "session", "id": target["id"], "volume": original})
         seen = session.expect("audio", lambda m: abs((volume_of(m, target["id"]) or -1) - original) < 0.006)
         check("the volume is back where it was", seen is not None)
+        state = seen or state
+
+    # --- the tray icon
+    def muted_of(message):
+        return next((d.get("muted") for d in message.get("devices", []) if d.get("default")), None)
+
+    state = latest_audio(session, state)
+    was_muted = muted_of(state)
+    main.tray(WM_MBUTTONUP)
+    flipped = session.expect("audio", lambda m: muted_of(m) == (not was_muted))
+    main.tray(WM_MBUTTONUP)
+    back = session.expect("audio", lambda m: muted_of(m) == was_muted)
+    if back is None:  # never leave the PC's sound the other way round
+        for device in state.get("devices", []):
+            if device.get("default"):
+                session.send({"t": "set", "target": "device", "id": device["id"], "muted": bool(was_muted)})
+    check("a middle click on the tray icon mutes the sound, and another brings it back",
+          flipped is not None and back is not None, was_muted)
+
+    # --- the tray mixer, with the Mac still watching
+    main.close()
+    time.sleep(0.6)
+    check("closing the window keeps the app running in the tray", not main.visible() and app.poll() is None)
+    main.tray(NIN_SELECT)
+    spots = flyout.wait(lambda s: any(c.endswith(":vol") for c in s), 6)
+    check("a click on the tray icon opens the tray mixer", flyout.visible() and any(c.endswith(":vol") for c in spots),
+          sorted(spots))
+    time.sleep(0.6)
+    flyout.snap("15-flyout")
+    row = "app:" + target["id"] + ":vol" if target else None
+    if row and row in spots and spots[row][4]:
+        x, y, w, h, _ = spots[row]
+        state = latest_audio(session, state)
+        base = volume_of(state, target["id"])
+        notches = -1 if base > 0.5 else 1
+        wheeled = round(base + notches * 0.02, 2)
+        flyout.wheel_at_rest(notches, x + w / 2, y - 10)  # on the row's name, above the slider itself
+        seen = session.expect("audio", lambda m: abs((volume_of(m, target["id"]) or -1) - wheeled) < 0.011)
+        check("in the tray mixer the wheel works anywhere on a row", seen is not None,
+              (base, wheeled, volume_of(latest_audio(session, state), target["id"])))
+        time.sleep(0.3)
+        flyout.snap("16-flyout-wheel")
+        session.send({"t": "set", "target": "session", "id": target["id"], "volume": original})
+        seen = session.expect("audio", lambda m: abs((volume_of(m, target["id"]) or -1) - original) < 0.006)
+        check("and that volume is back where it was too", seen is not None)
+    else:
+        print("skip  no row to try the wheel on in the tray mixer")
+
+    def outputs(spots):
+        return [c for c in spots if c.startswith("out:")]
+
+    if "fly:outputs" in spots:
+        tall = flyout.client_height()
+        flyout.click("fly:outputs")
+        opened = flyout.wait(lambda s: outputs(s))
+        time.sleep(0.5)
+        check("Switch output unfolds the other outputs, and the tray mixer grows to fit",
+              bool(outputs(opened)) and flyout.client_height() > tall, (outputs(opened), tall, flyout.client_height()))
+        flyout.snap("17-flyout-switch-output")
+        flyout.click("fly:outputs")
+        check("and folds away again", not outputs(flyout.wait(lambda s: not outputs(s))))
+        flyout.click("fly:outputs")
+        flyout.wait(lambda s: outputs(s))
+    else:
+        print("skip  this PC has one output, so there is nothing to switch to")
+    flyout.key(VK_ESCAPE)
+    time.sleep(0.5)
+    check("Esc puts the tray mixer away", not flyout.visible())
+    main.tray(NIN_SELECT)
+    spots = flyout.wait(lambda s: "fly:open" in s and not outputs(s))
+    check("it comes back folded up", flyout.visible() and not outputs(spots), outputs(spots))
+    time.sleep(0.3)
+    flyout.click("fly:open")
+    check("its button opens the full window", bool(main.wait(lambda s: "nav:mixer" in s)) and main.visible())
+    time.sleep(0.3)
 
     # --- removing the Mac
     main.click("nav:link")
@@ -345,35 +491,39 @@ def scenario(check: Checks, exe: str, folder: str, port: int, shots, apps: list)
     again = Session(mac, port) if not _refuses(port) else None
     check("the removed Mac can't connect again", again is None or not again.ok, None if again is None else again.hello)
 
-    # --- the tray
-    main.close()
-    time.sleep(0.6)
-    check("closing the window keeps the app running in the tray", not main.visible() and app.poll() is None)
-    subprocess.run([exe, "--data-dir", folder, "--quit"], check=False)
-    try:
-        app.wait(5)
-    except subprocess.TimeoutExpired:
-        pass
-    check("the app quits when asked", app.poll() is not None)
+    # --- the window remembers where it was left
+    def quit_app(running):
+        subprocess.run([exe, "--data-dir", folder, "--quit"], check=False)
+        try:
+            running.wait(5)
+        except subprocess.TimeoutExpired:
+            pass
+        return running.poll() is not None
 
-    app = launch("--tray", "--flyout")
-    spots = flyout.wait(lambda s: any(c.endswith(":vol") for c in s), 8)
-    check("the tray mixer opens with its sliders", flyout.visible() and any(c.endswith(":vol") for c in spots), sorted(spots))
+    main.place(180, 140, 1180, 800)
+    time.sleep(0.3)
+    placed = main.frame()
+    check("the app quits when asked", quit_app(app))
+    app = launch("--page", "settings")
+    main.wait(lambda s: "set:tray" in s, 8)
     time.sleep(0.6)
-    flyout.snap("15-flyout")
+    check("the window opens where it was left", main.visible() and main.frame() == placed, (placed, main.frame()))
+    main.snap("18-settings")
+    check("the app quits again", quit_app(app))
+
+    # --- started the way Windows starts it, plus the tray mixer
+    app = launch("--tray", "--flyout")
+    flyout.shown()  # the map on disk is still the one from the run before
+    time.sleep(0.5)
+    spots = flyout.wait(lambda s: any(c.endswith(":vol") for c in s), 8)
+    check("started in the tray, only the tray mixer shows",
+          flyout.visible() and not main.visible() and any(c.endswith(":vol") for c in spots), sorted(spots))
     first = next((c for c in spots if c.endswith(":vol")), None)
     if first:
         flyout.hover(first)
-        time.sleep(0.25)
-        flyout.snap("16-flyout-hover")
-    flyout.click("fly:open")
-    check("its button opens the full window", main.wait(lambda s: "nav:mixer" in s) and main.visible())
-    subprocess.run([exe, "--data-dir", folder, "--quit"], check=False)
-    try:
-        app.wait(5)
-    except subprocess.TimeoutExpired:
-        pass
-    check("the app quits again", app.poll() is not None)
+        time.sleep(0.3)
+        flyout.snap("19-flyout-hover")
+    check("and it quits", quit_app(app))
 
 
 def _refuses(port: int) -> bool:

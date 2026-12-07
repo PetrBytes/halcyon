@@ -169,14 +169,58 @@ private:
         }
         int width = static_cast<int>(1060 * main_.scale), height = static_cast<int>(740 * main_.scale);
         SetWindowPos(main_.hwnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if (options_.shots_dir.empty()) restore_window();
         return true;
+    }
+
+    /// Puts the main window back where it was closed, when that place is still on a screen.
+    void restore_window() {
+        Settings saved = hub_.settings();
+        if (saved.window[2] <= 0 || saved.window[3] <= 0) return;
+        WINDOWPLACEMENT place{};
+        place.length = sizeof place;
+        place.showCmd = SW_HIDE;
+        place.rcNormalPosition = {saved.window[0], saved.window[1], saved.window[0] + saved.window[2],
+                                  saved.window[1] + saved.window[3]};
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof monitor;
+        HMONITOR screen = MonitorFromRect(&place.rcNormalPosition, MONITOR_DEFAULTTONULL);
+        RECT seen{};
+        if (!screen || !GetMonitorInfoW(screen, &monitor) ||
+            !IntersectRect(&seen, &monitor.rcWork, &place.rcNormalPosition) || seen.right - seen.left < 120 ||
+            seen.bottom - seen.top < 60)
+            return;
+        // Twice: moving to a screen with another scale resizes the window on the way there.
+        SetWindowPlacement(main_.hwnd, &place);
+        SetWindowPlacement(main_.hwnd, &place);
+        open_maximized_ = saved.window_max;
+    }
+
+    /// Notes where the main window is, for the next start.
+    void remember_window() {
+        if (!options_.shots_dir.empty() || !IsWindowVisible(main_.hwnd)) return;
+        WINDOWPLACEMENT place{};
+        place.length = sizeof place;
+        if (!GetWindowPlacement(main_.hwnd, &place)) return;
+        const RECT& r = place.rcNormalPosition;
+        const int rect[4] = {static_cast<int>(r.left), static_cast<int>(r.top), static_cast<int>(r.right - r.left),
+                             static_cast<int>(r.bottom - r.top)};
+        bool maximized = place.showCmd == SW_SHOWMAXIMIZED ||
+                         (place.showCmd == SW_SHOWMINIMIZED && (place.flags & WPF_RESTORETOMAXIMIZED) != 0);
+        hub_.save_window(rect, maximized);
+    }
+
+    void quit() {
+        remember_window();
+        DestroyWindow(main_.hwnd);
     }
 
     View* view_of(HWND hwnd) { return hwnd == main_.hwnd ? &main_ : hwnd == flyout_.hwnd ? &flyout_ : nullptr; }
 
     void show_main() {
         if (IsIconic(main_.hwnd)) ShowWindow(main_.hwnd, SW_RESTORE);
-        ShowWindow(main_.hwnd, SW_SHOW);
+        ShowWindow(main_.hwnd, open_maximized_ ? SW_SHOWMAXIMIZED : SW_SHOW);
+        open_maximized_ = false;
         SetForegroundWindow(main_.hwnd);
         update_activity();
     }
@@ -185,6 +229,7 @@ private:
         if (!IsWindowVisible(flyout_.hwnd)) return;
         ShowWindow(flyout_.hwnd, SW_HIDE);
         flyout_hidden_at_ = now_ms();
+        pages_.flyout_closed();
         update_activity();
     }
 
@@ -300,7 +345,7 @@ private:
         }
         if (pages_.wants_quit) {
             pages_.wants_quit = false;
-            DestroyWindow(main_.hwnd);
+            quit();
             return;
         }
         if (pages_.page != shown_page_ || pages_.pairing_open() != shown_pairing_) update_activity();
@@ -463,7 +508,7 @@ private:
             pages_.start_pairing();
             show_main();
             break;
-        case MenuQuit: DestroyWindow(main_.hwnd); break;
+        case MenuQuit: quit(); break;
         default: break;
         }
     }
@@ -607,8 +652,12 @@ private:
             if (!is_main && LOWORD(wparam) == WA_INACTIVE) hide_flyout();
             break;
         case WM_SHOWWINDOW: update_activity(); break;
+        case WM_ENDSESSION:
+            if (is_main && wparam) remember_window();
+            return 0;
         case WM_CLOSE:
             if (is_main) {
+                remember_window();
                 if (hub_.settings().close_to_tray && tray_added_) {
                     ShowWindow(hwnd, SW_HIDE);
                     update_activity();
@@ -634,13 +683,14 @@ private:
             return 0;
         case kMsgShow: show_main(); return 0;
         case kMsgQuit:
-            DestroyWindow(main_.hwnd);
+            quit();
             return 0;
         case kMsgTray:
             switch (LOWORD(lparam)) {
             case NIN_SELECT:
             case NIN_KEYSELECT: toggle_flyout(); break;
             case WM_LBUTTONDBLCLK: show_main(); break;
+            case WM_MBUTTONUP: hub_.audio.toggle_default_mute(); break;
             case WM_CONTEXTMENU: tray_menu(GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam)); break;
             default: break;
             }
@@ -663,6 +713,7 @@ private:
     uint64_t flyout_hidden_at_ = 0;
     float flyout_height_ = 420;
     bool bench_done_ = false, rested_ = false;
+    bool open_maximized_ = false;  // the main window was closed maximized, and hasn't been shown yet
     int bench_frames_ = 0;
     double bench_start_ = 0, bench_cpu_ = 0;
     Page shown_page_ = Page::Mixer;

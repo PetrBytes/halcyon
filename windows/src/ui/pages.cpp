@@ -279,7 +279,8 @@ void Pages::row(Ui& ui, const Rect& r, Row& row, bool compact) {
         g.text(amount, pct, amount_ink, Font::Caption, Align::Right);
         slide = {left, r.y + 28, right - left, 20};
     }
-    row.volume_changed = ui.slider(row.id + ":vol", slide, row.volume, row.meter, row.muted, 0, 1, 1);
+    row.volume_changed = ui.slider(row.id + ":vol", slide, row.volume, row.meter, row.muted, 0, 1, 1,
+                                   compact ? &r : nullptr);
     row.mute_clicked = ui.mute_button(row.id + ":mute", mute, row.volume, row.muted);
 }
 
@@ -307,8 +308,12 @@ void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
         size_t others = a.devices.size() - 1;
         bool open = !compact && others > 0 && !settings_.compact_others;
         if (!compact) section(ui, x, y, w, L"Output", others ? fmt(L"%zu devices", a.devices.size()) : std::wstring());
-        float fold_h = (!compact && others > 0) ? 42.0f : 0.0f;
-        Rect c{x, y, w, row_h * (1 + (open ? static_cast<float>(others) : 0.0f)) + fold_h};
+        // The window lists the other outputs in full. The tray mixer only offers to switch to one.
+        const float pick_h = 40;
+        bool switching = compact && others > 0 && switch_open_;
+        float fold_h = others == 0 ? 0.0f : compact ? 30.0f : 42.0f;
+        float list_h = open ? row_h * static_cast<float>(others) : switching ? pick_h * static_cast<float>(others) + 6 : 0.0f;
+        Rect c{x, y, w, row_h + fold_h + list_h};
         ui.card(c);
         float at = c.y;
         auto device_row = [&](const AudioDevice& d, bool is_main) {
@@ -327,7 +332,44 @@ void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
             at += row_h;
         };
         device_row(*primary, true);
-        if (fold_h > 0) {
+        if (fold_h > 0 && compact) {
+            divider(at);
+            Rect fold{x, at, w, fold_h};
+            if (ui.click("fly:outputs", fold)) {
+                switch_open_ = !switch_open_;
+                ui.again = true;
+            }
+            float lit = ui.ease("fly:outputs:over", ui.hovered(fold) ? 1.0f : 0.0f, 20);
+            g.fill({fold.x + 5, fold.y + 3, fold.w - 10, fold.h - 6}, {1, 1, 1, 0.05f * lit}, 7);
+            g.text(L"Switch output", {x + 14, at, w - 60, fold_h}, theme::text_dim, Font::Caption);
+            g.text(switching ? glyph::chevron_up : glyph::chevron_down, {x + w - 40, at, 28, fold_h}, theme::text_dim,
+                   Font::IconSmall, Align::Center);
+            at += fold_h;
+            if (switching) {
+                for (const AudioDevice& d : a.devices) {
+                    if (&d == primary) continue;
+                    Rect pick{x, at, w, pick_h};
+                    std::string id = "out:" + d.id;
+                    if (ui.click(id, pick)) {
+                        hub_.set_device(d.id, std::nullopt, std::nullopt, true);
+                        switch_open_ = false;
+                        ui.again = true;
+                    }
+                    float over = ui.ease(id + ":over", ui.hovered(pick) ? 1.0f : 0.0f, 20);
+                    g.fill({pick.x + 5, pick.y + 2, pick.w - 10, pick.h - 4}, {1, 1, 1, 0.06f * over}, 8);
+                    ui.tile({x + 14, at + 7, 26, 26}, device_icon(d.name), theme::text_dim);
+                    std::wstring name, detail;
+                    split_device(d.name, name, detail);
+                    if (detail.empty()) {
+                        g.text(name, {x + 50, at, w - 64, pick_h}, theme::text, Font::Body);
+                    } else {
+                        g.text(name, {x + 50, at + 3, w - 64, 18}, theme::text, Font::Body);
+                        g.text(detail, {x + 50, at + 20, w - 64, 16}, theme::text_faint, Font::Caption);
+                    }
+                    at += pick_h;
+                }
+            }
+        } else if (fold_h > 0) {
             divider(at);
             Rect fold{x, at, w, fold_h};
             if (ui.click("mixer:others", fold)) {
@@ -832,6 +874,30 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         hub_.save_settings(settings_);
     }
     y += c.h + 24;
+
+    section(ui, x, y, w, L"Shortcuts");
+    {
+        struct Tip {
+            const wchar_t* what;
+            const wchar_t* does;
+        };
+        static const Tip tips[] = {{L"Click the tray icon", L"Opens the mixer"},
+                                   {L"Double-click the tray icon", L"Opens this window"},
+                                   {L"Middle-click the tray icon", L"Mutes or unmutes the sound"},
+                                   {L"Scroll over a slider", L"Changes its volume a little at a time"},
+                                   {L"Double-click a slider", L"Puts it back to 100%"}};
+        const float line = 32;
+        Rect tip_card{x, y, w, line * static_cast<float>(std::size(tips)) + 16};
+        ui.card(tip_card);
+        float at = tip_card.y + 8;
+        for (size_t i = 0; i < std::size(tips); i++) {
+            if (i > 0) g.fill({x + 18, at, w - 36, 1}, theme::divider);
+            g.text(tips[i].what, {x + 18, at, w * 0.45f, line}, theme::text);
+            g.text(tips[i].does, {x + w * 0.45f, at, w * 0.55f - 18, line}, theme::text_dim, Font::Body, Align::Right);
+            at += line;
+        }
+        y += tip_card.h + 24;
+    }
 
     section(ui, x, y, w, L"About");
     Rect about{x, y, w, 76};

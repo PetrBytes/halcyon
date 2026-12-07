@@ -69,6 +69,8 @@ public:
     void set_session(const std::string& id, std::optional<float> volume, std::optional<bool> muted);
     void set_device(const std::string& id, std::optional<float> volume, std::optional<bool> muted,
                     bool make_default);
+    /// Mutes the default output, or unmutes it. Works while nobody is looking at the mixer.
+    void toggle_default_mute();
 
 private:
     struct Impl;

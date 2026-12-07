@@ -34,6 +34,8 @@ public:
     bool linked() const { return !link_.sessions.empty(); }
     /// The link changed (a Mac paired, connected, left): read it again on the next refresh.
     void link_changed() { link_stale_ = true; }
+    /// The tray mixer was put away: it opens folded up the next time.
+    void flyout_closed() { switch_open_ = false; }
     /// Something on the mixer is moving by itself (a level meter), so it needs drawing again.
     bool lively() const { return lively_; }
     std::wstring status_line() const;
@@ -83,6 +85,7 @@ private:
     History cpu_, gpu_, ram_, rx_, tx_;
     uint64_t stats_seen_ = 0;
     int proc_sort_ = 0;
+    bool switch_open_ = false;  // "Switch output" is unfolded in the tray mixer
 
     std::string code_;                 // the digits typed so far
     int code_tries_ = 0;               // tries left when the code was last looked at

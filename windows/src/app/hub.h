@@ -19,6 +19,10 @@ namespace hl {
 struct Settings {
     bool close_to_tray = true;
     bool compact_others = true;  // "Other outputs" folded away on the Mixer page
+    // Where the main window was left: left, top, width and height in pixels. No size until
+    // the window has been closed once. Kept by `save_window`, not by `save_settings`.
+    int window[4] = {};
+    bool window_max = false;
 };
 
 class Hub final : public LinkSource {
@@ -44,6 +48,7 @@ public:
 
     Settings settings() const;
     void save_settings(const Settings& settings);
+    void save_window(const int rect[4], bool maximized);
     static bool autostart();
     static void set_autostart(bool on);
 
@@ -66,6 +71,7 @@ public:
 
 private:
     void apply_demand();
+    void write_settings();  // with `mutex_` held
 
     std::function<void(int)> notify_;
     std::atomic<bool> ui_mixer_{false}, ui_stats_{false};

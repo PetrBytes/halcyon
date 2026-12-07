@@ -124,8 +124,10 @@ public:
     /// as a glow inside the filled part. True on every frame the person moved it. While it was
     /// touched recently the slider shows what the person chose rather than `value`, so a late
     /// update can't yank it back. Double-click puts it back to `home` when that is in range.
+    /// The mouse wheel moves it two hundredths a notch while the pointer rests on it, or
+    /// anywhere in `reach` when one is given (a whole row of the tray mixer).
     bool slider(std::string_view id, const Rect& r, float& value, float meter, bool muted = false, float lo = 0,
-                float hi = 1, float home = -100);
+                float hi = 1, float home = -100, const Rect* reach = nullptr);
     /// The round speaker button at the end of a mixer row.
     bool mute_button(std::string_view id, const Rect& r, float volume, bool muted);
     /// Three small bars that dance with the sound level.
@@ -151,6 +153,9 @@ private:
     };
 
     uint64_t hot_ = 0, active_ = 0, hot_next_ = 0;
+    // The slider the pointer rested on in the frame before: the wheel is its, not the page's.
+    uint64_t wheel_hot_ = 0, wheel_next_ = 0;
+    uint64_t scroll_latch_ = 0;  // until then the wheel keeps scrolling, whatever passes under it
     uint64_t last_press_id_ = 0, last_press_at_ = 0;
     double last_frame_ = 0;
     std::unordered_map<uint64_t, float> eased_;

@@ -14,6 +14,10 @@ tray, and samples only what a window or a connected Mac is looking at.
   not code-signed): choose **More info**, then **Run anyway**.
 - Click the tray icon for the mixer; right-click it for the menu. **Settings** has
   "Start with Windows".
+- In the tray mixer, **Switch output** changes which speakers or headphones Windows plays
+  through. Scrolling over a row changes its volume two percent at a time, a double-click
+  on a slider puts it back to 100%, and a middle click on the tray icon mutes or unmutes
+  the sound.
 - To let a Mac connect: **Link › Pair a Mac**, then on the Mac open Halcyon's **PC Link**
   page, click **Pair a PC** and choose this PC. The Mac shows a 12-digit code; type it
   into the PC. Windows asks once to allow the app through the firewall on private networks.

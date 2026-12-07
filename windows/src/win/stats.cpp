@@ -572,6 +572,7 @@ void StatsEngine::run() {
             std::lock_guard lock(mutex_);
             if (!stats) stats_.reset();
             if (!procs) procs_.reset();
+            if (!procs) impl_->procs_time = 0;
         }
         if (!stats && !procs) {
             active = false;
@@ -586,6 +587,9 @@ void StatsEngine::run() {
             active = true;
             next = t + 500;
         }
+        // A first look at the programs that is never shown: processor use is the difference
+        // between two looks, and one alone would say that every program is idle.
+        if (procs && impl_->procs_time == 0) impl_->sample_procs(info_);
         if (t < next) {
             WaitForSingleObject(impl_->wake, static_cast<DWORD>(next - t));
             continue;
@@ -595,7 +599,7 @@ void StatsEngine::run() {
         std::shared_ptr<StatsSnapshot> s;
         std::shared_ptr<ProcsSnapshot> p;
         if (stats) s = impl_->sample_stats(info_);
-        if (procs && (round % 2 == 1 || impl_->procs_time == 0)) p = impl_->sample_procs(info_);
+        if (procs && round % 2 == 1) p = impl_->sample_procs(info_);
         {
             std::lock_guard lock(mutex_);
             if (s) stats_ = s;
