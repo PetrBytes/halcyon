@@ -70,6 +70,11 @@ struct Input {
     bool released = false;  // came up since the last frame
     float wheel = 0;        // notches since the last frame, up is positive
     std::wstring typed;     // characters since the last frame
+    struct Key {
+        unsigned vk;    // virtual-key code
+        unsigned mods;  // MOD_ flags held with it: Alt 1, Ctrl 2, Shift 4, Windows key 8
+    };
+    std::vector<Key> keys;  // keys pressed since the last frame
 };
 
 enum class ButtonKind { Plain, Primary, Danger, Quiet };

@@ -39,6 +39,12 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
         settings_.close_to_tray = root.bool_at("closeToTray").value_or(settings_.close_to_tray);
         settings_.compact_others = root.bool_at("compactOthers").value_or(settings_.compact_others);
         settings_.hotkey = root.bool_at("mixerShortcut").value_or(settings_.hotkey);
+        double mods = root.number_at("mixerShortcutMods").value_or(-1), key = root.number_at("mixerShortcutKey").value_or(-1);
+        if (mods >= 0 && mods <= 15 && key >= 0 && key <= 255 &&
+            valid_shortcut(static_cast<unsigned>(mods), static_cast<unsigned>(key))) {
+            settings_.hotkey_mods = static_cast<unsigned>(mods);
+            settings_.hotkey_key = static_cast<unsigned>(key);
+        }
         const char* sides[] = {"windowX", "windowY", "windowW", "windowH"};
         for (int i = 0; i < 4; i++)
             settings_.window[i] = static_cast<int>(std::clamp(root.number_at(sides[i]).value_or(0), -100000.0, 100000.0));
@@ -348,6 +354,8 @@ void Hub::write_settings() {
     w.field("closeToTray", settings_.close_to_tray);
     w.field("compactOthers", settings_.compact_others);
     w.field("mixerShortcut", settings_.hotkey);
+    w.field("mixerShortcutMods", static_cast<int>(settings_.hotkey_mods));
+    w.field("mixerShortcutKey", static_cast<int>(settings_.hotkey_key));
     if (settings_.window[2] > 0 && settings_.window[3] > 0) {
         w.field("windowX", settings_.window[0]);
         w.field("windowY", settings_.window[1]);

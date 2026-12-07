@@ -23,6 +23,44 @@ namespace {
 
 using Pair = LinkStatus::Pair;
 
+/// "Ctrl + Alt + M": modifiers in the order Windows writes them, then the key's own name.
+std::wstring shortcut_text(unsigned mods, unsigned vk) {
+    std::wstring out;
+    if (mods & MOD_WIN) out += L"Win + ";
+    if (mods & MOD_CONTROL) out += L"Ctrl + ";
+    if (mods & MOD_ALT) out += L"Alt + ";
+    if (mods & MOD_SHIFT) out += L"Shift + ";
+    if (vk == 0) return out + L"…";
+    if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return out + static_cast<wchar_t>(vk);
+    if (vk >= VK_F1 && vk <= VK_F24) return out + L"F" + std::to_wstring(vk - VK_F1 + 1);
+    switch (vk) {
+    case VK_SPACE: return out + L"Space";
+    case VK_PRIOR: return out + L"Page Up";
+    case VK_NEXT: return out + L"Page Down";
+    case VK_END: return out + L"End";
+    case VK_HOME: return out + L"Home";
+    case VK_LEFT: return out + L"Left";
+    case VK_UP: return out + L"Up";
+    case VK_RIGHT: return out + L"Right";
+    case VK_DOWN: return out + L"Down";
+    case VK_INSERT: return out + L"Insert";
+    case VK_DELETE: return out + L"Delete";
+    case VK_PAUSE: return out + L"Pause";
+    case VK_SNAPSHOT: return out + L"Print Screen";
+    case VK_VOLUME_MUTE: return out + L"Mute";
+    case VK_VOLUME_DOWN: return out + L"Volume Down";
+    case VK_VOLUME_UP: return out + L"Volume Up";
+    case VK_MEDIA_PLAY_PAUSE: return out + L"Play/Pause";
+    default: break;
+    }
+    // Everything else as this keyboard's layout names it (punctuation, the number pad).
+    if (UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) {
+        wchar_t name[64];
+        if (GetKeyNameTextW(static_cast<LONG>(scan << 16), name, 64) > 0) return out + name;
+    }
+    return out + L"Key " + std::to_wstring(vk);
+}
+
 std::wstring fmt(const wchar_t* format, ...) {
     wchar_t buffer[200];
     va_list args;
@@ -857,8 +895,43 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         g.text(detail, {r.x + 18, r.y + 34, r.w - 100, 20}, theme::text_dim, Font::Caption);
         return ui.toggle(id, {r.x, r.y, r.w - 18, r.h}, value);
     };
+
+    // Keys pressed while the shortcut button waits for new ones.
+    for (const Input::Key& k : ui.in.keys) {
+        if (!recording_) break;
+        ui.again = true;
+        if (k.vk == VK_ESCAPE && k.mods == 0) {
+            recording_ = shortcut_refused_ = false;
+        } else if (k.vk == VK_SHIFT || k.vk == VK_CONTROL || k.vk == VK_MENU || k.vk == VK_LWIN || k.vk == VK_RWIN ||
+                   (k.vk >= VK_LSHIFT && k.vk <= VK_RMENU)) {
+            // A modifier on its own: keep waiting for the rest.
+        } else if (valid_shortcut(k.mods, k.vk)) {
+            settings_.hotkey_mods = k.mods;
+            settings_.hotkey_key = k.vk;
+            settings_.hotkey = true;
+            hub_.save_settings(settings_);
+            recording_ = shortcut_refused_ = false;
+        } else {
+            shortcut_refused_ = true;
+        }
+    }
+    const std::wstring keys_name = shortcut_text(settings_.hotkey_mods, settings_.hotkey_key);
+    const bool taken = settings_.hotkey && hotkey_taken && !recording_;
+    std::wstring keys_detail;
+    if (recording_)
+        keys_detail = shortcut_refused_ ? L"Use Ctrl, Alt or the Windows key with one other key. Esc cancels."
+                                        : L"Press the keys you want to use, or Esc to cancel.";
+    else if (taken)
+        keys_detail = L"Another program is using " + keys_name + L". Click it to choose different keys.";
+    else
+        keys_detail = L"Shows the tray mixer from any app or game. Press it again, or Esc, to put it away.";
+    const float keys_w = 156;
+    const float keys_text_w = w - 18 - 40 - 16 - keys_w - 16 - 18;
+    const float keys_detail_h = g.text_height(keys_detail, Font::Caption, keys_text_w);
+    const float keys_row_h = std::max(66.0f, 34 + keys_detail_h + 14);
+
     section(ui, x, y, w, L"General");
-    Rect c{x, y, w, 198};
+    Rect c{x, y, w, 132 + keys_row_h};
     ui.card(c);
     bool start = autostart_;
     if (setting({x, y, w, 66}, "set:autostart", L"Start with Windows",
@@ -874,14 +947,31 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         hub_.save_settings(settings_);
     }
     g.fill({x + 18, y + 132, w - 36, 1}, theme::divider);
-    bool shortcut = settings_.hotkey;
-    bool taken = shortcut && hotkey_taken;
-    if (setting({x, y + 132, w, 66}, "set:hotkey", L"Open the mixer with Ctrl + Alt + M",
-                taken ? L"Another program is using that shortcut, so it can't be used here."
-                      : L"Shows the tray mixer from any app or game. Press it again, or Esc, to put it away.",
-                shortcut)) {
-        settings_.hotkey = shortcut;
-        hub_.save_settings(settings_);
+    {
+        // The mixer's shortcut: a switch, and a button showing the keys that records new ones.
+        Rect r{x, y + 132, w, keys_row_h};
+        g.text(L"Open the mixer with a shortcut", {r.x + 18, r.y + 12, keys_text_w, 22}, theme::text, Font::Strong);
+        g.text(keys_detail, {r.x + 18, r.y + 34, keys_text_w, keys_detail_h + 4},
+               taken ? theme::orange : theme::text_dim, Font::Caption, Align::Left, true);
+        std::wstring label = keys_name;
+        if (recording_) {
+            // The modifiers show as they are held, so the person can see what is being read.
+            unsigned held = (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0) | (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
+                            (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) |
+                            (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ? MOD_WIN : 0);
+            label = held ? shortcut_text(held, 0) : L"Press keys…";
+        }
+        Rect keys{r.right() - 18 - 40 - 16 - keys_w, r.y + (r.h - 32) / 2, keys_w, 32};
+        if (ui.button("set:hotkey-keys", keys, label, recording_ ? ButtonKind::Primary : ButtonKind::Plain)) {
+            recording_ = !recording_;
+            shortcut_refused_ = false;
+        }
+        bool shortcut = settings_.hotkey;
+        if (ui.toggle("set:hotkey", {r.x, r.y, r.w - 18, r.h}, shortcut)) {
+            settings_.hotkey = shortcut;
+            recording_ = shortcut_refused_ = false;
+            hub_.save_settings(settings_);
+        }
     }
     y += c.h + 24;
 
@@ -949,6 +1039,7 @@ void Pages::draw_main(Ui& ui, float width, float height) {
         bool selected = page == item.page;
         if (ui.click(item.id, r) && !selected) {
             page = item.page;
+            recording_ = false;  // a shortcut half-recorded is dropped
             slow_refresh_ = 0;
             ui.jump("page:rise", 14);  // the new page settles into place
             ui.again = true;

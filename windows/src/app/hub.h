@@ -19,12 +19,31 @@ namespace hl {
 struct Settings {
     bool close_to_tray = true;
     bool compact_others = true;  // "Other outputs" folded away on the Mixer page
-    bool hotkey = false;         // Ctrl+Alt+M opens the tray mixer from anywhere
+    bool hotkey = false;         // the shortcut below opens the tray mixer from anywhere
+    // The mixer's shortcut: RegisterHotKey's MOD_ flags (Alt 1, Ctrl 2, Shift 4, Windows key 8)
+    // and a virtual-key code. Ctrl + Alt + M until the person picks another.
+    unsigned hotkey_mods = 3;
+    unsigned hotkey_key = 'M';
     // Where the main window was left: left, top, width and height in pixels. No size until
     // the window has been closed once. Kept by `save_window`, not by `save_settings`.
     int window[4] = {};
     bool window_max = false;
 };
+
+/// A shortcut Halcyon Link will take: Ctrl, Alt or the Windows key with one ordinary key.
+/// Shift alone would steal a capital letter, and Esc is how a recording is cancelled.
+inline bool valid_shortcut(unsigned mods, unsigned key) {
+    if (mods > 15 || (mods & (1 | 2 | 8)) == 0) return false;
+    if (key < 0x08 || key > 0xFE) return false;
+    switch (key) {
+    case 0x10: case 0x11: case 0x12:              // Shift, Ctrl, Alt
+    case 0x14: case 0x1B:                         // Caps Lock, Esc
+    case 0x5B: case 0x5C: case 0x5D:              // the Windows keys, the menu key
+    case 0xA0: case 0xA1: case 0xA2: case 0xA3: case 0xA4: case 0xA5:  // left and right modifiers
+        return false;
+    default: return true;
+    }
+}
 
 class Hub final : public LinkSource {
 public:

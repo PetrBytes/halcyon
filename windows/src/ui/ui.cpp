@@ -45,6 +45,7 @@ void Ui::end_frame() {
     in.pressed = in.released = false;
     in.wheel = 0;
     in.typed.clear();
+    in.keys.clear();
     if (eased_.size() > 4000) eased_.clear();
 }
 

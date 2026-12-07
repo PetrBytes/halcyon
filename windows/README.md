@@ -18,7 +18,8 @@ tray, and samples only what a window or a connected Mac is looking at.
   through. Scrolling over a row changes its volume two percent at a time, a double-click
   on a slider puts it back to 100%, and a middle click on the tray icon mutes or unmutes
   the sound. **Settings** can also give the tray mixer a shortcut that works from any app
-  or game: Ctrl + Alt + M.
+  or game. It starts as Ctrl + Alt + M; click the keys next to the switch and press new ones
+  to change it (Esc cancels), for when another program already uses that combination.
 - To let a Mac connect: **Link › Pair a Mac**, then on the Mac open Halcyon's **PC Link**
   page, click **Pair a PC** and choose this PC. The Mac shows a 12-digit code; type it
   into the PC. Windows asks once to allow the app through the firewall on private networks.

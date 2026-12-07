@@ -108,7 +108,10 @@ public:
             else if (!options_.tray) show_main();
         }
         if (options_.pair) pages_.start_pairing();
-        apply_hotkey(hub_.settings().hotkey);
+        {
+            Settings settings = hub_.settings();
+            apply_hotkey(settings.hotkey, settings.hotkey_mods, settings.hotkey_key);
+        }
         update_activity();
 
         MSG message;
@@ -214,16 +217,22 @@ private:
         hub_.save_window(rect, maximized);
     }
 
-    /// Ctrl+Alt+M from anywhere, while the setting is on. Costs nothing: Windows calls back.
-    void apply_hotkey(bool wanted) {
-        if (wanted == hotkey_on_ || options_.dry_run || !options_.shots_dir.empty()) return;
+    /// The mixer's shortcut from anywhere, while the setting is on. Costs nothing: Windows
+    /// calls back. Registered again only when the setting or the keys change.
+    void apply_hotkey(bool wanted, unsigned mods, unsigned key) {
+        if (options_.dry_run || !options_.shots_dir.empty()) return;
+        wanted = wanted && valid_shortcut(mods, key);
+        if (!wanted) mods = key = 0;
+        if (wanted == hotkey_on_ && mods == hotkey_mods_ && key == hotkey_key_) return;
+        if (hotkey_on_) UnregisterHotKey(main_.hwnd, kHotkeyId);
         hotkey_on_ = wanted;
-        if (!wanted) {
-            UnregisterHotKey(main_.hwnd, kHotkeyId);
-            pages_.hotkey_taken = false;
-            return;
-        }
-        pages_.hotkey_taken = !RegisterHotKey(main_.hwnd, kHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'M');
+        hotkey_mods_ = mods;
+        hotkey_key_ = key;
+        pages_.hotkey_taken = wanted && !RegisterHotKey(main_.hwnd, kHotkeyId, mods | MOD_NOREPEAT, key);
+    }
+    void apply_hotkey() {
+        // While Settings records new keys the old shortcut lets go, so pressing it again is seen.
+        apply_hotkey(pages_.hotkey_wanted() && !pages_.recording_shortcut(), pages_.hotkey_mods(), pages_.hotkey_key());
     }
 
     void quit() {
@@ -365,7 +374,7 @@ private:
             return;
         }
         if (pages_.page != shown_page_ || pages_.pairing_open() != shown_pairing_) update_activity();
-        apply_hotkey(pages_.hotkey_wanted());
+        apply_hotkey();
     }
 
     /// `--ui-map`: one line for each control in the frame, with its place in the window in
@@ -440,10 +449,18 @@ private:
         const Shot shots[] = {{L"mixer", Page::Mixer, false},   {L"system", Page::System, false},
                               {L"link", Page::Link, false},     {L"settings", Page::Settings, false},
                               {L"flyout", Page::Mixer, true}};
+        // Each page at the smallest size the window allows, the usual size and a wide screen.
+        struct Size {
+            const wchar_t* suffix;
+            float width, height;
+        };
+        const Size sizes[] = {{L"", 1060, 700}, {L"-small", 820, 520}, {L"-wide", 1680, 900}};
         CreateDirectoryW(options_.shots_dir.c_str(), nullptr);
         const float scale = 2;
-        for (const Shot& shot : shots) {
-            float width = shot.flyout ? kFlyoutWidth : 1060, height = shot.flyout ? flyout_height_ : 700;
+        for (const Shot& shot : shots)
+        for (const Size& size : sizes) {
+            if (shot.flyout && size.suffix[0]) continue;  // the tray mixer has one width
+            float width = shot.flyout ? kFlyoutWidth : size.width, height = shot.flyout ? flyout_height_ : size.height;
             // The flyout is measured first, then drawn at the height it asked for.
             for (int pass = 0; pass < (shot.flyout ? 2 : 1); pass++) {
                 Canvas canvas;
@@ -461,7 +478,7 @@ private:
                 ui.end_frame();
                 canvas.end();
                 if (pass == (shot.flyout ? 1 : 0))
-                    canvas.save_png(options_.shots_dir + L"\\" + shot.name + L".png");
+                    canvas.save_png(options_.shots_dir + L"\\" + shot.name + size.suffix + L".png");
             }
         }
     }
@@ -649,8 +666,33 @@ private:
             redraw();
             return 0;
         case WM_KEYDOWN:
-            if (wparam == VK_ESCAPE && !is_main) hide_flyout();
+        case WM_SYSKEYDOWN: {
+            if (message == WM_KEYDOWN && wparam == VK_ESCAPE && !is_main) {
+                hide_flyout();
+                return 0;
+            }
+            bool recording = is_main && pages_.recording_shortcut();
+            if (recording && in.keys.size() < 16) {
+                unsigned mods = (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0) | (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
+                                (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) |
+                                (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ? MOD_WIN : 0);
+                in.keys.push_back({static_cast<unsigned>(wparam), mods});
+                redraw();
+            }
+            // Alt combinations (and F10) go to Windows as usual, unless they are being recorded.
+            if (message == WM_SYSKEYDOWN && !recording) break;
             return 0;
+        }
+        case WM_SYSCHAR:  // no beep for an Alt combination that is being recorded
+            if (is_main && pages_.recording_shortcut()) return 0;
+            break;
+        case WM_KEYUP:
+        case WM_SYSKEYUP:
+            if (is_main && pages_.recording_shortcut()) {
+                redraw();  // a modifier let go: the button shows what is still held
+                return 0;
+            }
+            break;
         case WM_HOTKEY:
             if (wparam == kHotkeyId) toggle_flyout();
             return 0;
@@ -738,6 +780,7 @@ private:
     float flyout_height_ = 420;
     bool bench_done_ = false, rested_ = false;
     bool hotkey_on_ = false;
+    unsigned hotkey_mods_ = 0, hotkey_key_ = 0;
     bool open_maximized_ = false;  // the main window was closed maximized, and hasn't been shown yet
     int bench_frames_ = 0;
     double bench_start_ = 0, bench_cpu_ = 0;
