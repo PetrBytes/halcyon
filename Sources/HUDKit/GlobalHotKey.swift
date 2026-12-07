@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Observation
 
 /// A keyboard shortcut: a virtual key code plus Carbon modifier flags.
 public struct KeyCombo: Codable, Hashable, Sendable {
@@ -53,17 +54,22 @@ public struct KeyCombo: Codable, Hashable, Sendable {
 
 /// One system-wide shortcut through Carbon's RegisterEventHotKey, which needs no Accessibility
 /// permission and reports key release as well as press (for hold-to-peek).
-@MainActor
+@MainActor @Observable
 public final class GlobalHotKey {
     public static let shared = GlobalHotKey()
 
-    public var onPress: (() -> Void)?
-    public var onRelease: (() -> Void)?
+    /// The shortcut macOS refused to register (usually because another app already uses it),
+    /// so settings can say so. Nil while the shortcut works or none is set.
+    public private(set) var refusedCombo: KeyCombo?
 
-    private var hotKeyRef: EventHotKeyRef?
-    private var handlerRef: EventHandlerRef?
-    private var combo: KeyCombo?
-    private var suspended = false
+    @ObservationIgnored public var onPress: (() -> Void)?
+    @ObservationIgnored public var onRelease: (() -> Void)?
+
+    @ObservationIgnored private var hotKeyRef: EventHotKeyRef?
+    @ObservationIgnored private var handlerRef: EventHandlerRef?
+    @ObservationIgnored private var combo: KeyCombo?
+    @ObservationIgnored private var suspended = false
+    @ObservationIgnored private var reportedRefusal: KeyCombo?
 
     /// Registers `combo` (replacing the previous one), or removes the shortcut when nil.
     /// Returns false if macOS refused it, usually because another app already uses it.
@@ -88,14 +94,26 @@ public final class GlobalHotKey {
     private func apply() -> Bool {
         if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
         hotKeyRef = nil
-        guard let combo, !suspended else { return true }
+        guard let combo, !suspended else {
+            if self.combo == nil { report(nil) }
+            return true
+        }
         installHandler()
         let id = EventHotKeyID(signature: OSType(0x4841_4C43), id: 1)   // 'HALC'
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(combo.keyCode, combo.carbonModifiers, id,
                                          GetApplicationEventTarget(), 0, &ref)
-        hotKeyRef = ref
+        hotKeyRef = status == noErr ? ref : nil
+        report(status == noErr ? nil : combo)
         return status == noErr
+    }
+
+    /// Publishes a refusal only when it changes. It never reads `refusedCombo`, because this runs
+    /// inside the HUD's settings observation, which must not start tracking it.
+    private func report(_ refused: KeyCombo?) {
+        guard refused != reportedRefusal else { return }
+        reportedRefusal = refused
+        refusedCombo = refused
     }
 
     private func installHandler() {

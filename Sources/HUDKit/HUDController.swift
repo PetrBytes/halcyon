@@ -47,9 +47,15 @@ public final class HUDController {
         started = true
         GlobalHotKey.shared.onPress = { [weak self] in self?.hotKeyPressed() }
         GlobalHotKey.shared.onRelease = { [weak self] in self?.hotKeyReleased() }
-        _ = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                               object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.layoutPanels(animate: false) }
+        let center = NotificationCenter.default
+        _ = center.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.screensChanged() }
+        }
+        // Changes are saved a moment after they happen; don't lose the last one on quit.
+        _ = center.addObserver(forName: NSApplication.willTerminateNotification,
+                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { HUDStore.shared.saveNow() }
         }
         applySettings()
         if store.settings.isEnabled && store.settings.showAtLaunch { show() }
@@ -83,7 +89,11 @@ public final class HUDController {
         let generation = hideGeneration
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.14
-            for panel in panels.values { panel.animator().alphaValue = 0 }
+            for panel in panels.values {
+                // Recorded so a show() during this fade-out animates the panel back in.
+                panel.targetAlpha = 0
+                panel.animator().alphaValue = 0
+            }
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.isVisible, self.hideGeneration == generation else { return }
@@ -180,6 +190,16 @@ public final class HUDController {
 
     // MARK: - Panels
 
+    /// A display was connected, removed or rearranged: stay on the same display while it is
+    /// there, otherwise move to the one the settings pick.
+    private func screensChanged() {
+        if let id = screen?.hudDisplayID {
+            screen = NSScreen.screens.first { $0.hudDisplayID == id } ?? targetScreen()
+        }
+        layoutPanels(animate: false)
+        if isEditing { showToolbar() }
+    }
+
     private func targetScreen() -> NSScreen? {
         if store.settings.display == .withCursor {
             let mouse = NSEvent.mouseLocation
@@ -249,7 +269,10 @@ public final class HUDController {
         guard let screen = screen ?? panel.screen else { return }
         let proposed = CGRect(origin: origin, size: panel.frame.size)
         let others = panels.values.filter { $0 !== panel }.map(\.frame)
-        let snapped = HUDGeometry.snap(proposed, area: area(of: screen), bounds: screen.visibleFrame, others: others)
+        // Kept inside the margins: a saved position can't express a spot in them, so a widget
+        // dropped there would jump when the HUD next lays it out.
+        let free = area(of: screen)
+        let snapped = HUDGeometry.snap(proposed, area: free, bounds: free, others: others)
         panel.setFrameOrigin(snapped.origin)
     }
 
@@ -562,6 +585,13 @@ final class DragSurface: NSView {
         path.setLineDash([5, 4], count: 2, phase: 0)
         NSColor.white.withAlphaComponent(0.75).setStroke()
         path.stroke()
+    }
+}
+
+extension NSScreen {
+    /// The display's Core Graphics number, which stays the same while it is connected.
+    fileprivate var hudDisplayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 }
 
