@@ -1,10 +1,12 @@
 import AppKit
 import FanControlCore
+import HalcyonAudio
 import SwiftUI
 
-/// App entry point. Two scenes:
+/// App entry point. Scenes:
 ///  - a menu bar item (can be hidden in Settings) that opens the tabbed panel,
-///  - the main window: fan pages and every setting, in one searchable sidebar.
+///  - the main window: fan pages and every setting, in one searchable sidebar,
+///  - the paired Windows PC's window and the Mac's own sound mixer (Halcyon Link).
 @main
 struct HalcyonApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -40,6 +42,19 @@ struct HalcyonApp: App {
             }
         }
 
+        // The paired Windows PC's live stats and mixer (⌥⌘P), and the Mac's mixer (⌥⌘M).
+        Window("Remote PC", id: RemotePCWindow.sceneID) {
+            RemotePCWindow()
+        }
+        .defaultSize(width: 1040, height: 720)
+        .commands { LinkCommands() }
+
+        Window("Mac Sound Mixer", id: MixerWindow.sceneID) {
+            MixerWindow()
+        }
+        .defaultSize(width: 380, height: 480)
+        .windowResizability(.contentMinSize)
+
         MenuBarExtra(isInserted: $showMenuBarIcon) {
             MenuBarPanel(model: appDelegate.model)
                 .environmentObject(appDelegate.model)
@@ -71,6 +86,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.cleanUpCaches()   // old update downloads, HTTP cache: nothing there is needed
         model.start()
         HUDSetup.start(model: model)
+        // Re-apply saved per-app volumes (does nothing if every app is at 100%).
+        AudioMixer.shared.start()
         // Update check now (if due) and then once a day while running.
         model.updater.checkIfDue()
         updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in
@@ -114,6 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Always give fans back to macOS when we quit.
         model.shutdown()
+        // Remove audio taps so no app is left muted.
+        AudioMixer.shared.shutdown()
     }
 
     /// Closing the window keeps the app running in the menu bar.

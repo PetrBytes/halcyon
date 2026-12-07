@@ -5,7 +5,19 @@ on:
     # Every branch, so work in progress gets checked without opening a pull request first.
     branches: ["**", "!ci-results/**"]
     tags: ["v*"]
+    # Halcyon Link for Windows has its own workflow (windows.yml). Pushes that only touch
+    # it or the docs can't change the Mac app, so they don't spend macOS minutes.
+    paths-ignore:
+      - "windows/**"
+      - "docs/**"
+      - "**.md"
+      - ".github/workflows/windows.yml"
   pull_request:
+    paths-ignore:
+      - "windows/**"
+      - "docs/**"
+      - "**.md"
+      - ".github/workflows/windows.yml"
   workflow_dispatch:
 
 permissions:
