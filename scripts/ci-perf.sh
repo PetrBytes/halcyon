@@ -105,6 +105,24 @@ for entry in "${PHASES[@]}"; do
   stop_app
 done
 
+# --- Run 3: do the HUD's panels go away? ------------------------------------------------
+# Shows and hides the HUD three times, far enough apart that its panels are dropped each time,
+# then lists the panel objects still alive (they shouldn't pile up) and what holds one.
+launch hud-cycles hud-cycles
+at 14
+{
+  grep -h 'end of hud-cycles at 13.0 s' "$OUT/app-hud-cycles.log" | sed 's/.*window objects: /window objects: /'
+  addr=$(grep -h 'end of hud-cycles at 13.0 s' "$OUT/app-hud-cycles.log" | grep -o 'WidgetPanel at 0x[0-9a-f]*' | tail -n 1 | awk '{print $3}')
+  echo "== heap"
+  heap "$APP_PID" 2>&1 | grep -E 'WidgetPanel|SizingHostingView|DragSurface' | head -n 20
+  if [[ -n "$addr" ]]; then
+    echo "== what holds $addr"
+    leaks --traceTree="$addr" "$APP_PID" 2>&1 | head -n 150
+  fi
+} > "$OUT/hud-panels.txt" 2>&1
+stop_app
+cat "$OUT/hud-panels.txt" | head -n 40
+
 # The app's binary is stripped; the copy kept before stripping has the same code with names.
 UNSTRIPPED="$PWD/build/Halcyon.unstripped"
 [[ -f "$UNSTRIPPED" ]] || UNSTRIPPED=""

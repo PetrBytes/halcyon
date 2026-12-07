@@ -139,6 +139,13 @@ enum PerfScenario {
             at(1.5) { repeatEvery(0.3) { DebugHooks.openPanel() } }
             at(3.6) { stopRepeating() }
             closePanelIfOpen(at: 3.9)
+        case "hud-cycles":
+            // Three times shown and hidden, far enough apart that the panels are dropped each
+            // time: the script then checks that the dropped panels are gone, not piling up.
+            for start in [1.0, 4.5, 8.0] {
+                at(start) { HUDController.shared.show() }
+                at(start + 1) { HUDController.shared.hide() }
+            }
         default:
             break   // "idle"
         }
@@ -172,11 +179,15 @@ enum PerfScenario {
         // Every window object still alive, shown or not: hidden ones that linger can still work.
         let alive = Dictionary(grouping: NSApp.windows, by: { "\(type(of: $0))" })
             .map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: ", ")
+        // Where the widget panels are, so the script can ask `leaks` what still holds one.
+        let panels = NSApp.windows.filter { "\(type(of: $0))" == "WidgetPanel" }
+            .map { "WidgetPanel at \(Unmanaged.passUnretained($0).toOpaque())" }
         DebugHooks.log("end of \(phase): window \(model.windowVisible), panel \(model.popoverVisible), "
                        + "hud \(model.hudVisible), ui \(model.uiVisible); HUD shown \(HUDController.shared.isVisible); "
                        + "panel open \(PanelPresence.isOpen); "
                        + "windows on screen: \(windows.isEmpty ? "none" : windows.joined(separator: "; ")); "
-                       + "window objects: \(alive)")
+                       + "window objects: \(alive)"
+                       + (panels.isEmpty ? "" : "; " + panels.joined(separator: ", ")))
     }
 
     /// Runs `action` every `interval` seconds until `stopRepeating()`.
