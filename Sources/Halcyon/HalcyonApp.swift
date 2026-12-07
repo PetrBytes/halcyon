@@ -83,6 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StatusItemController.start(model: model)
         // Keep Awake's shortcut, and Keep Awake itself if it's set to start with the app.
         KeepAwake.shared.setUp()
+        // The clipboard history and the quick menu: off until turned on in Settings.
+        ClipboardHistory.shared.setUp()
+        QuickMenu.shared.setUp(model: model)
         // Re-apply saved per-app volumes (does nothing if every app is at 100%).
         AudioMixer.shared.start()
         // Update check now (if due) and then once a day while running.
@@ -104,6 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ThemePreferences.apply()
                 Format.fahrenheit = UserDefaults.standard.bool(forKey: Format.fahrenheitKey)
                 KeepAwake.shared.applySettings()
+                ClipboardHistory.shared.applySettings()
+                QuickMenu.shared.applySettings()
             }
         })
         AppDelegate.updateActivationPolicy()
