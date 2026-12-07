@@ -33,11 +33,11 @@ COMMON="-std=c++20 -O2 -g0 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-s
 LINK="-static -Wl,--gc-sections,--dynamicbase,--nxcompat,--high-entropy-va -s"
 
 CORE="src/core/bytes.cpp src/core/json.cpp src/core/frame.cpp src/core/crypto_util.cpp src/core/proto.cpp
-  src/core/peer.cpp src/win/crypto_cng.cpp"
+  src/core/peer.cpp src/core/claude.cpp src/win/crypto_cng.cpp"
 WIN="src/win/util.cpp src/win/keystore.cpp src/win/server.cpp src/win/stats.cpp src/win/audio.cpp src/win/sonar.cpp
-  src/app/hub.cpp"
+  src/win/claude.cpp src/app/hub.cpp"
 UI="src/ui/canvas.cpp src/ui/ui.cpp src/ui/pages.cpp src/app/main.cpp"
-TESTS="tests/core_tests.cpp tests/probe.cpp tests/link_host.cpp tests/fuzz.cpp"
+TESTS="tests/core_tests.cpp tests/claude_tests.cpp tests/probe.cpp tests/link_host.cpp tests/fuzz.cpp"
 
 object() { echo "$OBJ/$(echo "$1" | tr '/' '_' | sed 's/\.cpp$/.o/')"; }
 objects() { for f in "$@"; do object "$f"; done; }
@@ -68,14 +68,14 @@ printf '#define HL_VERSION "%s"
 ' "$VERSION" "$NUMBERS" > "$OBJ/version.h"
 $NICE windres --codepage=65001 -I res -I "$OBJ" res/app.rc -O coff -o "$OBJ/app.res.o"
 
-SYSTEM="-lbcrypt -lcrypt32 -lws2_32 -liphlpapi -ldnsapi -lwinhttp -lpdh -lntdll -lversion -ldxgi"
+SYSTEM="-lbcrypt -lcrypt32 -lws2_32 -liphlpapi -ldnsapi -lwinhttp -lpdh -lntdll -lversion -ldxgi -lpowrprof"
 COM="-lole32 -loleaut32 -luuid -lshell32"
 GRAPHICS="-ld2d1 -ld3d11 -ldxgi -ldcomp -ldwrite -lwindowscodecs -ldwmapi -lgdi32 -luser32 -ladvapi32"
 
 echo "  link HalcyonLink.exe"
 $NICE g++ -municode -mwindows -o "$OUT/HalcyonLink.exe" $(objects $CORE $WIN $UI) "$OBJ/app.res.o" $LINK $SYSTEM $COM $GRAPHICS
 echo "  link tests"
-$NICE g++ -o "$OUT/core_tests.exe" $(objects $CORE tests/core_tests.cpp) $LINK -lbcrypt
+$NICE g++ -o "$OUT/core_tests.exe" $(objects $CORE tests/core_tests.cpp tests/claude_tests.cpp) $LINK -lbcrypt
 $NICE g++ -o "$OUT/probe.exe" $(objects $CORE $WIN tests/probe.cpp) $LINK $SYSTEM $COM
 $NICE g++ -o "$OUT/link_host.exe" $(objects $CORE $WIN tests/link_host.cpp) $LINK $SYSTEM $COM
 $NICE g++ -o "$OUT/fuzz.exe" $(objects $CORE tests/fuzz.cpp) $LINK -lbcrypt

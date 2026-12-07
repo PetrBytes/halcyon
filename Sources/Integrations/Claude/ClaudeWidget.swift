@@ -55,7 +55,11 @@ private struct ClaudeWidgetView: View {
             }
         } accessory: {
             let working = usage.sessions.filter { $0.activity(now: now) == .working }.count
-            if working > 0 { Text("\(working) working") }
+            if working > 0 {
+                Text("\(working) working")
+            } else if !usage.devices.isEmpty {
+                Text("+ " + usage.devices.joined(separator: ", ")).lineLimit(1)
+            }
         }
         .task { await monitor.demand() }
     }
@@ -65,6 +69,11 @@ private struct ClaudeWidgetView: View {
             VStack(spacing: 8) {
                 if let w = limits.fiveHour { LimitRow(label: "5-hour limit", window: w) }
                 if let w = limits.sevenDay { LimitRow(label: "Weekly limit", window: w) }
+                if let device = usage.limitsDevice {
+                    Text("Limits as \(device) last reported them")
+                        .font(.system(size: 11)).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         } else if !usage.hookInstalled {
             HUDPlaceholder(symbol: "gauge.with.dots.needle.33percent", title: "Plan limits",
@@ -218,6 +227,7 @@ private struct SessionRow: View {
 
     private func detail(_ activity: SessionUsage.Activity) -> String {
         var parts: [String] = []
+        if let device = session.device { parts.append(device) }
         if session.fromClaudeApp { parts.append("Claude app") }
         if !session.project.isEmpty { parts.append(session.project) }
         switch activity {
@@ -277,10 +287,22 @@ private struct ClaudeWidgetSettings: View {
             if let error = monitor.hookError {
                 Text(error).font(.callout).foregroundStyle(.red)
             }
+            Toggle("Add the paired PC's Claude usage", isOn: Binding(get: { monitor.includesRemote },
+                                                                       set: { monitor.setIncludesRemote($0) }))
+            Text(remoteNote)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Costs are estimates at Anthropic's API list prices. On a Pro or Max plan you pay your plan's price, not this.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .task { await monitor.demand() }
+    }
+
+    private var remoteNote: String {
+        if let remote = monitor.remote {
+            return "Counting \(remote.device) too. Halcyon Link sends only token counts and plan limits, never prompts, code or the Claude login."
+        }
+        return "Turn on “Count this PC's Claude usage on your Mac” in Halcyon Link on the PC. It sends only token counts and plan limits, never prompts, code or the Claude login."
     }
 }

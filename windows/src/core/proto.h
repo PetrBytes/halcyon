@@ -65,7 +65,12 @@ std::string pair_cancel_message(std::string_view code);
 /// What a Mac asks to have streamed.
 struct Subscriptions {
     bool stats = false, procs = false, audio = false, levels = false;
-    bool any() const { return stats || procs || audio || levels; }
+    /// Claude Code usage, sent only when this PC's owner turned sharing on.
+    bool claude = false;
+    /// Seconds between `stats` messages, 1...10 (procs: twice that, at least 2). A Mac on a
+    /// slow link asks for fewer.
+    int every = 1;
+    bool any() const { return stats || procs || audio || levels || claude; }
     bool operator==(const Subscriptions&) const = default;
 };
 Subscriptions parse_sub(const json::Value& message);

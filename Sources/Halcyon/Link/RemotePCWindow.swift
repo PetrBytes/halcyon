@@ -59,6 +59,13 @@ struct RemotePCWindow: View {
                 Text(String(format: "%.0f ms", ms)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .help("Round trip to the PC")
             }
+            Button {
+                PCSessionController.shared.join()
+            } label: {
+                Label("Join Session", systemImage: "play.rectangle.fill")
+            }
+            .buttonStyle(.prominentPremium)
+            .help("Open the PC's live dashboard, full screen (⌥⌘J)")
             Menu {
                 if link.pcs.count > 1 {
                     ForEach(link.pcs) { pc in
@@ -69,6 +76,7 @@ struct RemotePCWindow: View {
                 Button("Pair Another PC…") { showingSetup = true }
                 Button("Manage Paired PCs…") { showingSetup = true }
                 Divider()
+                Button("Join Session") { PCSessionController.shared.join() }
                 Button("Enter Full Screen") { NSApp.keyWindow?.toggleFullScreen(nil) }
             } label: {
                 Image(systemName: "ellipsis.circle")

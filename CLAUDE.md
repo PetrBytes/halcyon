@@ -36,8 +36,8 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 
 - Words in the commit message switch on extra CI steps:
   - `[shots]` runs `scripts/ci-screenshots.sh`: a screenshot of every main window page, each
-    panel tab, the widget HUD, Keep Awake on, the Remote PC and mixer windows, and the
-    reopen and migration checks. They land in `ci-results/<branch>/shots/`.
+    panel tab, the widget HUD, Keep Awake on, the PC session (demo PC), the Remote PC and
+    mixer windows, and the reopen and migration checks. They land in `ci-results/<branch>/shots/`.
   - `[ui]` runs `scripts/ui-snapshot.sh`: the app writes down its own view tree and
     accessibility tree (`ui-snapshot/`). Use it for layout bugs that screenshots can't explain.
   - `[perf]` runs `scripts/ci-perf.sh`: a fixed timeline (idle, HUD shown, HUD toggled every
@@ -50,6 +50,7 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 - Changes only under `docs/`, `windows/` or `*.md` don't start the macOS build.
 - Debug hooks for screenshots live in `Sources/Halcyon/DebugHooks.swift`
   (`HALCYON_DEBUG_*` environment variables), plus `HALCYON_MOCK=1` and `HALCYON_START_PAGE`.
+  `HALCYON_DEBUG_PC_SESSION=demo` joins the PC session with a made-up PC.
 
 ## Where things are
 

@@ -18,14 +18,28 @@ public final class ClaudeMonitor: Monitor {
     public private(set) var loaded = false
     /// Set when connecting or disconnecting the status line hook failed.
     public private(set) var hookError: String?
+    /// Usage from the paired PC, as last reported (nil when none is shared).
+    public private(set) var remote: RemoteClaudeUsage?
+    /// Add the paired PC's usage to this Mac's (on unless the person turns it off).
+    public private(set) var includesRemote = UserDefaults.standard.object(forKey: ClaudeMonitor.includeRemoteKey) as? Bool ?? true
+    public static let includeRemoteKey = "claude.includePairedPC"
+    /// Set by the app: asks the paired PC for its usage while true. Kept out of this module
+    /// so the widget doesn't depend on the link.
+    @ObservationIgnored public var remoteSource: (@MainActor (Bool) -> Void)?
+    @ObservationIgnored private var local = ClaudeUsageSnapshot.empty
 
     @ObservationIgnored private let engine = ClaudeUsageEngine(paths: .standard)
 
     private init() {
         schedule.onStart = { [weak self] in
-            self?.engine.start { [weak self] snapshot in self?.apply(snapshot) }
+            guard let self else { return }
+            engine.start { [weak self] snapshot in self?.apply(snapshot) }
+            remoteSource?(includesRemote)
         }
-        schedule.onStop = { [weak self] in self?.engine.stop() }
+        schedule.onStop = { [weak self] in
+            self?.engine.stop()
+            self?.remoteSource?(false)
+        }
         schedule.onTick = { [weak self] in self?.engine.refresh() }
     }
 
@@ -51,9 +65,30 @@ public final class ClaudeMonitor: Monitor {
         engine.refresh(rescanStatus: true)
     }
 
+    /// The paired PC's latest usage, or nil when it stopped sharing or disconnected.
+    public func setRemote(_ usage: RemoteClaudeUsage?) {
+        guard usage != remote else { return }
+        remote = usage
+        publish()
+    }
+
+    public func setIncludesRemote(_ on: Bool) {
+        includesRemote = on
+        UserDefaults.standard.set(on, forKey: Self.includeRemoteKey)
+        if schedule.isActive { remoteSource?(on) }
+        publish()
+    }
+
     private func apply(_ snapshot: ClaudeUsageSnapshot) {
         loaded = true
-        if snapshot != usage { usage = snapshot }
+        local = snapshot
+        publish()
+    }
+
+    private func publish() {
+        var merged = local
+        if includesRemote, let remote { merged = merged.merging(remote) }
+        if merged != usage { usage = merged }
     }
 }
 

@@ -95,6 +95,9 @@ Subscriptions parse_sub(const json::Value& m) {
     s.procs = m.bool_at("procs").value_or(false);
     s.audio = m.bool_at("audio").value_or(false);
     s.levels = m.bool_at("levels").value_or(false);
+    s.claude = m.bool_at("claude").value_or(false);
+    double every = m.number_at("every").value_or(1);
+    s.every = every >= 1 && every <= 10 ? static_cast<int>(every) : (every > 10 ? 10 : 1);
     return s;
 }
 

@@ -16,7 +16,8 @@ enum HUDSetup {
         registry.register(ProcessesWidget.self)
         for n in 1...StickyNote.count { registry.register(StickyNote.kind(n)) }
         registry.register(IntegrationWidgets.all)   // Claude, Dev Tasks, Downloads, …
-        registry.register(RemotePCWidget.self)       // the paired Windows PC (Halcyon Link)
+        // The paired Windows PC isn't a widget any more: it's a full-screen session
+        // (Window › Join PC Session), see Link/Session.
         registry.register(NetworkWidget.self)
         registry.register(PowerWidget.self)
         registry.register(ClipboardWidget.self)
@@ -28,6 +29,8 @@ enum HUDSetup {
     /// Called once from AppDelegate at launch.
     static func start(model: AppModel) {
         registerWidgets()
+        // The paired PC's Claude usage, added to the Claude widget's while it's on screen.
+        ClaudeRemoteBridge.start()
         let hud = HUDController.shared
         hud.decorate = { AnyView(HUDThemed(content: AnyView($0.environmentObject(model)))) }
         // Fan data is only published while some UI shows it; the HUD counts as UI.

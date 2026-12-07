@@ -122,6 +122,16 @@ shot "migrated-settings" "2 8" HALCYON_DEBUG_REOPEN=1
   defaults read "$DOMAIN" 2>&1
 } >> "$LOG"
 
+# The PC session with a made-up PC (no network): full screen, then windowed with the
+# customise panel open, then another palette with compact spacing.
+reset_prefs; pref showWindowAtLaunch -bool false
+shot "pc-session" "9" $MOCK HALCYON_DEBUG_PC_SESSION=demo
+reset_prefs; pref showWindowAtLaunch -bool false
+shot "pc-session-customise" "8" $MOCK HALCYON_DEBUG_PC_SESSION=demo-window-customize
+reset_prefs; pref showWindowAtLaunch -bool false
+pref pcSession.settings -data "$(printf '%s' '{"tiles":[{"kind":"cpu","size":"large","visible":true},{"kind":"gpu","size":"wide","visible":true},{"kind":"power","size":"small","visible":true},{"kind":"claude","size":"small","visible":true},{"kind":"mixer","size":"tall","visible":true},{"kind":"network","size":"wide","visible":true},{"kind":"temps","size":"small","visible":true},{"kind":"clock","size":"small","visible":true}],"palette":"aurora","backdrop":"gradient","density":"compact","every":2,"liveMeters":true,"graphSeconds":300,"fullScreen":true}' | xxd -p | tr -d '\n')"
+shot "pc-session-aurora" "9" $MOCK HALCYON_DEBUG_PC_SESSION=demo
+
 # The PC link's windows, unpaired: the Remote PC window shows pairing, and the Mac mixer.
 # Last, because macOS's local network prompt stays on screen after the app quits.
 for scene in remote-pc mixer; do

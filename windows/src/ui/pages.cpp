@@ -192,7 +192,10 @@ void Pages::refresh(uint64_t now) {
         mac_names_.clear();
         for (const PairedMac& mac : macs_) mac_names_.emplace_back(proto::fingerprint(mac.key), mac.name);
         settings_ = hub_.settings();
-        if (page == Page::Settings) autostart_ = Hub::autostart();
+        if (page == Page::Settings) {
+            autostart_ = Hub::autostart();
+            claude_hook_ = ClaudeEngine::hook_installed();
+        }
     }
 
     // Levels arrive about 25 times a second. Each meter chases the newest peak quickly and
@@ -977,6 +980,40 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         }
     }
     y += c.h + 24;
+
+    section(ui, x, y, w, L"Claude Code", L"For your Mac's Claude widget");
+    {
+        // Sharing: off until the owner turns it on. Then the plan limits, which need the
+        // status line connected.
+        std::wstring hook_detail = claude_error_.empty()
+            ? (claude_hook_ ? L"Connected. Your 5-hour and weekly limits update after each reply."
+                            : L"Adds a small script to Claude Code's status line. Your own status line keeps working.")
+            : widen(claude_error_);
+        const float text_w = w - 18 - 140 - 16 - 18;
+        const float hook_h = std::max(66.0f, 34 + g.text_height(hook_detail, Font::Caption, text_w) + 14);
+        Rect card{x, y, w, 66 + hook_h};
+        ui.card(card);
+        bool share = settings_.share_claude;
+        if (setting({x, y, w, 66}, "set:claude-share", L"Count this PC's Claude usage on your Mac",
+                    L"Sends token counts and plan limits only: never prompts, code or your Claude login.", share)) {
+            settings_.share_claude = share;
+            hub_.save_settings(settings_);
+        }
+        g.fill({x + 18, y + 66, w - 36, 1}, theme::divider);
+        Rect r{x, y + 66, w, hook_h};
+        g.text(L"Plan limits", {r.x + 18, r.y + 12, text_w, 22}, theme::text, Font::Strong);
+        g.text(hook_detail, {r.x + 18, r.y + 34, text_w, hook_h - 40},
+               claude_error_.empty() ? theme::text_dim : theme::orange, Font::Caption, Align::Left, true);
+        Rect b{r.right() - 18 - 140, r.y + (r.h - 32) / 2, 140, 32};
+        if (ui.button("set:claude-hook", b, claude_hook_ ? L"Disconnect" : L"Connect",
+                      claude_hook_ ? ButtonKind::Plain : ButtonKind::Primary)) {
+            claude_error_.clear();
+            bool ok = claude_hook_ ? ClaudeEngine::uninstall_hook(claude_error_) : ClaudeEngine::install_hook(claude_error_);
+            if (ok) claude_error_.clear();
+            claude_hook_ = ClaudeEngine::hook_installed();
+        }
+        y += card.h + 24;
+    }
 
     section(ui, x, y, w, L"Shortcuts");
     {

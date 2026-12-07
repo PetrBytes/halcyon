@@ -92,6 +92,8 @@ public struct SessionUsage: Identifiable, Equatable, Sendable {
     public var fromClaudeApp = false
     /// Context window used, 0...100, while the status line hook is connected.
     public var contextPercent: Double?
+    /// The device it ran on, when it wasn't this Mac (e.g. the paired PC's name).
+    public var device: String?
 
     public func activity(now: Date = Date()) -> Activity {
         let quiet = now.timeIntervalSince(lastActivity)
@@ -111,12 +113,23 @@ public struct ClaudePlanLimits: Equatable, Sendable {
         /// 0...100
         public var usedPercent: Double
         public var resetsAt: Date?
+
+        public init(usedPercent: Double, resetsAt: Date?) {
+            self.usedPercent = usedPercent
+            self.resetsAt = resetsAt
+        }
     }
 
     public var fiveHour: Window?
     public var sevenDay: Window?
     /// When Claude Code last reported them.
     public var reportedAt: Date
+
+    public init(fiveHour: Window?, sevenDay: Window?, reportedAt: Date) {
+        self.fiveHour = fiveHour
+        self.sevenDay = sevenDay
+        self.reportedAt = reportedAt
+    }
 
     /// Drops windows that have already reset (their numbers no longer apply).
     public func current(now: Date = Date()) -> ClaudePlanLimits? {
@@ -149,6 +162,10 @@ public struct ClaudeUsageSnapshot: Equatable, Sendable {
     public var limits: ClaudePlanLimits?
     /// The status line hook that reports plan limits is connected.
     public var hookInstalled = false
+    /// Other devices whose usage is added in (the paired PC).
+    public var devices: [String] = []
+    /// The device the plan limits came from, when it wasn't this Mac.
+    public var limitsDevice: String?
 
     public init() {}
     public static let empty = ClaudeUsageSnapshot()
