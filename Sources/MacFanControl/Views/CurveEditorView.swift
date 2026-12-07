@@ -1,11 +1,14 @@
+import AppKit
 import FanControlEngine
 import SwiftUI
 
 /// Interactive temperature (x) → fan speed % (y) graph.
 ///
-/// - Drag a point to move it. Points can't pass their neighbours, so the curve stays in order.
-/// - Double-click empty space to add a point.
-/// - Right-click a point to delete it (a curve keeps at least two points).
+/// Works like FanControl on Windows:
+/// - Press on a point and drag: it moves right away. Points can't pass their neighbours.
+/// - Hovering a point highlights it and shows a hand cursor.
+/// - Click empty space to add a point there.
+/// - Right-click a point (or select it and press Delete) to remove it; a curve keeps at least two.
 /// - A dashed line shows the live temperature the curve is reacting to, and a dot shows the
 ///   speed it's currently asking for.
 struct CurveEditorView: View {
@@ -13,6 +16,12 @@ struct CurveEditorView: View {
     @Binding var selection: Int?
     var liveTemperature: Double?
     var liveOutput: Double?
+
+    @State private var hovered: Int?
+    /// Index of the point being dragged, or -1 while a press on empty space is pending.
+    @State private var dragging: Int?
+    /// Points within this many pixels of the pointer count as "under" it.
+    private let hitRadius: CGFloat = 12
 
     /// Visible temperature range on the x axis.
     static let xRange: ClosedRange<Double> = 20...105
@@ -42,11 +51,49 @@ struct CurveEditorView: View {
                 }
             }
             .contentShape(Rectangle())
-            .coordinateSpace(name: "curve")
-            .onTapGesture(count: 2, coordinateSpace: .named("curve")) { location in
-                addPoint(at: location, in: plot)
+            // One gesture for everything, so a press on a point starts dragging immediately
+            // (separate tap + drag gestures made SwiftUI wait to tell a click from a drag).
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { drag in
+                        if dragging == nil {
+                            if let i = nearestPoint(to: drag.startLocation, in: plot) {
+                                dragging = i
+                                selection = i
+                                NSCursor.closedHand.set()
+                            } else {
+                                dragging = -1
+                            }
+                        }
+                        if let i = dragging, i >= 0 { movePoint(i, to: drag.location, in: plot) }
+                    }
+                    .onEnded { drag in
+                        defer { dragging = nil; updateHover(drag.location, in: plot) }
+                        guard dragging == -1 else { return }
+                        // A click (not a drag) on empty space adds a point there.
+                        let moved = hypot(drag.translation.width, drag.translation.height)
+                        if moved < 4, plot.insetBy(dx: -4, dy: -4).contains(drag.startLocation) {
+                            addPoint(at: drag.startLocation, in: plot)
+                        } else {
+                            selection = nil
+                        }
+                    }
+            )
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let location): if dragging == nil { updateHover(location, in: plot) }
+                case .ended:
+                    if dragging == nil { hovered = nil; NSCursor.arrow.set() }
+                }
             }
-            .onTapGesture(count: 1) { selection = nil }
+            .contextMenu {
+                if let i = hovered ?? selection {
+                    Button("Delete Point \(i + 1)", role: .destructive) { deletePoint(i) }
+                        .disabled(points.count <= 2)
+                }
+            }
+            .focusable()
+            .onDeleteCommand { if let i = selection { deletePoint(i) } }
         }
         .frame(minHeight: 240)
     }
@@ -148,35 +195,45 @@ struct CurveEditorView: View {
         let p = points[i]
         let pos = position(p, in: plot)
         let selected = selection == i
+        let active = hovered == i || dragging == i
+        let size: CGFloat = active ? 18 : 14
         return ZStack {
+            if active {
+                Circle().fill(Color.accentColor.opacity(0.25)).frame(width: 30, height: 30)
+            }
             Circle()
-                .fill(selected ? Color.accentColor : Color(nsColor: .textBackgroundColor))
+                .fill(selected || active ? Color.accentColor : Color(nsColor: .textBackgroundColor))
                 .overlay(Circle().stroke(Color.accentColor, lineWidth: 2))
-                .frame(width: 14, height: 14)
-            if selected {
+                .frame(width: size, height: size)
+            if selected || active {
                 Text("\(Int(p.temperature))°C · \(Int(p.percent))%")
                     .font(.caption.monospacedDigit())
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 4).fill(.regularMaterial))
                     .fixedSize()
-                    .offset(y: -20)
+                    .offset(y: -24)
             }
         }
-        .frame(width: 24, height: 24)   // bigger hit area than the dot
-        .contentShape(Circle())
+        .animation(.easeOut(duration: 0.12), value: active)
+        .frame(width: 30, height: 30)
+        .allowsHitTesting(false)   // the graph's own gesture handles points
         .position(pos)
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .named("curve"))
-                .onChanged { drag in
-                    selection = i
-                    movePoint(i, to: drag.location, in: plot)
-                }
-        )
-        .contextMenu {
-            Button("Delete Point", role: .destructive) { deletePoint(i) }
-                .disabled(points.count <= 2)
+    }
+
+    private func nearestPoint(to location: CGPoint, in plot: CGRect) -> Int? {
+        var best: (i: Int, d: CGFloat)?
+        for i in points.indices {
+            let q = position(points[i], in: plot)
+            let d = hypot(q.x - location.x, q.y - location.y)
+            if d <= hitRadius, d < (best?.d ?? .infinity) { best = (i, d) }
         }
-        .help("Drag to move. Right-click to delete.")
+        return best?.i
+    }
+
+    private func updateHover(_ location: CGPoint, in plot: CGRect) {
+        let h = nearestPoint(to: location, in: plot)
+        if h != hovered { hovered = h }
+        (h == nil ? (plot.contains(location) ? NSCursor.crosshair : NSCursor.arrow) : NSCursor.openHand).set()
     }
 
     // MARK: Editing

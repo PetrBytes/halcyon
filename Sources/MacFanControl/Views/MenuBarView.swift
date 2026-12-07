@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The text/icon shown in the macOS menu bar.
 struct MenuBarLabel: View {
-    @EnvironmentObject var model: AppModel
+    @ObservedObject var state: MenuBarState
     @AppStorage(AppPreferences.menuBarShowsRPMKey) private var showRPM = false
 
     var body: some View {
@@ -15,10 +15,8 @@ struct MenuBarLabel: View {
     }
 
     private var labelText: String {
-        var parts = [Format.temp(model.headlineTemperature)]
-        if showRPM, let fan = model.fans.first {
-            parts.append("\(Int(fan.currentRPM.rounded()))")
-        }
+        var parts = [state.temperature.map { "\($0)°C" } ?? "--"]
+        if showRPM, let rpm = state.rpm { parts.append("\(rpm)") }
         return parts.joined(separator: " ")
     }
 }
@@ -102,6 +100,8 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: 300)
+        .onAppear { model.popoverVisible = true }
+        .onDisappear { model.popoverVisible = false }
     }
 
     private func modeDescription(_ s: FanSetting) -> String {

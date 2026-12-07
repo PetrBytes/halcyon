@@ -11,7 +11,11 @@ sensor, draw a curve, and let your fans follow it. No paid tier, no telemetry.
 
 - Live readout of fan speeds (RPM) and temperature sensors from the SMC
 - Per-fan modes: **Auto** (macOS default), **Fixed RPM**, and **Custom curve**
-- Curve editor: temperature → fan speed points, using any sensor as the source
+- Curve editor: temperature → fan speed points, using any sensor as the source.
+  Click to add a point, drag to move it, type exact values, right-click to delete
+- Sensors grouped into readable packages (performance cores, GPU, SSD, battery...) with
+  average and hottest values; keys that aren't real temperatures are hidden
+- Built-in updater (GitHub Releases), light on CPU and memory when the window is closed
 - Menu bar readout
 - Restores Apple's automatic control when you quit the app or switch a fan back to Auto
 - Universal app: runs natively on Apple Silicon and Intel Macs
@@ -31,6 +35,14 @@ sensor, draw a curve, and let your fans follow it. No paid tier, no telemetry.
    macOS blocks it on first launch. You only need to do it again after
    downloading a new version.
 4. Open the app.
+
+### Updates
+
+The app checks GitHub Releases once a day (turn this off in **Settings › Updates**). When
+a new version is out, a banner offers **Install and Relaunch**: the app downloads the
+release `.zip`, checks it against the release's `SHA256SUMS.txt`, replaces itself and
+restarts. Fans go back to automatic while it restarts. Old downloads and caches are
+deleted automatically at every launch. (Update checks need the repository to be public.)
 
 ### If macOS still blocks it (Open Anyway)
 

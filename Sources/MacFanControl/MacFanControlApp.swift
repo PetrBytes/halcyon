@@ -21,8 +21,7 @@ struct MacFanControlApp: App {
             MenuBarView()
                 .environmentObject(appDelegate.model)
         } label: {
-            MenuBarLabel()
-                .environmentObject(appDelegate.model)
+            MenuBarLabel(state: appDelegate.model.menuBar)
         }
         .menuBarExtraStyle(.window)
     }
@@ -38,10 +37,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
 
     private var observers: [NSObjectProtocol] = []
+    @MainActor static weak var shared: AppDelegate?
+    private var updateTimer: Timer?
 
     @MainActor
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppDelegate.shared = self
+        Updater.cleanUpCaches()   // old update downloads, HTTP cache: nothing there is needed
         model.start()
+        // Update check now (if due) and then once a day while running.
+        model.updater.checkIfDue()
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in
+            MainActor.assumeIsolated { AppDelegate.shared?.model.updater.checkIfDue() }
+        }
         // Keep the Dock icon in step with the main window and the user's preferences.
         let nc = NotificationCenter.default
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification] {
@@ -95,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     static func updateActivationPolicy(closing: NSWindow? = nil) {
         let windowOpen = NSApp.windows.contains { isMainWindow($0) && $0 !== closing && $0.isVisible }
+        shared?.model.windowVisible = windowOpen
         let showDock = !AppPreferences.showMenuBarIcon || (!AppPreferences.hideFromDock && windowOpen)
         let policy: NSApplication.ActivationPolicy = showDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }

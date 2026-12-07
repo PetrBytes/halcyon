@@ -57,6 +57,40 @@ public enum SensorCatalog {
         }
     }
 
+    /// The "package" a sensor belongs to, for grouping raw keys into something readable:
+    /// e.g. every Tp** key on Apple Silicon is one of the "Performance cores".
+    public static func family(key: String) -> String {
+        if key.hasPrefix("virtual.") { return "Summary" }
+        let c = Array(key)
+        guard c.count == 4, c[0] == "T" else { return "Other" }
+        switch String(c[0...1]) {
+        case "Tp": return "Performance cores"
+        case "Te": return "Efficiency cores"
+        case "TC": return "CPU die and package"
+        case "Tf": return "SoC die"
+        case "Tg", "TG": return "Graphics (GPU)"
+        case "Tm", "TM": return "Memory"
+        case "TH", "TN": return "SSD and storage"
+        case "TB": return "Battery"
+        case "Ta", "TA": return "Airflow and ambient"
+        case "Ts": return "Case surface"
+        case "TW": return "Wi-Fi module"
+        case "TL": return "Display"
+        default: return "Unlabelled (\(String(c[0...1]))…)"
+        }
+    }
+
+    /// Lowest believable reading for a sensor in this group while the Mac is running.
+    /// Chips, memory and storage are never colder than the room; a key that reads 5-10 °C
+    /// there is not a live temperature. (On an M2 Pro the Tp** performance-core keys report
+    /// placeholder values of 5-8 °C while those cores are idle and real ones under load.)
+    public static func minimumPlausible(for group: SensorGroup) -> Double {
+        switch group {
+        case .cpu, .gpu, .memory, .storage: return 15
+        case .battery, .ambient, .other: return 0
+        }
+    }
+
     /// Computed sensors that are handy for fan curves: hottest CPU, hottest GPU,
     /// hottest overall. Ids are stable: "virtual.cpu.max" etc.
     public static func virtualSensors(from real: [Sensor]) -> [Sensor] {

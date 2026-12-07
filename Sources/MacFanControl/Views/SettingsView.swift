@@ -98,6 +98,10 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("Updates") {
+                UpdateSettings(updater: model.updater)
+            }
+
             Section("About") {
                 HStack {
                     Text(model.isMock ? "Running with simulated hardware (demo mode)."
@@ -159,5 +163,37 @@ struct SettingsView: View {
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = model.activeProfile.name + ".json"
         if panel.runModal() == .OK, let url = panel.url { model.exportActiveProfile(to: url) }
+    }
+}
+
+struct UpdateSettings: View {
+    @ObservedObject var updater: Updater
+    @AppStorage(Updater.autoCheckKey) private var autoCheck = true
+
+    var body: some View {
+        Toggle("Check for updates automatically", isOn: $autoCheck)
+        HStack {
+            Text(status).foregroundStyle(.secondary)
+            Spacer()
+            if case .available(let r) = updater.state {
+                Button("Install \(r.version) and Relaunch") { updater.install(r) }
+            } else {
+                Button("Check Now") { updater.check() }
+                    .disabled(updater.state == .checking || isInstalling)
+            }
+        }
+    }
+
+    private var isInstalling: Bool { if case .installing = updater.state { return true } else { return false } }
+
+    private var status: String {
+        switch updater.state {
+        case .idle: return "Version \(updater.currentVersion)"
+        case .checking: return "Checking…"
+        case .upToDate: return "Version \(updater.currentVersion) is the latest."
+        case .available(let r): return "Version \(r.version) is available."
+        case .installing(let m): return m
+        case .failed(let m): return m
+        }
     }
 }

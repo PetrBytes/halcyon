@@ -105,9 +105,8 @@ final class AppModel: ObservableObject {
             setIOError(error)
             return
         }
-        sensors = snapshot.0
-        fans = snapshot.1
-        canControlFans = snapshot.2
+        let newSensors = snapshot.0, newFans = snapshot.1
+        if canControlFans != snapshot.2 { canControlFans = snapshot.2 }
 
         let profile = activeProfile
         if profile.id != lastActiveProfileID {
@@ -115,20 +114,21 @@ final class AppModel: ObservableObject {
             lastActiveProfileID = profile.id
         }
         var readings: [String: Double] = [:]
-        for s in sensors { readings[s.id] = s.celsius }
-        let inputs = fans.map { FanInput(key: String($0.id), minRPM: $0.minRPM, maxRPM: $0.maxRPM) }
-        let trusted = Set(sensors.filter(\.isReliable).map(\.id))
+        readings.reserveCapacity(newSensors.count)
+        var trusted = Set<String>()
+        for s in newSensors {
+            readings[s.id] = s.celsius
+            if s.isReliable { trusted.insert(s.id) }
+        }
+        let inputs = newFans.map { FanInput(key: String($0.id), minRPM: $0.minRPM, maxRPM: $0.maxRPM) }
         let commands = controller.tick(profile: profile, readings: readings, fans: inputs,
                                        emergencySensorIDs: trusted)
-
-        curveTemperatures = controller.curveTemperatures
-        curveOutputs = controller.curveOutputs
-        emergencyActive = controller.emergencyActive
         var percents: [Int: Double] = [:]
         for case .target(fanKey: let key, rpm: _, percent: let percent) in commands {
             if let id = Int(key) { percents[id] = percent }
         }
-        commandedPercent = percents
+        if emergencyActive != controller.emergencyActive { emergencyActive = controller.emergencyActive }
+        publish(sensors: newSensors, fans: newFans, percents: percents)
 
         guard canControlFans else {
             clearIOError()
@@ -137,7 +137,7 @@ final class AppModel: ObservableObject {
         if let wait = retryWritesAfter, Date() < wait { return }
         retryWritesAfter = nil
         let toSend = commands.compactMap { cmd -> (Int, FanCommand)? in
-            guard let id = Int(cmd.fanKey), let fan = fans.first(where: { $0.id == id }) else { return nil }
+            guard let id = Int(cmd.fanKey), let fan = newFans.first(where: { $0.id == id }) else { return nil }
             return shouldSend(cmd, fan: fan) ? (id, cmd) : nil
         }
         guard !toSend.isEmpty else {
@@ -161,6 +161,59 @@ final class AppModel: ObservableObject {
             for (id, _) in toSend { lastSent[id] = nil }
             retryWritesAfter = Date().addingTimeInterval(10)
         }
+    }
+
+    // MARK: - Publishing (kept cheap: SwiftUI re-renders every observer on each change)
+
+    /// True while the main window or the menu bar popover is on screen. When nothing is
+    /// visible the loop keeps controlling the fans but only updates the menu bar text.
+    var windowVisible = true { didSet { uiVisible = windowVisible || popoverVisible } }
+    var popoverVisible = false { didSet { uiVisible = windowVisible || popoverVisible } }
+    private(set) var uiVisible = true {
+        didSet { if uiVisible && !oldValue { publish(sensors: latestSensors, fans: latestFans, percents: latestPercents, force: true) } }
+    }
+    /// Small separate object so the menu bar label doesn't re-render on every model change.
+    let menuBar = MenuBarState()
+    let updater = Updater()
+    private var latestSensors: [Sensor] = []
+    private var latestFans: [Fan] = []
+    private var latestPercents: [Int: Double] = [:]
+
+    private func publish(sensors newSensors: [Sensor], fans newFans: [Fan], percents: [Int: Double], force: Bool = false) {
+        latestSensors = newSensors; latestFans = newFans; latestPercents = percents
+        let headline = newSensors.first { $0.id == "virtual.cpu.max" }?.celsius
+            ?? newSensors.first { $0.id == "virtual.all.max" }?.celsius
+        menuBar.update(temperature: headline, rpm: newFans.first?.currentRPM)
+        guard uiVisible || force else { return }
+        // Only publish what the UI would show differently (0.1 °C, 1 rpm, 0.1 %).
+        if force || !Self.sameForDisplay(sensors, newSensors) { sensors = newSensors }
+        if force || !Self.sameForDisplay(fans, newFans) { fans = newFans }
+        if force || !Self.close(commandedPercent, percents) { commandedPercent = percents }
+        if force || !Self.close(curveTemperatures, controller.curveTemperatures) { curveTemperatures = controller.curveTemperatures }
+        if force || !Self.close(curveOutputs, controller.curveOutputs) { curveOutputs = controller.curveOutputs }
+    }
+
+    private static func sameForDisplay(_ a: [Sensor], _ b: [Sensor]) -> Bool {
+        guard a.count == b.count else { return false }
+        for (x, y) in zip(a, b) where x.id != y.id || x.isReliable != y.isReliable || abs(x.celsius - y.celsius) >= 0.1 {
+            return false
+        }
+        return true
+    }
+
+    private static func sameForDisplay(_ a: [Fan], _ b: [Fan]) -> Bool {
+        guard a.count == b.count else { return false }
+        for (x, y) in zip(a, b) where x.id != y.id || x.isManual != y.isManual || abs(x.currentRPM - y.currentRPM) >= 1
+            || abs((x.targetRPM ?? -1) - (y.targetRPM ?? -1)) >= 1 || x.minRPM != y.minRPM || x.maxRPM != y.maxRPM {
+            return false
+        }
+        return true
+    }
+
+    private static func close<K: Hashable>(_ a: [K: Double], _ b: [K: Double]) -> Bool {
+        guard a.count == b.count else { return false }
+        for (k, v) in a { guard let w = b[k], abs(v - w) < 0.1 else { return false } }
+        return true
     }
 
     /// Avoids flooding the helper: resend only on a real change, when the fan's actual mode
@@ -295,11 +348,6 @@ final class AppModel: ObservableObject {
 
     func sensor(id: String) -> Sensor? { sensors.first { $0.id == id } }
 
-    /// The temperature shown in the menu bar.
-    var headlineTemperature: Double? {
-        sensor(id: "virtual.cpu.max")?.celsius ?? sensor(id: "virtual.all.max")?.celsius
-            ?? sensors.map(\.celsius).max()
-    }
 
     // MARK: - Helper
 
@@ -359,5 +407,18 @@ final class AppModel: ObservableObject {
         do { try store.save(library) } catch {
             lastError = "Could not save profiles: \(error.localizedDescription)"
         }
+    }
+}
+
+/// What the menu bar item shows. Publishes only when the rounded text would change.
+@MainActor
+final class MenuBarState: ObservableObject {
+    @Published private(set) var temperature: Int?
+    @Published private(set) var rpm: Int?
+
+    func update(temperature t: Double?, rpm r: Double?) {
+        let ti = t.map { Int($0.rounded()) }, ri = r.map { Int(($0 / 10).rounded()) * 10 }
+        if ti != temperature { temperature = ti }
+        if ri != rpm { rpm = ri }
     }
 }

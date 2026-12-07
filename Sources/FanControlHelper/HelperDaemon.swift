@@ -25,6 +25,15 @@ final class HelperDaemon {
         FileHandle.standardError.write(Data("[\(ts)] \(s)\n".utf8))
     }
 
+    /// Keeps /var/log/macfancontrol-helper.log small: over 256 KB it is emptied at startup.
+    /// (launchd holds stdout/stderr open in append mode, so truncating in place is safe.)
+    private func trimLog() {
+        let path = "/var/log/macfancontrol-helper.log"
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int,
+              size > 256 * 1024 else { return }
+        truncate(path, 0)
+    }
+
     // MARK: Requests
 
     func handle(_ req: HelperRequest) -> HelperResponse {
@@ -125,6 +134,7 @@ final class HelperDaemon {
             FileHandle.standardError.write(Data("daemon must run as root\n".utf8))
             exit(1)
         }
+        trimLog()
         log("Starting MacFanControl helper v\(HelperProtocol.version)")
         // Clean slate in case a previous instance crashed with fans manual.
         controller.setAllAuto()

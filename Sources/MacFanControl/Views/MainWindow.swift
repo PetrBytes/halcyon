@@ -57,10 +57,7 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 820, minHeight: 520)
-        // The app normally lives only in the menu bar. While the window is open, show it in
-        // the Dock and app switcher like a normal app.
-        .onAppear { NSApp.setActivationPolicy(.regular) }
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        // Dock visibility is handled by AppDelegate.updateActivationPolicy (Settings › Menu bar and Dock).
     }
 }
 
@@ -70,6 +67,7 @@ struct StatusBanners: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            UpdateBanner(updater: model.updater)
             if model.emergencyActive {
                 banner("A sensor reached the emergency temperature. All controlled fans are at full speed.",
                        symbol: "exclamationmark.triangle.fill", color: .red)
@@ -103,5 +101,37 @@ struct StatusBanners: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(color.opacity(0.15))
+    }
+}
+
+/// "Version x is available" with an Install button. Shows nothing otherwise.
+struct UpdateBanner: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        switch updater.state {
+        case .available(let r):
+            HStack {
+                Label("Mac Fan Control \(r.version) is available (you have \(updater.currentVersion)).",
+                      systemImage: "arrow.down.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Link("What's new", destination: r.pageURL)
+                Button("Install and Relaunch") { updater.install(r) }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Color.accentColor.opacity(0.15))
+        case .installing(let msg):
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(msg)
+                Spacer()
+            }
+            .font(.callout)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Color.accentColor.opacity(0.15))
+        default:
+            EmptyView()
+        }
     }
 }
