@@ -34,6 +34,7 @@ pref() { defaults write "$DOMAIN" "$@"; }
 # shot NAME "SECONDS..." [VAR=value...]
 # Launches Halcyon with the given environment and captures the screen at each time (whole
 # seconds after launch): NAME.jpg for one time, NAME-1.jpg, NAME-2.jpg... for several.
+# If CHECK is set, that shell command runs (and is logged) at each time too, while the app runs.
 shot() {
   local name="$1" times="$2"; shift 2
   local count n=0 elapsed=0 file pid
@@ -49,6 +50,10 @@ shot() {
     if ! kill -0 "$pid" 2>/dev/null; then
       echo "!! $name: Halcyon quit or crashed before the shot at ${t}s" >> "$LOG"
       break
+    fi
+    if [[ -n "${CHECK:-}" ]]; then
+      echo "-- $name at ${t}s: $CHECK" >> "$LOG"
+      bash -c "$CHECK" >> "$LOG" 2>&1
     fi
     if screencapture -x "$OUT/$file.png"; then
       sips -s format jpeg -s formatOptions 72 --resampleWidth 1400 "$OUT/$file.png" \
@@ -86,17 +91,10 @@ done
 # Keep Awake on (it starts with the app): the panel's switch, and the sun in the menu bar.
 reset_prefs; pref showWindowAtLaunch -bool false; pref panel.tab awake
 pref keepAwake.startAtLaunch -bool true; pref keepAwake.durationMinutes -int 60
+# The power assertions must name "Halcyon Keep Awake" while it runs.
+CHECK='pmset -g assertions | grep -i "halcyon"'
 shot "panel-awake-on" "6" $MOCK HALCYON_DEBUG_OPEN_PANEL=1
-{
-  echo "== Power assertions while Keep Awake is on (look for Halcyon Keep Awake):"
-  pmset -g assertions 2>&1 | grep -i -E "halcyon|PreventUserIdle" | head -20
-} >> "$LOG"
-
-# The PC link's windows, unpaired: the Remote PC window shows pairing, and the Mac mixer.
-for scene in remote-pc mixer; do
-  reset_prefs; pref showWindowAtLaunch -bool false
-  shot "window-$scene" "6" $MOCK "HALCYON_DEBUG_OPEN_WINDOW=$scene"
-done
+CHECK=""
 
 # The widget overlay.
 reset_prefs; pref showWindowAtLaunch -bool false
@@ -123,6 +121,13 @@ shot "migrated-settings" "2 8" HALCYON_DEBUG_REOPEN=1
   echo "== Halcyon preferences after the migration:"
   defaults read "$DOMAIN" 2>&1
 } >> "$LOG"
+
+# The PC link's windows, unpaired: the Remote PC window shows pairing, and the Mac mixer.
+# Last, because macOS's local network prompt stays on screen after the app quits.
+for scene in remote-pc mixer; do
+  reset_prefs; pref showWindowAtLaunch -bool false
+  shot "window-$scene" "6" $MOCK "HALCYON_DEBUG_OPEN_WINDOW=$scene"
+done
 
 ls -l "$OUT" >> "$LOG"
 echo "Screenshots: $(ls "$OUT"/*.jpg 2>/dev/null | wc -l | tr -d ' ') in $OUT"

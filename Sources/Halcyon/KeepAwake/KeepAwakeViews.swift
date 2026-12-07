@@ -32,15 +32,18 @@ struct AwakeTab: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             PanelModule("Options", symbol: "slider.horizontal.3") {
-                Toggle(isOn: $keepDisplayOn) {
+                HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Keep the display on").font(.callout)
                         Text("Off: the screen can still turn off, apps keep running.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 8)
+                    Toggle("Keep the display on", isOn: $keepDisplayOn)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
                 Divider().opacity(0.5)
                 HStack(spacing: 8) {
                     Image(systemName: "keyboard").foregroundStyle(.secondary).frame(width: 16)
@@ -86,9 +89,10 @@ struct AwakeStatus: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(on ? "Keeping your Mac awake" : "Off").font(.callout.weight(.semibold))
-                // Re-drawn once a minute while the panel is open, for the time left.
-                TimelineView(.everyMinute) { context in
-                    Text(detail(now: context.date))
+                // Re-drawn once a minute while the panel is open, for the time left. The clock is
+                // read here: the timeline's own date is the start of the minute, up to 59 s early.
+                TimelineView(.everyMinute) { _ in
+                    Text(detail(now: Date()))
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(2)
                 }

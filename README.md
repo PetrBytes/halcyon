@@ -1,35 +1,83 @@
+<p align="center"><img src="Resources/AppIcon.png" width="128" alt="Halcyon icon: a kingfisher gliding on calm air"></p>
+
 # Halcyon
 
-A calm, lightweight control center for your Mac's fans and system, free and open source.
-Fan curves work the way [FanControl](https://getfancontrol.com/) does on Windows: pick a
-temperature sensor, draw a curve, and let your fans follow it. Live system monitoring lives
-in the menu bar. No paid tier, no telemetry.
+A calm, lightweight control center for your Mac, free and open source. Fan curves work the
+way [FanControl](https://getfancontrol.com/) does on Windows: pick a temperature sensor, draw
+a curve, and let your fans follow it. Around that: live system monitoring in the menu bar,
+floating widgets, Keep Awake, and a link to your Windows PC. No paid tier, no telemetry, and
+nothing runs that you can't see.
 
-> In Greek myth the halcyon was a bird that could calm the wind and the sea.
+> In Greek myth the halcyon, a kingfisher, could calm the wind and the sea.
 
-> **Renamed:** Halcyon used to be called MacFanControl. Your profiles and settings move
-> over on first launch, and the old fan helper is replaced the first time you install the new one.
+> **Renamed:** Halcyon used to be called MacFanControl. MacFanControl 0.1.x can't update
+> itself to Halcyon: download it below once. Your profiles and settings move over on first
+> launch, and the old fan helper is replaced the first time you change a fan speed.
 
 > **Status:** early development. Expect rough edges, and read the
 > [safety notes](#safety) before you change fan speeds.
 
 ## Features
 
-- Live readout of fan speeds (RPM) and temperature sensors from the SMC
-- Per-fan modes: **Auto** (macOS default), **Fixed RPM**, and **Custom curve**
-- Curve editor: temperature → fan speed points, using any sensor as the source.
-  Click to add a point, drag to move it, type exact values, right-click to delete
-- Sensors grouped into readable packages (performance cores, GPU, SSD, battery...) with
-  average and hottest values; keys that aren't real temperatures are hidden
-- Built-in updater (GitHub Releases), light on CPU and memory when the window is closed
-- Menu bar readout
-- **Boost** button (⇧⌘B): every fan to full speed until you stop it
-- Temperature alerts: a notification when any sensor passes a limit you choose
+**Fans**
+
+- Live fan speeds (RPM) and temperature sensors from the SMC
+- Per-fan modes: **Auto** (macOS default), **Fixed**, and **Curve**
+- Curve editor: temperature → fan speed points from any sensor, with mixing (max, average,
+  min), hysteresis and smoothing. Click to add a point, drag to move, type exact values
+- Profiles you can switch from the menu bar, export and import
+- **Boost** (⇧⌘B): every fan to full speed until you stop it
+- Safety: an emergency temperature sends every fan to full speed, alerts when a sensor passes
+  a limit, and fans go back to automatic when Halcyon quits
+
+**Menu bar**
+
+- A panel with tabs: **Fans**, **System** (CPU and GPU load, per-core usage, busiest apps,
+  memory pressure), **Disks** (space, live read and write, drive health, eject) and
+  **Keep Awake**. Pick what each tab shows, or hide tabs
+- The temperature (and optionally fan speed) next to the icon
+
+**Widgets**
+
+- Press ⌥\` for floating widgets over every app, even full-screen ones: System, Fans, Top
+  Processes, sticky notes, Claude Code usage, Dev Tasks, Downloads, Spotify, Discord, and
+  your Windows PC. Clicks pass straight through them
+- Arrange them on screen, pick what each one shows, fade them when the pointer comes near
+
+**Keep Awake**
+
+- Keep the Mac from sleeping for 15 minutes to 8 hours, or until you turn it off, with or
+  without the display on
+- From the panel, a global shortcut, or automatically when Halcyon starts; turns itself off
+  when the battery runs low. A sun in the menu bar shows it's on
+
+**PC Link and sound**
+
+- Pair a Windows PC running Halcyon Link to see its temperatures, usage and processes, and
+  control its sound mixer, end-to-end encrypted on your own network
+  ([details](docs/PC_LINK.md))
+- **Mac Sound Mixer**: a volume for each app on this Mac (macOS 14.2+)
+
+**Everything else**
+
+- **Activity**: a task manager for apps and processes, with Quit and Force Quit
+- One window for everything, with a searchable sidebar
 - Themes (System, Ocean, Lavender, Rose, Sunset, Forest, Mint, Graphite, Midnight),
-  Auto / Light / Dark appearance, °C or °F
-- Keyboard shortcuts: ⌘1–⌘4 switch pages, ⌘, opens Settings
-- Restores Apple's automatic control when you quit the app or switch a fan back to Auto
+  Auto / Light / Dark, °C or °F
+- Built-in updater (GitHub Releases)
+- Light on CPU and memory: nothing is measured while you can't see it
 - Universal app: runs natively on Apple Silicon and Intel Macs
+
+### Keyboard shortcuts
+
+| Keys | Does |
+|---|---|
+| ⌘1 ⌘2 ⌘3 | Fans, Curves and Sensors pages |
+| ⌘, | Settings |
+| ⇧⌘B | Boost on or off |
+| ⌥\` | Show or hide the widgets (change it in Settings › Widgets) |
+| ⌥⌘P, ⌥⌘M | Remote PC window, Mac Sound Mixer |
+| your choice | Keep Awake on or off (Settings › Keep Awake) |
 
 ## Download and install
 
@@ -120,7 +168,8 @@ Changing fan speeds is low risk when done sensibly, but it is not risk free.
 ## Building from source
 
 Requirements: macOS 14 Sonoma or newer to run; Xcode 15+ (Swift 5.9+) to build.
-It's a Swift Package, so there is no Xcode project to open.
+It's a Swift Package, so there is no Xcode project to open. [CLAUDE.md](CLAUDE.md) has the
+working notes: how CI builds and screenshots every change, where things are, and pitfalls.
 
 ```sh
 git clone https://github.com/PetrBytes/halcyon.git
@@ -128,6 +177,7 @@ cd halcyon
 swift build                    # debug build
 swift test                     # unit tests
 ./scripts/build-release.sh     # universal, ad-hoc signed Halcyon.app → dist/*.dmg, dist/*.zip
+swift run Halcyon --mock       # try the app with simulated fans
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
@@ -140,15 +190,16 @@ and the `.dmg`/`.zip` are attached to the run as artifacts.
 To publish a release, push a version tag:
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 The workflow builds the app and creates a GitHub Release with the `.dmg`,
-`.zip`, and `SHA256SUMS.txt`. Tags with a suffix (`v0.2.0-beta.1`) are marked
-as pre-releases.
+`.zip`, and `SHA256SUMS.txt`. If `docs/releases/<tag>.md` exists, it opens the release
+notes. Tags with a suffix (`v0.3.0-beta.1`) are marked as pre-releases.
 
 ## License
 
-[MIT](LICENSE). This is an independent project and is not affiliated with Apple
-or with any other fan control software.
+[MIT](LICENSE). The icon and logo are original artwork (`assets/brand/`). This is an
+independent project and is not affiliated with Apple or with any other fan control or
+system monitoring software.

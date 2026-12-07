@@ -1,11 +1,13 @@
-# App integration widgets: progress note
+# Integration widgets
 
-Branch: `claude/project-thread-sabjew`, worked on from Peter's PC in its own clone (`C:\claude_code_files\app-widgets`). Swift is built and tested only on CI: results land on `ci-results/claude/project-thread-sabjew` (`summary.txt`, `build-errors.txt`, `test-errors.txt`).
+Widgets for other apps, in the `Integrations` target: Claude Code usage, Dev Tasks, Downloads,
+Spotify and Discord. They plug into the widget HUD like the built-in ones and follow the same
+rule: nothing runs while a widget isn't on screen. None of them signs in anywhere or reads a
+password or token.
 
-## Done
+## How each widget works
 
 - `Integrations` target (Package.swift), depends on SystemMetrics and HUDKit, and links the system SQLite.
-- The overlay branch (`claude/project-thread-qlo49h`) is merged in up to 581ad27, so this branch has HUDKit and test builds also include the overlay's System and Top Processes widgets.
 - All five widgets are listed in `IntegrationWidgets.all` and registered with one line in `Sources/Halcyon/Overlay/HUDSetup.swift`.
 - Each monitor runs only while its widget is on screen, through `SampleSchedule` and `.task { await X.shared.demand() }`, so a hidden widget costs nothing.
 - **Claude widget** (`Sources/Integrations/Claude/`)
@@ -30,12 +32,11 @@ Branch: `claude/project-thread-sabjew`, worked on from Peter's PC in its own clo
   - Features: unread count, DM previews, server previews (off by default), message text.
 - Tests: `Tests/IntegrationsTests/IntegrationsTests.swift` and `SpotifyDiscordTests.swift` (broadcast parsing, positions, artwork URLs, Dock badge parsing, title splitting, and reading a notification database end to end).
 
-## Not done yet
+## Checking on a real Mac
 
-1. CI passed for the Spotify and Discord commit (a85831f), with all new tests. For later commits, see `summary.txt` on the CI results branch. The CI run's artifact is the app to test on the Mac.
-2. Open the PR into `main`. The body needs the project attribution header. Ask Peter before tagging a release.
-3. Test on a real Mac:
-   - Downloads: the Downloads folder permission prompt, and which browsers publish file progress.
-   - Claude: installing and removing the status line hook; session titles from the Claude app (best effort, the file format isn't documented).
-   - Spotify: the track appears without any permission; the Automation prompt appears on the first control; play/pause, next, previous and shuffle; the progress bar keeps time; album art for a song and a podcast episode; quitting and reopening Spotify.
-   - Discord: the unread number matches the Dock badge (and a dot when Discord shows one); the Full Disk Access placeholder, then previews after granting it; DMs, group DMs and server messages land in the right place; turning off "message text" hides the text.
+Things CI can't check, worth trying by hand after changes here:
+
+- Downloads: the Downloads folder permission prompt, and which browsers publish file progress.
+- Claude: installing and removing the status line hook; session titles from the Claude app (best effort, the file format isn't documented).
+- Spotify: the track appears without any permission; the Automation prompt appears on the first control; play/pause, next, previous and shuffle; the progress bar keeps time; album art for a song and a podcast episode; quitting and reopening Spotify.
+- Discord: the unread number matches the Dock badge (and a dot when Discord shows one); the Full Disk Access placeholder, then previews after granting it; DMs, group DMs and server messages land in the right place; turning off "message text" hides the text.

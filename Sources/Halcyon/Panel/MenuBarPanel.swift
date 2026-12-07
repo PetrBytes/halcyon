@@ -13,7 +13,11 @@ struct MenuBarLabel: View {
     var body: some View {
         let _ = { Format.fahrenheit = fahrenheit }()
         HStack(spacing: 4) {
-            Image(systemName: awakeIndicator && KeepAwake.shared.isActive ? "sun.max.fill" : "fanblades")
+            if awakeIndicator && KeepAwake.shared.isActive {
+                Image(systemName: "sun.max.fill")
+            } else {
+                Image(nsImage: BrandGlyph.menuBar)
+            }
             Text(labelText)
         }
     }
