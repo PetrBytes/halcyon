@@ -1,0 +1,4 @@
+status: success
+branch: claude/project-thread-blajlm
+commit: 1dea9e442c41613d01bb80a04a7bdc0ee4ad2026
+run: https://github.com/PetrBytes/halcyon/actions/runs/47927780006
