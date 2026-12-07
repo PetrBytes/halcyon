@@ -20,6 +20,10 @@ public final class HUDController {
 
     /// Seconds the hidden panels are kept before they are dropped and sampling stops.
     public static let keepAlive: TimeInterval = 2
+    /// A show or hide this soon after the previous one skips the fade. With the shortcut
+    /// pressed over and over, fades back to back kept the window server blending every widget's
+    /// blur at the display's refresh rate.
+    static let quickToggle: TimeInterval = 0.6
 
     public private(set) var isVisible = false
     public private(set) var isEditing = false
@@ -49,6 +53,7 @@ public final class HUDController {
     /// Panels and views exist (shown, or hidden and kept for `keepAlive`).
     @ObservationIgnored private var live = false
     @ObservationIgnored private var dropPanels: DispatchWorkItem?
+    @ObservationIgnored private var lastShowOrHide: TimeInterval = -.infinity
 
     public init() {}
 
@@ -87,11 +92,12 @@ public final class HUDController {
         // Kept panels only need what changed (settings, or the display with the pointer).
         screen = targetScreen()
         syncPanels()
+        let quick = isQuickToggle()
         for panel in panels.values {
             if !panel.isVisible { panel.alphaValue = 0 }
             panel.orderFrontRegardless()
         }
-        updateFade(duration: 0.18)
+        updateFade(duration: quick ? 0.01 : 0.18)
         updateMouseTracking()
         if !live {
             live = true
@@ -104,8 +110,10 @@ public final class HUDController {
         isVisible = false
         updateMouseTracking()
         let generation = hideGeneration
+        let quick = isQuickToggle()
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.14
+            // Not 0: a new animation replaces a fade still running, where setting the value wouldn't.
+            context.duration = quick ? 0.01 : 0.14
             for panel in panels.values {
                 // Recorded so a show() during this fade-out animates the panel back in.
                 panel.targetAlpha = 0
@@ -126,6 +134,13 @@ public final class HUDController {
         dropPanels?.cancel()
         dropPanels = drop
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepAlive, execute: drop)
+    }
+
+    /// True when the previous show or hide was less than `quickToggle` ago.
+    private func isQuickToggle() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { lastShowOrHide = now }
+        return now - lastShowOrHide < Self.quickToggle
     }
 
     /// Drops the hidden panels and their views, which stops everything they were sampling.

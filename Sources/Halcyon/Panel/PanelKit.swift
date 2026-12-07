@@ -8,34 +8,52 @@ import UniformTypeIdentifiers
 // meters and rows. Everything is flat fills and simple paths with no implicit animation, so
 // a panel full of live numbers redraws for next to nothing.
 
-// MARK: - Sampling only while visible
+// MARK: - Sampling only while the panel is open
 
-private struct PanelActiveKey: EnvironmentKey {
-    static let defaultValue = true
-}
+/// Whether the menu bar panel is open (or closed less than `MenuBarPanel.linger` ago).
+///
+/// Kept outside SwiftUI on purpose. SwiftUI keeps a closed panel's views but doesn't update
+/// them until the panel opens again, so state, environment values and `onChange` in there
+/// can't stop anything when it closes: the app went on redrawing and sampling for a panel
+/// nobody could see. `MenuBarPanel` sets this straight from its window's notifications.
+@MainActor
+enum PanelPresence {
+    private(set) static var isOpen = false
+    private static let changed = Notification.Name("HalcyonPanelPresenceChanged")
 
-extension EnvironmentValues {
-    /// False while the panel (or window) showing this view is closed or hidden.
-    var panelActive: Bool {
-        get { self[PanelActiveKey.self] }
-        set { self[PanelActiveKey.self] = newValue }
+    static func set(_ open: Bool) {
+        guard open != isOpen else { return }
+        isOpen = open
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    /// Returns at the next open or close, or when the task is cancelled.
+    static func nextChange() async {
+        for await _ in NotificationCenter.default.notifications(named: changed) { return }
     }
 }
 
 private struct SamplingModifier<M: Monitor>: ViewModifier {
     let monitor: M
-    @Environment(\.panelActive) private var active
 
     func body(content: Content) -> some View {
-        content.task(id: active) {
-            guard active else { return }
-            await monitor.demand()
+        content.task {
+            // Runs for as long as the view exists; samples only while the panel is open.
+            while !Task.isCancelled {
+                if PanelPresence.isOpen {
+                    let sampling = Task { await monitor.demand() }
+                    await PanelPresence.nextChange()
+                    sampling.cancel()
+                } else {
+                    await PanelPresence.nextChange()
+                }
+            }
         }
     }
 }
 
 extension View {
-    /// Keeps `monitor` sampling while this view is on screen in an open panel or window.
+    /// Keeps `monitor` sampling while this view is in the open menu bar panel.
     func sampling<M: Monitor>(_ monitor: M) -> some View { modifier(SamplingModifier(monitor: monitor)) }
 }
 

@@ -86,7 +86,7 @@ jobs:
       - name: Performance check
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[perf]')
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: ./scripts/ci-perf.sh
 
       - name: Publish GitHub Release

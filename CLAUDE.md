@@ -9,8 +9,8 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 - **Never copy other apps.** Vorssaint and Macs Fan Control were references for features and
   layout only. Don't copy their code, icons, images, strings or names.
 - **Stay light.** Nothing samples while nobody is looking: monitors run only while a view that
-  shows them is on screen (`.task { await X.shared.demand() }`, `PanelKit.sampling`, the
-  panel's `panelActive`). New features must cost nothing while off.
+  shows them is on screen (`.task { await X.shared.demand() }`, and in the menu bar panel
+  `.sampling(_:)`, which follows `PanelPresence`). New features must cost nothing while off.
 - **Fail safe with fans.** Every path that can't control a fan hands it back to macOS (Auto).
   The helper does the same on its own (see docs/ARCHITECTURE.md).
 - Plain, short UI text in sentence case. No telemetry.
@@ -37,8 +37,10 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
     accessibility tree (`ui-snapshot/`). Use it for layout bugs that screenshots can't explain.
   - `[perf]` runs `scripts/ci-perf.sh`: a fixed timeline (idle, HUD shown, HUD toggled every
     0.25 s, menu bar panel opened and closed every 0.3 s) with the CPU use of Halcyon, Control
-    Center and the WindowServer per phase (`perf/cpu.txt`) and `sample` call graphs with
-    Halcyon's frames named (`perf/sample-*.txt`). Compare before and after a change.
+    Center and the WindowServer per phase (`perf/cpu.txt`), what the app thinks is on screen at
+    the end of each phase (`perf/app-cpu.log`), and a `sample` call graph of each phase played
+    in a launch of its own, with Halcyon's frames named (`perf/sample-*.txt`). Compare before
+    and after a change.
 - Changes only under `docs/`, `windows/` or `*.md` don't start the macOS build.
 - Debug hooks for screenshots live in `Sources/Halcyon/DebugHooks.swift`
   (`HALCYON_DEBUG_*` environment variables), plus `HALCYON_MOCK=1` and `HALCYON_START_PAGE`.
@@ -88,10 +90,12 @@ and a row in Settings › Menu Bar. Adding a widget: implement `HUDWidget` and r
   for Control Center too, so `MenuBarState` changes the text only on real moves. The HUD keeps
   its panels for two seconds after hiding and the menu bar panel stays active two seconds
   after closing, so pressing a shortcut or clicking the icon over and over reuses them.
-  SwiftUI builds the menu bar panel's views at launch and keeps them after it closes, so the
-  panel counts as open only when its window is on screen (`WindowVisibilityReader`). When any
-  of `AppModel`'s visibility flags is wrongly on, every view that reads the model (the hidden
-  main window too) redraws each second; `[perf]` runs log the flags at each phase.
+  SwiftUI builds the menu bar panel's views at launch, keeps them after it closes, and doesn't
+  update them while it's closed: state, environment values and `onChange` in there can't stop
+  anything on close. The panel's open state comes from its window (`WindowVisibilityReader`)
+  and goes straight to `AppModel.popoverVisible` and `PanelPresence`. When any of the model's
+  visibility flags is wrongly on, every view that reads the model (the hidden main window too)
+  redraws each second; `[perf]` runs log the flags at each phase.
 
 ## The icon
 

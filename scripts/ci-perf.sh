@@ -6,9 +6,10 @@
 # Launches build/Halcyon.app in demo mode with HALCYON_DEBUG_PERF=1, which plays a fixed
 # timeline (PerfScenario in Sources/Halcyon/DebugHooks.swift): idle, HUD shown, HUD toggled
 # every 0.25 s, idle, menu bar panel opened and closed every 0.3 s, idle. The first run records
-# the CPU time Halcyon, Control Center and the WindowServer use in each phase (cpu.txt). The
-# second run records a `sample` call graph of Halcyon in each phase (sample-*.txt), with
-# Halcyon's own frames named from the unstripped build in .build.
+# the CPU time Halcyon, Control Center and the WindowServer use in each phase (cpu.txt), and
+# the app logs what is on screen at the end of each (app-cpu.log). Then each phase is played
+# again in a launch of its own for a `sample` call graph (sample-*.txt), with Halcyon's own
+# frames named from the unstripped copy of the same binary (build/Halcyon.unstripped).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -37,9 +38,9 @@ cpu_seconds() {
 }
 rss_mb() { ps -o rss= -p "$1" 2>/dev/null | awk '{ printf "%.0f", $1 / 1024 }'; }
 
-launch() {
+launch() {   # launch LOG-NAME [PHASE]
   reset_prefs
-  HALCYON_MOCK=1 HALCYON_DEBUG_PERF=1 "$EXE" >"$OUT/app-$1.log" 2>&1 &
+  HALCYON_MOCK=1 HALCYON_DEBUG_PERF=1 HALCYON_DEBUG_PERF_PHASE="${2:-}" "$EXE" >"$OUT/app-$1.log" 2>&1 &
   APP_PID=$!
   START=$(now)
 }
@@ -93,26 +94,20 @@ stop_app
 cat "$OUT/cpu.txt"
 
 # --- Run 2: where the time goes ---------------------------------------------------------
-# Each `sample` runs in the background: it spends a while naming frames after it stops
-# sampling, and waiting for that would push the next sample into a later phase.
-SAMPLERS=()
-sample_at() {   # sample_at START SECONDS NAME
-  at "$1"
-  sample "$APP_PID" "$2" -mayDie -file "$OUT/sample-$3.txt" >/dev/null 2>&1 &
-  SAMPLERS+=($!)
-}
-launch sample
-sample_at 4 5 idle
-sample_at 12 6 hud-shown
-sample_at 21 7 hud-toggling
-sample_at 33 6 idle-after-hud
-sample_at 41 7 panel-toggling
-sample_at 53 6 idle-after-panel
-for pid in "${SAMPLERS[@]}"; do wait "$pid"; done
-stop_app
+# One launch per phase (PerfScenario.single), sampled 6 s from its start time. `sample` takes
+# a while to name frames after it stops; with a launch of its own, no phase runs late.
+PHASES=("idle 4" "hud-shown 4" "hud-toggling 4" "idle-after-hud 7" "panel-toggling 4" "idle-after-panel 7")
+for entry in "${PHASES[@]}"; do
+  read -r name start <<<"$entry"
+  launch "sample-$name" "$name"
+  at "$start"
+  sample "$APP_PID" 6 -mayDie -file "$OUT/sample-$name.txt" >/dev/null 2>&1
+  stop_app
+done
 
-# The app's binary is stripped; the one in .build still has its symbols at the same addresses.
-UNSTRIPPED=$(find .build -type f -path '*release/Halcyon' -perm -u+x 2>/dev/null | head -n 1)
+# The app's binary is stripped; the copy kept before stripping has the same code with names.
+UNSTRIPPED="$PWD/build/Halcyon.unstripped"
+[[ -f "$UNSTRIPPED" ]] || UNSTRIPPED=""
 symbolize() {
   local file=$1 load
   [[ -f "$file" && -n "$UNSTRIPPED" ]] || return 0
@@ -122,7 +117,9 @@ symbolize() {
     | grep -oE '0x[0-9a-f]+\]$' | tr -d ']' | sort -u > "$file.addrs"
   [[ -s "$file.addrs" ]] || { rm -f "$file.addrs"; return 0; }
   # One atos call per 200 addresses; it prints one line per address, in order.
-  xargs -n 200 atos -o "$UNSTRIPPED" -l "$load" < "$file.addrs" > "$file.syms" 2>/dev/null
+  xargs -n 200 atos -arch arm64 -o "$UNSTRIPPED" -l "$load" < "$file.addrs" > "$file.syms" 2>/dev/null
+  # Names only if atos gave one line per address; a shifted list would name the wrong frames.
+  [[ $(wc -l < "$file.syms") -eq $(wc -l < "$file.addrs") ]] || { rm -f "$file.addrs" "$file.syms"; return 0; }
   paste -d '\t' "$file.addrs" "$file.syms" > "$file.map"
   awk -F '\t' 'NR == FNR { map[$1] = $2; next }
     {

@@ -88,13 +88,16 @@ enum DebugHooks {
 ///      0–10  idle: no window, panel or HUD
 ///     10–20  the HUD is shown
 ///     20–30  the HUD is toggled every 0.25 s, as when its shortcut is pressed over and over
-///            (slow enough that each hide finishes fading out before the next show)
 ///     30–40  idle again
 ///     40–50  the menu bar panel is opened and closed every 0.3 s
 ///     50–60  idle again
+///
+/// With `HALCYON_DEBUG_PERF_PHASE` set to one phase (`idle`, `hud-shown`, `hud-toggling`,
+/// `idle-after-hud`, `panel-toggling`, `idle-after-panel`) it plays just that one, so the
+/// script can take a call graph of each phase in a launch of its own (see `single(_:)`).
 @MainActor
 enum PerfScenario {
-    private static var panelClicks = 0
+    private static var repeating: Timer?
 
     static func run() {
         // The main window would cost something of its own; the phases are about the HUD and panel.
@@ -102,24 +105,58 @@ enum PerfScenario {
             for window in NSApp.windows where AppDelegate.isMainWindow(window) { window.orderOut(nil) }
             AppDelegate.updateActivationPolicy()
         }
-        DebugHooks.after(10) { HUDController.shared.show() }
-        DebugHooks.after(20) { repeatEvery(0.25, for: 9.95) { HUDController.shared.toggle() } }
-        DebugHooks.after(30) { HUDController.shared.hide() }
-        DebugHooks.after(40) {
-            repeatEvery(0.3, for: 9.95) {
-                panelClicks += 1
-                DebugHooks.openPanel()
-            }
+        if let phase = ProcessInfo.processInfo.environment["HALCYON_DEBUG_PERF_PHASE"], !phase.isEmpty {
+            single(phase)
+            return
         }
-        DebugHooks.after(50.2) {
-            // Close the panel if the clicks left it open.
-            DebugHooks.log("panel clicks: \(panelClicks), panel on screen: \(MenuBarPanel.isOnScreen)")
-            if MenuBarPanel.isOnScreen { DebugHooks.openPanel() }
-        }
+        at(10) { HUDController.shared.show() }
+        at(20) { repeatEvery(0.25) { HUDController.shared.toggle() } }
+        at(30) { stopRepeating(); HUDController.shared.hide() }
+        at(40) { repeatEvery(0.3) { DebugHooks.openPanel() } }
+        at(50) { stopRepeating() }
+        closePanelIfOpen(at: 50.3)
         // What should be on screen at the end of each phase, and what the app thinks is.
         for (seconds, phase) in [(2.0, "launched"), (9.5, "idle"), (19.5, "hud shown"), (31.0, "hud toggled"),
-                                 (39.5, "idle after hud"), (52.0, "panel toggled"), (59.5, "idle after panel")] {
-            DebugHooks.after(seconds) { report(phase) }
+                                 (39.5, "idle after hud"), (52.0, "panel toggled"), (58.0, "idle after panel")] {
+            at(seconds) { report(phase) }
+        }
+    }
+
+    /// One phase on its own. The script samples 4–10 s into the launch, or 7–13 s for the
+    /// "after" phases, by when the HUD's panels have been dropped and the panel's linger is over.
+    private static func single(_ phase: String) {
+        switch phase {
+        case "hud-shown":
+            at(2) { HUDController.shared.show() }
+        case "hud-toggling":
+            at(2) { repeatEvery(0.25) { HUDController.shared.toggle() } }
+        case "idle-after-hud":
+            at(1.5) { repeatEvery(0.25) { HUDController.shared.toggle() } }
+            at(3.6) { stopRepeating(); HUDController.shared.hide() }
+        case "panel-toggling":
+            at(2) { repeatEvery(0.3) { DebugHooks.openPanel() } }
+        case "idle-after-panel":
+            at(1.5) { repeatEvery(0.3) { DebugHooks.openPanel() } }
+            at(3.6) { stopRepeating() }
+            closePanelIfOpen(at: 3.9)
+        default:
+            break   // "idle"
+        }
+        for seconds in [3.9, 6.5, 13.0] { at(seconds) { report("\(phase) at \(seconds) s") } }
+    }
+
+    private static func at(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {
+        DebugHooks.after(seconds, work)
+    }
+
+    /// Clicks the menu bar icon again if the clicks left the panel open, and checks once more a
+    /// second later (a click can land late when the main thread is busy).
+    private static func closePanelIfOpen(at seconds: Double) {
+        for delay in [0.0, 1.0] {
+            at(seconds + delay) {
+                DebugHooks.log("panel on screen: \(MenuBarPanel.isOnScreen)")
+                if MenuBarPanel.isOnScreen { DebugHooks.openPanel() }
+            }
         }
     }
 
@@ -134,21 +171,22 @@ enum PerfScenario {
         }
         DebugHooks.log("end of \(phase): window \(model.windowVisible), panel \(model.popoverVisible), "
                        + "hud \(model.hudVisible), ui \(model.uiVisible); HUD shown \(HUDController.shared.isVisible); "
+                       + "panel open \(PanelPresence.isOpen); "
                        + "windows on screen: \(windows.isEmpty ? "none" : windows.joined(separator: "; "))")
     }
 
-    private static func repeatEvery(_ interval: TimeInterval, for duration: TimeInterval,
-                                    _ action: @escaping @MainActor () -> Void) {
-        let stopAt = Date().addingTimeInterval(duration)
-        let timer = Timer(timeInterval: interval, repeats: true) { timer in
-            MainActor.assumeIsolated {
-                if Date() >= stopAt {
-                    timer.invalidate()
-                } else {
-                    action()
-                }
-            }
+    /// Runs `action` every `interval` seconds until `stopRepeating()`.
+    private static func repeatEvery(_ interval: TimeInterval, _ action: @escaping @MainActor () -> Void) {
+        stopRepeating()
+        let timer = Timer(timeInterval: interval, repeats: true) { _ in
+            MainActor.assumeIsolated { action() }
         }
         RunLoop.main.add(timer, forMode: .common)
+        repeating = timer
+    }
+
+    private static func stopRepeating() {
+        repeating?.invalidate()
+        repeating = nil
     }
 }

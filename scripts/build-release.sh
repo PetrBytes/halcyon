@@ -98,6 +98,9 @@ plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 echo "==> Stripping debug symbols"
+# The unstripped copy names Halcyon's own frames in call graphs (scripts/ci-perf.sh). It stays
+# in build/, outside the app and the downloads.
+cp "$APP/Contents/MacOS/$APP_NAME" "$BUILD_DIR/$APP_NAME.unstripped"
 strip -x "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/Resources/$HELPER_NAME" 2>/dev/null
 
 echo "==> Ad-hoc signing"
