@@ -53,7 +53,7 @@ struct CurvesView: View {
         }
         .navigationTitle("Curves")
         .onAppear { if selected == nil { selected = model.activeProfile.curves.first?.id } }
-        .onChange(of: model.activeProfile.id) { _ in selected = model.activeProfile.curves.first?.id }
+        .onChange(of: model.activeProfile.id) { _, _ in selected = model.activeProfile.curves.first?.id }
     }
 }
 

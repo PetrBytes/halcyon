@@ -1,0 +1,91 @@
+# Working on Halcyon
+
+Halcyon is a macOS menu bar app (Swift Package, SwiftUI, macOS 14+): fan control with curves,
+live system monitoring, a floating widget HUD, Keep Awake, and a link to a Windows PC. This
+file is for whoever works on it next, human or AI. Read it before changing anything.
+
+## Ground rules
+
+- **Never copy other apps.** Vorssaint and Macs Fan Control were references for features and
+  layout only. Don't copy their code, icons, images, strings or names.
+- **Stay light.** Nothing samples while nobody is looking: monitors run only while a view that
+  shows them is on screen (`.task { await X.shared.demand() }`, `PanelKit.sampling`, the
+  panel's `panelActive`). New features must cost nothing while off.
+- **Fail safe with fans.** Every path that can't control a fan hands it back to macOS (Auto).
+  The helper does the same on its own (see docs/ARCHITECTURE.md).
+- Plain, short UI text in sentence case. No telemetry.
+
+## Building and testing
+
+- On a Mac: `swift build`, `swift test`, `swift run Halcyon --mock` (demo fans), and
+  `./scripts/build-release.sh` for `build/Halcyon.app` plus `dist/*.dmg` and `*.zip`.
+- Without a Mac (the maintainer often works from Windows), push and let CI build. Every push
+  runs `.github/workflows/build.yml` on a macOS 26 runner, and the outcome lands on the
+  branch `ci-results/<your-branch>`:
+
+  ```sh
+  git fetch origin ci-results/<branch>
+  git show FETCH_HEAD:summary.txt          # status, commit, run link
+  git show FETCH_HEAD:test-errors.txt      # compiler and test errors (build-errors.txt too)
+  ```
+
+- Words in the commit message switch on extra CI steps:
+  - `[shots]` runs `scripts/ci-screenshots.sh`: a screenshot of every main window page, each
+    panel tab, the widget HUD, Keep Awake on, the Remote PC and mixer windows, and the
+    reopen and migration checks. They land in `ci-results/<branch>/shots/`.
+  - `[ui]` runs `scripts/ui-snapshot.sh`: the app writes down its own view tree and
+    accessibility tree (`ui-snapshot/`). Use it for layout bugs that screenshots can't explain.
+- Changes only under `docs/`, `windows/` or `*.md` don't start the macOS build.
+- Debug hooks for screenshots live in `Sources/Halcyon/DebugHooks.swift`
+  (`HALCYON_DEBUG_*` environment variables), plus `HALCYON_MOCK=1` and `HALCYON_START_PAGE`.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `Sources/FanControlCore` | SMC access, sensors, fans, the helper client, `MockFanService` |
+| `Sources/FanControlEngine` | Curves, mixing, hysteresis, profiles (pure Swift, unit tested) |
+| `Sources/FanControlHelper` | `halcyon-helper`, the root daemon that writes fan speeds |
+| `Sources/SystemMetrics` (+ `CSMART`) | CPU, GPU, memory, processes, disks, drive health |
+| `Sources/HUDKit` | The widget HUD: overlay window, widget API, `GlobalHotKey`, `HotKeyRecorder` |
+| `Sources/Integrations` | Widgets for other apps: Claude Code, Dev Tasks, Downloads, Spotify, Discord |
+| `Sources/HalcyonAudio` | The Mac's per-app volume mixer (Core Audio process taps) |
+| `Sources/HalcyonLink` | Encrypted LAN link to Halcyon Link on a Windows PC |
+| `Sources/Halcyon` | The app: `HalcyonApp.swift` (scenes, AppDelegate), `Views/MainWindow.swift` (sidebar pages), `Panel/` (menu bar panel tabs), `Settings/`, `Overlay/` (built-in widgets), `KeepAwake/`, `Link/`, `Mixer/` |
+| `windows/` | Halcyon Link for Windows (its own build, `windows.yml`) |
+| `assets/brand/` | The logo: `halcyon-icon.svg` is the master for the app icon |
+| `docs/` | `ARCHITECTURE.md`, `UI.md`, `PC_LINK.md`, `INTEGRATIONS.md` |
+
+Adding a main window page: add a case to `SettingsPane` in `MainWindow.swift` (title, symbol,
+group, keywords, and the `page(_:)` switch), then add it to the page list in
+`scripts/ci-screenshots.sh`. Adding a panel tab: `PanelTab` in `Panel/MenuBarPanel.swift`,
+and a row in Settings › Menu Bar. Adding a widget: implement `HUDWidget` and register it in
+`Overlay/HUDSetup.swift`. A global shortcut: make a `GlobalHotKey(id:)` with an unused id
+(1 is the HUD, 2 is Keep Awake).
+
+## Things that bit us
+
+- **A blank main window** came from `Text.fixedSize(horizontal: false, vertical: true)` in a
+  banner: measured at zero width it asked for thousands of points of height. Don't put that
+  modifier on wrapping text inside the window's pages; the detail column keeps
+  `.frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)`.
+- The widget registry isn't observable, so widgets are registered in the App's `init`, before
+  any view can list them.
+- Two targets merged into one module can clash on type names (it happened with `Sparkline`).
+  Prefix feature-specific views (`PCSparkline`).
+- A `MenuBarExtra` label shows one image and one text; extra views are dropped.
+- macOS 26 puts icons that don't fill the standard squircle inside a grey frame. The icon
+  keeps the 824 pt body on the 1024 canvas with no outside shadow.
+
+## The icon
+
+Edit `assets/brand/halcyon-icon.svg`, then run `python3 scripts/make-icon.py` (needs Pillow
+and Chrome, Edge or Chromium) to rebuild `Resources/AppIcon.icns` and `AppIcon.png`. The menu
+bar glyph is drawn in code from the same outlines (`Views/BrandGlyph.swift`).
+
+## Releasing
+
+Push a tag `vX.Y.Z` from `main`; CI builds the universal app and publishes the GitHub
+Release. If `docs/releases/vX.Y.Z.md` exists, it opens the release notes. Ask the maintainer
+before tagging. Commits made by Claude end with a `Co-Authored-By` line; never put model
+names in code, commits or pull requests.

@@ -59,12 +59,27 @@ jobs:
           set -o pipefail
           ./scripts/build-release.sh 2>&1 | tee build.log
 
+      # Opt-in with "[ui]" in the commit message: opens the built app on the runner and records
+      # screenshots and the app's own dump of its windows, published with the ci-results summary.
+      - name: UI snapshot
+        if: contains(github.event.head_commit.message, '[ui]')
+        timeout-minutes: 6
+        run: bash ./scripts/ui-snapshot.sh
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.build.outputs.app_name }}-${{ steps.build.outputs.version }}
           path: dist/*
           if-no-files-found: error
+
+      # Screenshots of the running app (demo mode), published in ci-results/<branch>/shots.
+      # Only for commits whose message contains [shots]: they add a few minutes of macOS time.
+      - name: UI screenshots
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[shots]')
+        continue-on-error: true
+        timeout-minutes: 10
+        run: ./scripts/ci-screenshots.sh
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -74,7 +89,13 @@ jobs:
         run: |
           PRERELEASE=""
           case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
-          cat > notes.md <<'NOTES'
+          # Notes written for this version (docs/releases/<tag>.md) open the release.
+          : > notes.md
+          if [ -f "docs/releases/$TAG.md" ]; then
+            cat "docs/releases/$TAG.md" >> notes.md
+            echo >> notes.md
+          fi
+          cat >> notes.md <<'NOTES'
           ## Install
 
           1. Download the `.dmg`, open it and drag the app into **Applications**.
@@ -88,7 +109,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --generate-notes $PRERELEASE
+            gh release create "$TAG" dist/* --title "Halcyon ${TAG#v}" --notes-file notes.md --generate-notes $PRERELEASE
           fi
 
       # A one-commit branch, ci-results/<branch>, with the outcome and the compiler's errors,
@@ -115,6 +136,8 @@ jobs:
             grep -nE "warning:" "$log" | sort -u -t: -k2 | head -n 200 > "$name-warnings.txt" || true
             tail -n 300 "$log" > "$name-tail.txt"
           done
+          if [ -d "$GITHUB_WORKSPACE/shots" ]; then cp -R "$GITHUB_WORKSPACE/shots" shots; fi
+          if [ -d "$GITHUB_WORKSPACE/ui-snapshot" ]; then cp -R "$GITHUB_WORKSPACE/ui-snapshot" .; fi
           git init -q
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
