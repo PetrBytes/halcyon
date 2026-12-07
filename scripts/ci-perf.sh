@@ -108,31 +108,53 @@ for entry in "${PHASES[@]}"; do
   stop_app
 done
 
+# --- Run 3: do the HUD's panels go away? ------------------------------------------------
+# Shows and hides the HUD three times, far enough apart that its panels are dropped each time,
+# then lists the panel objects still alive (they shouldn't pile up) and what holds one.
+launch hud-cycles hud-cycles
+at 14
+{
+  grep -h 'end of hud-cycles at 13.0 s' "$OUT/app-hud-cycles.log" | sed 's/.*window objects: /window objects: /'
+  addr=$(grep -h 'end of hud-cycles at 13.0 s' "$OUT/app-hud-cycles.log" | grep -o 'WidgetPanel at 0x[0-9a-f]*' | tail -n 1 | awk '{print $3}')
+  echo "== heap"
+  heap "$APP_PID" 2>&1 | grep -E 'WidgetPanel|SizingHostingView|DragSurface' | head -n 20
+  if [[ -n "$addr" ]]; then
+    echo "== what holds $addr"
+    leaks --traceTree="$addr" "$APP_PID" 2>&1 | head -n 150
+  fi
+} > "$OUT/hud-panels.txt" 2>&1
+stop_app
+cat "$OUT/hud-panels.txt" | head -n 40
+
 # The app's binary is stripped; the copy kept before stripping has the same code with names.
 UNSTRIPPED="$PWD/build/Halcyon.unstripped"
 [[ -f "$UNSTRIPPED" ]] || UNSTRIPPED=""
 symbolize() {
-  local file=$1 load
-  [[ -f "$file" && -n "$UNSTRIPPED" ]] || return 0
-  load=$(grep -m 1 -oE '\(in Halcyon\)  load address 0x[0-9a-f]+' "$file" | awk '{ print $NF }')
-  [[ -n "$load" ]] || return 0
-  grep -oE '\(in Halcyon\)  load address 0x[0-9a-f]+ \+ 0x[0-9a-f]+  \[0x[0-9a-f]+\]' "$file" \
-    | grep -oE '0x[0-9a-f]+\]$' | tr -d ']' | sort -u > "$file.addrs"
-  [[ -s "$file.addrs" ]] || { rm -f "$file.addrs"; return 0; }
-  # One atos call per 200 addresses; it prints one line per address, in order.
-  xargs -n 200 atos -arch arm64 -o "$UNSTRIPPED" -l "$load" < "$file.addrs" > "$file.syms" 2>/dev/null
-  # Names only if atos gave one line per address; a shifted list would name the wrong frames.
-  [[ $(wc -l < "$file.syms") -eq $(wc -l < "$file.addrs") ]] || { rm -f "$file.addrs" "$file.syms"; return 0; }
-  paste -d '\t' "$file.addrs" "$file.syms" > "$file.map"
-  awk -F '\t' 'NR == FNR { map[$1] = $2; next }
-    {
-      if (match($0, /\?\?\?  \(in Halcyon\)  load address 0x[0-9a-f]+ \+ 0x[0-9a-f]+  \[0x[0-9a-f]+\]/)) {
-        seg = substr($0, RSTART, RLENGTH); addr = seg; sub(/.*\[/, "", addr); sub(/\]$/, "", addr)
-        if (addr in map && map[addr] != "") $0 = substr($0, 1, RSTART - 1) map[addr] "  [" addr "]" substr($0, RSTART + RLENGTH)
-      }
-      print
-    }' "$file.map" "$file" > "$file.tmp" && mv "$file.tmp" "$file"
-  rm -f "$file.addrs" "$file.syms" "$file.map"
+  [[ -f "$1" && -n "$UNSTRIPPED" ]] || return 0
+  python3 - "$1" "$UNSTRIPPED" <<'PY'
+import re, subprocess, sys
+path, binary = sys.argv[1], sys.argv[2]
+text = open(path, encoding="utf-8", errors="replace").read()
+load = re.search(r"^Load Address:\s+(0x[0-9a-f]+)", text, re.M)
+if not load:
+    sys.exit(0)
+# Halcyon's unnamed frames come two ways: "???  (in Halcyon)  load address 0x... + 0x...  [0xPC]",
+# or "0x...  (in Halcyon.unstripped) + N  [0xPC]" when sample found the unstripped copy (same
+# UUID) but no names in it. Either way the address in brackets is where the code ran.
+frame = re.compile(r"(?:\?\?\?  \(in Halcyon\)  load address 0x[0-9a-f]+ \+ 0x[0-9a-f]+"
+                   r"|0x[0-9a-f]+ \(in Halcyon\.unstripped\) \+ \d+)  \[(0x[0-9a-f]+)\]")
+addresses = sorted({m.group(1) for m in frame.finditer(text)})
+names = {}
+for i in range(0, len(addresses), 200):
+    chunk = addresses[i:i + 200]
+    out = subprocess.run(["atos", "-arch", "arm64", "-o", binary, "-l", load.group(1)] + chunk,
+                         capture_output=True, text=True).stdout.splitlines()
+    if len(out) != len(chunk):
+        sys.exit(0)   # a shifted list would name the wrong frames
+    names.update(zip(chunk, out))
+text = frame.sub(lambda m: f"{names[m.group(1)]}  [{m.group(1)}]" if m.group(1) in names else m.group(0), text)
+open(path, "w", encoding="utf-8").write(text)
+PY
 }
 echo "unstripped binary: ${UNSTRIPPED:-not found}" >> "$OUT/processes.txt"
 for f in "$OUT"/sample-*.txt; do symbolize "$f"; done

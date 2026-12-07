@@ -218,9 +218,12 @@ final class StarfieldView: NSView {
 
     // MARK: Twinkle
 
+    /// Perf runs only: twinkle in a window that isn't key (see `DebugHooks`).
+    static var ignoresKeyWindow = false
+
     private var shouldTwinkle: Bool {
         guard allowsTwinkle, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let window else { return false }
-        return window.isKeyWindow && window.isVisible && !window.isMiniaturized
+        return (window.isKeyWindow || Self.ignoresKeyWindow) && window.isVisible && !window.isMiniaturized
             && window.occlusionState.contains(.visible)
     }
 
