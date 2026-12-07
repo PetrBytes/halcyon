@@ -1,0 +1,293 @@
+screens: (0, 0, 1024 x 768) visible (0, 60, 1024 x 677)
+pointer: (10, 758)
+
+window 0: AppKitWindow title="Activity" id=main frame=(22, 80, 980 x 640) content=(0, 0, 980 x 588) visible=true key=false level=0 alpha=1.00
+  toolbar item NSToolbarFlexibleSpaceItem label=""
+  toolbar item com.apple.SwiftUI.navigationSplitView.toggleSidebar label="Hide Sidebar"
+  toolbar item com.apple.SwiftUI.splitViewSeparator-0 label=""
+  toolbar item BD6523D0-61C9-4D7E-ABFB-0E997BFF8EEC label="Profile"
+  NSThemeFrame (0, 0, 980 x 640)
+    NSVisualEffectView (0, 0, 980 x 640)
+    AppKitWindowHostingView (0, 0, 980 x 640)
+      AppKitPlatformViewHost (0, 0, 980 x 640) [w=980 h=640]
+        NSView (0, 0, 980 x 640)
+          NSSplitView (0, 0, 980 x 640)
+            _NSSplitViewItemViewWrapper (0, 0, 980 x 640)
+              NSHostingView (0, 0, 980 x 640) [w>=636 h>=52]
+                AppKitPlatformViewHost (600, 119, 142 x 24) [w=142 h=24]
+                  SwiftUISegmentedControl (0, 0, 142 x 24) [w=142 h=24]
+                    _NSCoreHostingView (0, 0, 142 x 24)
+                      NSCorePlatformViewHost (0, 0, 71 x 24) [w=71 h=24]
+                        LiftPortalView (0, 0, 71 x 24)
+                          _NSCoreHostingView (0, 0, 71 x 24)
+                AppKitPlatformViewHost (758, 119, 200 x 24) [w=200 h=24]
+                  AppKitTextField (0, 0, 200 x 24) [h=24]
+                    _NSCoreHostingView (0, 0, 200 x 24)
+                    NSSimpleLabel (4, 4, 192 x 16) hidden
+                    _NSKeyboardFocusClipView (4, 4, 192 x 16)
+                      _SystemTextFieldFieldEditor (4, 4, 192 x 16)
+                        _NSTextSelectionView (0, 0, 192 x 16)
+                        _NSTextRenderingSurfacesGroupView (0, 0, 192 x 16)
+                        _NSTextContentView (0, 0, 192 x 16)
+                AppKitPlatformViewHost (220, 240, 738 x 338) [w=738 h=338]
+                  ListCoreScrollView (0, 0, 738 x 338)
+                    NSVisualEffectView (0, 0, 738 x 338)
+                    BackdropView (0, 0, 721 x 28)
+                    NSClipView (0, 0, 721 x 338)
+                      SwiftUIOutlineTableView (0, 0, 721 x 6879)
+                        NSTableBackgroundView (0, 6869, 721 x 10)
+                        SwiftUITableRowView (0, 5, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 77, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 53, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 29, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 101, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 125, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 149, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 173, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 197, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 245, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 269, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 293, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                        SwiftUITableRowView (0, 221, 721 x 24) [w=721 h=24]
+                          _NSTableRowSeparatorDrawingView (0, 0, 721 x 24)
+                          SwiftUITableHostCell (16, 0, 360 x 24) [w=360]
+                            TableCellHostingView (0, 0, 360 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (393, 0, 86 x 24) [w=86]
+                            TableCellHostingView (0, 0, 86 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (496, 0, 116 x 24) [w=116]
+                            TableCellHostingView (0, 0, 116 x 24) [h>=24 h<=24]
+                          SwiftUITableHostCell (629, 0, 76 x 24) [w=76]
+                            TableCellHostingView (0, 0, 76 x 24) [h>=24 h<=24]
+                    NSScrollPocket (0, 0, 721 x 28)
+                      PocketMask (0, -28, 721 x 56) hidden
+                        NSView (0, 0, 721 x 56)
+                          NSView (-28, 36, 777 x 48)
+                      PocketBlur (0, -28, 721 x 56) hidden
+                        PortalView (0, 0, 721 x 56)
+                      NSHardPocketView (0, 0, 721 x 28)
+                        _NSScrollViewContentBackgroundView (0, 0, 721 x 28)
+                      LuminanceAdjustment (0, -28, 721 x 56) hidden
+                        NSView (0, 0, 721 x 56)
+                          NSView (0, 0, 721 x 56)
+                            BackdropView (0, 0, 721 x 56) hidden alpha=0.85
+                            _NSScrollViewContentBackgroundView (0, 0, 721 x 56) alpha=0.85
+                          NSView (0, 0, 721 x 56)
+                            NSView (0, 0, 721 x 56) alpha=0.00
+                            NSView (0, 0, 721 x 56) alpha=0.00
+                        PortalView (0, 0, 721 x 56)
+                      NSView (0, 0, 721 x 28) hidden
+                        AdditionalDimmingView (0, 0, 0 x 0) alpha=0.00
+                    NSClipView (0, 0, 721 x 28)
+                      NSBannerView (0, 0, 721 x 28)
+                        NSHardPocketView (0, 0, 721 x 28) hidden
+                          _NSScrollViewContentBackgroundView (0, 0, 721 x 28)
+                            NSVisualEffectView (0, 0, 721 x 28)
+                        _NSBannerDecorationView (0, 0, 721 x 28)
+                      NSTableHeaderView (0, 0, 721 x 28)
+                    NSScroller (721, 28, 17 x 310)
+                    NSScroller (0, 11, 0 x 17) hidden
+                    _NSCornerView (721, 0, 18 x 28)
+                    NSBannerView (721, 0, 18 x 28)
+                      NSHardPocketView (0, 0, 18 x 28)
+                        _NSScrollViewContentBackgroundView (0, 0, 18 x 28)
+                          NSVisualEffectView (0, 0, 18 x 28)
+                      _NSBannerDecorationView (0, 0, 18 x 28)
+                _FocusRingView (802, 592, 50 x 26)
+                _FocusRingView (860, 592, 98 x 26)
+            NSTitlebarBackgroundView (198, 0, 782 x 52)
+              NSScrollPocket (0, 0, 782 x 52)
+                PocketMask (0, -28, 782 x 80) hidden
+                  NSView (0, 0, 782 x 80)
+                    NSView (-28, 36, 838 x 72)
+                PocketBlur (0, -28, 782 x 80) hidden
+                  PortalView (0, 0, 782 x 80)
+                NSHardPocketView (0, 0, 782 x 52)
+                  _NSScrollViewContentBackgroundView (0, 0, 782 x 52)
+                    NSVisualEffectView (0, 0, 782 x 52)
+                  _NSLayerBasedFillColorView (0, 0, 782 x 1)
+                LuminanceAdjustment (0, -28, 782 x 80) hidden
+                  NSView (0, 0, 782 x 80)
+                    NSView (0, 0, 782 x 80)
+                      BackdropView (0, 0, 782 x 80) hidden alpha=0.85
+                      _NSScrollViewContentBackgroundView (0, 0, 782 x 80) alpha=0.85
+                        NSVisualEffectView (0, 0, 782 x 80)
+                    NSView (0, 0, 782 x 80)
+                      NSView (0, 0, 782 x 80) alpha=0.00
+                      NSView (0, 0, 782 x 80) alpha=0.00
+                  PortalView (0, 0, 782 x 80)
+                NSView (0, 0, 782 x 52) hidden
+                  AdditionalDimmingView (-120, -52, 1022 x 208) alpha=0.01
+            _NSSplitViewShadowView (198, 0, 12 x 640) [w=12]
+            _NSSplitViewItemViewWrapper (0, 0, 198 x 640)
+              NSTitlebarBackgroundView (0, 588, 198 x 52)
+              NSBlurryAlleywayView (0, 0, 198 x 640)
+                BackdropView (0, 0, 198 x 640)
+              NSContainerConcentricGlassEffectView (8, 8, 190 x 624)
+                ContentHolderView (0, 0, 190 x 624)
+                  NSView (0, 0, 190 x 624)
+                    NSHostingView (0, 0, 190 x 624) [w>=98 h>=316]
+                _NSCoreHostingView (0, 0, 190 x 624) [w=10 h=10]
+            NSSplitDividerView (198, 0, 0 x 640) hidden [w=0]
+            _NSSplitViewCollapsedInteractionsView (0, 0, 15 x 640) [w=15]
+            _NSSplitViewCollapsedInteractionsView (965, 0, 15 x 640) [w=15]
+    NSTitlebarContainerView (0, 588, 980 x 52)
+      NSTitlebarView (0, 0, 980 x 52)
+        NSView (0, 0, 980 x 52)
+        NSToolbarView (0, 0, 980 x 52) [w=980 h=52]
+          NSGlassContainerView (0, 0, 980 x 52)
+            NSView (0, 0, 980 x 52)
+              NSToolbarPlatterView (812, 8, 160 x 36)
+                NSGlassEffectView (0, 0, 160 x 36)
+                  ContentHolderView (0, 0, 160 x 36)
+                    NSEffectiveAppearanceChangeHandlingView (0, 0, 160 x 36)
+                  _NSCoreHostingView (0, 0, 160 x 36) [w=0 h=0]
+            _NSCoreHostingView (0, 0, 980 x 52) [w=10 h=10]
+          NSToolbarItemViewer (808, 0, 168 x 52) [w=168 h=52]
+            ToolbarItemHostingView (4, 8, 160 x 36) [w>=160 h>=36 w<=160 h<=36 w=160 h=36]
+              ContainerView (44, 0, 72 x 36)
+                AppKitPlatformViewHost (0, 0, 72 x 36) [w=72 h=36]
+                  SwiftUIPopupButton (0, 0, 72 x 36) title="Default" [w=72 h=36]
+                    _NSCoreHostingView (0, 0, 72 x 36)
+          NSToolbarTitleView (202, 0, 606 x 52) [w=606 h=52]
+            NSToolbarTitleStackView (16, 17, 586 x 19)
+              NSToolbarPrimaryTitleContainerView (0, 0, 586 x 19)
+                NSStackView (0, 0, 55 x 19)
+                  _NSToolbarTitleField (-2, 0, 59 x 19) value="Activity" [w=55 h=19]
+                    NSTextFieldSimpleLabel (0, 0, 59 x 19)
+          NSToolbarItemViewer (151, 0, 47 x 52) [w=47 h=52]
+            ToolbarItemHostingView (4, 12, 39 x 28) [w>=28 h>=28 w<=39 h<=28 w=39 h=28]
+              ContainerView (8, 5, 24 x 18)
+              _FocusRingView (0, 0, 39 x 28)
+              KeyViewProxy (0, 0, 39 x 28)
+          NSToolbarItemViewer (92, 0, 59 x 52) [w=59 h=52]
+            _NSToolbarFlexibleSpace (0, 8, 59 x 36)
+        _NSThemeCloseWidget (19, 19, 14 x 14) title="Button"
+          _NSCoreHostingView (0, 0, 14 x 14)
+        _NSThemeZoomWidget (65, 19, 14 x 14) title="Button"
+          _NSCoreHostingView (0, 0, 14 x 14)
+        _NSThemeWidget (42, 19, 14 x 14) title="Button"
+          _NSCoreHostingView (0, 0, 14 x 14)
+      _NSTitlebarDecorationView (0, 0, 980 x 52)
+      NSTitlebarContainerBlockingView (195, 0, 6 x 52)
+
+window 1: TUINSWindow title="" id=- frame=(0, 0, 500 x 500) content=(0, 0, 500 x 500) visible=false key=false level=0 alpha=1.00
+  NSNextStepFrame (0, 0, 500 x 500)
+    NSView (0, 0, 500 x 500)
+
+window 2: NSStatusBarWindow title="Item-0" id=- frame=(722, 738, 72 x 30) content=(0, 0, 72 x 30) visible=true key=false level=25 alpha=1.00
+  NSNextStepFrame (0, 0, 72 x 30) [w=72 h=30]
+    NSStatusBarContentView (0, 0, 72 x 30) [h=30]
+      NSView (0, 4, 72 x 22) [w=72 h=22]
+        NSStatusBarButton (0, 0, 72 x 22) title="62°C" [w=56 h=16]
+
+window 3: SPRoundedWindow title="" id=- frame=(768, 335, 312 x 237) content=(0, 0, 312 x 237) visible=false key=false level=101 alpha=1.00
+  NSNextStepFrame (0, 0, 312 x 237) [w=312 h=237]
+    NSRemoteView (0, 0, 312 x 237) [w=312 h=237]

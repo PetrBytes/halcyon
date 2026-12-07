@@ -1,0 +1,4 @@
+status: success
+branch: claude/project-thread-qlo49h
+commit: df72a167edb5b16c06cd624f080e78c8ec8631be
+run: https://github.com/PetrBytes/mac-fan-control/actions/runs/47803937129

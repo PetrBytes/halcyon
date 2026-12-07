@@ -1,0 +1,2 @@
+2026-12-07 10:50:58.637 Halcyon[2911:13790] WARNING: Application performed a reentrant operation in its NSTableView delegate. This warning will become an assert in the future.
+2026-12-07 10:51:06.240 Halcyon[2911:13790] WARNING: Application performed a reentrant operation in its NSTableView delegate. This warning will become an assert in the future.

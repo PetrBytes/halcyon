@@ -1,0 +1,29 @@
+
+window 0: AppKitWindow title="Widgets" id=main frame=(22, 80, 980 x 640) content=(0, 0, 980 x 588) visible=true key=false level=0 alpha=1.00
+  AXWindow "Widgets" "Widgets" (22, 80, 980 x 640)
+    AXGroup (22, 80, 980 x 640)
+    AXToolbar (22, 668, 980 x 52)
+    AXButton (40, 686, 16 x 16)
+    AXButton (86, 686, 16 x 16)
+      AXGroup (87, 687, 14 x 14)
+    AXButton (63, 686, 16 x 16)
+    NSAccessibilityReparentingCellProxy (224, 668, 606 x 52)
+
+window 1: NSStatusBarWindow title="Item-0" id=- frame=(722, 738, 72 x 30) content=(0, 0, 72 x 30) visible=true key=false level=25 alpha=1.00
+  AXWindow "Item-0" "Item-0" (722, 738, 72 x 30)
+
+window 2: WidgetPanel title="" id=- frame=(752, 534, 260 x 191) content=(0, 0, 260 x 191) visible=true key=false level=25 alpha=0.92
+  AXWindow (752, 534, 260 x 191)
+    AXGroup (752, 534, 260 x 191)
+
+window 3: WidgetPanel title="" id=- frame=(762, 398, 250 x 124) content=(0, 0, 250 x 124) visible=true key=false level=25 alpha=0.92
+  AXWindow (762, 398, 250 x 124)
+    AXGroup (762, 398, 250 x 124)
+
+window 4: WidgetPanel title="" id=- frame=(12, 72, 290 x 187) content=(0, 0, 290 x 187) visible=true key=false level=25 alpha=0.92
+  AXWindow (12, 72, 290 x 187)
+    AXGroup (12, 72, 290 x 187)
+
+window 5: WidgetPanel title="" id=- frame=(12, 591, 230 x 134) content=(0, 0, 230 x 134) visible=true key=false level=25 alpha=0.92
+  AXWindow (12, 591, 230 x 134)
+    AXGroup (12, 591, 230 x 134)

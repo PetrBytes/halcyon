@@ -1,0 +1,9 @@
+{
+    "NSSplitView Subview Frames main, SidebarNavigationSplitView" =     (
+        "0.000000, 0.000000, 198.000000, 640.000000, NO, NO",
+        "0.000000, 0.000000, 980.000000, 640.000000, NO, NO"
+    );
+    "NSWindow Frame main" = "22 80 980 640 0 0 1024 737 ";
+    migratedFromMacFanControl = 1;
+    showMenuBarIcon = 1;
+}

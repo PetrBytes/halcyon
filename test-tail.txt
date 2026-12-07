@@ -1,0 +1,300 @@
+[63/93] Emitting module FanControlEngineTests
+[64/93] Emitting module SystemMetricsTests
+[65/93] Compiling SystemMetricsTests MonitorTests.swift
+[66/93] Compiling HUDKitTests HUDKitTests.swift
+[67/93] Emitting module HUDKitTests
+[68/95] Compiling Halcyon FansWidget.swift
+[69/95] Compiling Halcyon HUDSetup.swift
+[70/95] Compiling Halcyon StickyNoteWidget.swift
+[71/95] Compiling Halcyon SystemWidgets.swift
+[72/95] Compiling Halcyon WidgetsSettingsPane.swift
+[73/99] Emitting module Halcyon
+[74/99] Compiling Halcyon ActivityView.swift
+[75/99] Compiling Halcyon AppModel.swift
+[76/99] Compiling Halcyon HalcyonApp.swift
+[77/99] Compiling Halcyon LaunchAtLogin.swift
+[78/99] Compiling Halcyon LegacyMigration.swift
+[79/99] Emitting module HalcyonPackageTests
+[80/99] Compiling HalcyonPackageTests runner.swift
+[80/99] Write Objects.LinkFileList
+[82/99] Compiling Halcyon CurveEditorView.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/CurvesView.swift:56:10: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 54 |         .navigationTitle("Curves")
+ 55 |         .onAppear { if selected == nil { selected = model.activeProfile.curves.first?.id } }
+ 56 |         .onChange(of: model.activeProfile.id) { _ in selected = model.activeProfile.curves.first?.id }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 57 |     }
+ 58 | }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[83/99] Compiling Halcyon CurvesView.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/CurvesView.swift:56:10: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 54 |         .navigationTitle("Curves")
+ 55 |         .onAppear { if selected == nil { selected = model.activeProfile.curves.first?.id } }
+ 56 |         .onChange(of: model.activeProfile.id) { _ in selected = model.activeProfile.curves.first?.id }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 57 |     }
+ 58 | }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[84/99] Compiling Halcyon FansView.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/CurvesView.swift:56:10: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 54 |         .navigationTitle("Curves")
+ 55 |         .onAppear { if selected == nil { selected = model.activeProfile.curves.first?.id } }
+ 56 |         .onChange(of: model.activeProfile.id) { _ in selected = model.activeProfile.curves.first?.id }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 57 |     }
+ 58 | }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[85/99] Compiling Halcyon Formatting.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/CurvesView.swift:56:10: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 54 |         .navigationTitle("Curves")
+ 55 |         .onAppear { if selected == nil { selected = model.activeProfile.curves.first?.id } }
+ 56 |         .onChange(of: model.activeProfile.id) { _ in selected = model.activeProfile.curves.first?.id }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 57 |     }
+ 58 | }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[86/99] Compiling Halcyon MainWindow.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/CurvesView.swift:56:10: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 54 |         .navigationTitle("Curves")
+ 55 |         .onAppear { if selected == nil { selected = model.activeProfile.curves.first?.id } }
+ 56 |         .onChange(of: model.activeProfile.id) { _ in selected = model.activeProfile.curves.first?.id }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 57 |     }
+ 58 | }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[87/99] Compiling Halcyon MenuBarView.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/SettingsView.swift:104:22: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+102 |             Section("Startup") {
+103 |                 Toggle("Open at login", isOn: $launchAtLogin)
+104 |                     .onChange(of: launchAtLogin) { on in setLaunchAtLogin(on) }
+    |                      `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+105 |                 if let msg = loginItemMessage {
+106 |                     HStack {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[88/99] Compiling Halcyon SensorsView.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/SettingsView.swift:104:22: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+102 |             Section("Startup") {
+103 |                 Toggle("Open at login", isOn: $launchAtLogin)
+104 |                     .onChange(of: launchAtLogin) { on in setLaunchAtLogin(on) }
+    |                      `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+105 |                 if let msg = loginItemMessage {
+106 |                     HStack {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[89/99] Compiling Halcyon SettingsView.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/SettingsView.swift:104:22: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+102 |             Section("Startup") {
+103 |                 Toggle("Open at login", isOn: $launchAtLogin)
+104 |                     .onChange(of: launchAtLogin) { on in setLaunchAtLogin(on) }
+    |                      `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+105 |                 if let msg = loginItemMessage {
+106 |                     HStack {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[90/99] Compiling Halcyon Theme.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/SettingsView.swift:104:22: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+102 |             Section("Startup") {
+103 |                 Toggle("Open at login", isOn: $launchAtLogin)
+104 |                     .onChange(of: launchAtLogin) { on in setLaunchAtLogin(on) }
+    |                      `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+105 |                 if let msg = loginItemMessage {
+106 |                     HStack {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[90/99] Linking HalcyonPackageTests
+[92/99] Compiling Halcyon ServiceFactory.swift
+[93/99] Compiling Halcyon TemperatureAlerts.swift
+[94/99] Compiling Halcyon UIDump.swift
+[95/99] Compiling Halcyon Updater.swift
+[96/99] Compiling Halcyon Appearance.swift
+[96/99] Write Objects.LinkFileList
+[97/99] Linking Halcyon
+[98/99] Applying Halcyon
+Build complete! (15.21s)
+Test Suite 'All tests' started at 2026-12-07 10:49:51.445.
+Test Suite 'HalcyonPackageTests.xctest' started at 2026-12-07 10:49:51.448.
+Test Suite 'CPULoadTests' started at 2026-12-07 10:49:51.448.
+Test Case '-[SystemMetricsTests.CPULoadTests testCountersThatWrapAround]' started.
+Test Case '-[SystemMetricsTests.CPULoadTests testCountersThatWrapAround]' passed (0.002 seconds).
+Test Case '-[SystemMetricsTests.CPULoadTests testLoadFromTicks]' started.
+Test Case '-[SystemMetricsTests.CPULoadTests testLoadFromTicks]' passed (0.000 seconds).
+Test Case '-[SystemMetricsTests.CPULoadTests testMismatchedSnapshotsGiveNoCores]' started.
+Test Case '-[SystemMetricsTests.CPULoadTests testMismatchedSnapshotsGiveNoCores]' passed (0.000 seconds).
+Test Suite 'CPULoadTests' passed at 2026-12-07 10:49:51.450.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'ControllerTests' started at 2026-12-07 10:49:51.451.
+Test Case '-[FanControlEngineTests.ControllerTests testCurveMapsToRPM]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testCurveMapsToRPM]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.ControllerTests testEmergencyOverride]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testEmergencyOverride]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.ControllerTests testFixedAndAuto]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testFixedAndAuto]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.ControllerTests testHysteresis]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testHysteresis]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.ControllerTests testMissingSensorFallsBackToAuto]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testMissingSensorFallsBackToAuto]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.ControllerTests testSmoothing]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testSmoothing]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.ControllerTests testUntrustedSensorCannotTriggerEmergency]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testUntrustedSensorCannotTriggerEmergency]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.ControllerTests testZeroPercentHandsFanBackToMacOS]' started.
+Test Case '-[FanControlEngineTests.ControllerTests testZeroPercentHandsFanBackToMacOS]' passed (0.000 seconds).
+Test Suite 'ControllerTests' passed at 2026-12-07 10:49:51.453.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'CurveTests' started at 2026-12-07 10:49:51.453.
+Test Case '-[FanControlEngineTests.CurveTests testInterpolation]' started.
+Test Case '-[FanControlEngineTests.CurveTests testInterpolation]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.CurveTests testMix]' started.
+Test Case '-[FanControlEngineTests.CurveTests testMix]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.CurveTests testPointsAreSorted]' started.
+Test Case '-[FanControlEngineTests.CurveTests testPointsAreSorted]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.CurveTests testValuesClamped]' started.
+Test Case '-[FanControlEngineTests.CurveTests testValuesClamped]' passed (0.000 seconds).
+Test Suite 'CurveTests' passed at 2026-12-07 10:49:51.454.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'FanControllerTests' started at 2026-12-07 10:49:51.454.
+Test Case '-[FanControlCoreTests.FanControllerTests testConstantKeyIsIgnored]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testConstantKeyIsIgnored]' passed (0.001 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testFtstStaysWhileOtherFanManual]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testFtstStaysWhileOtherFanManual]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testIntelForceBits]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testIntelForceBits]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testM3NeedsFtstUnlock]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testM3NeedsFtstUnlock]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testManualAndAutoM1]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testManualAndAutoM1]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testReadAppleSilicon]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testReadAppleSilicon]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testSensorDecodesWithoutReliabilityField]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testSensorDecodesWithoutReliabilityField]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testSensorReader]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testSensorReader]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.FanControllerTests testUnknownFan]' started.
+Test Case '-[FanControlCoreTests.FanControllerTests testUnknownFan]' passed (0.000 seconds).
+Test Suite 'FanControllerTests' passed at 2026-12-07 10:49:51.458.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'HUDGeometryTests' started at 2026-12-07 10:49:51.458.
+Test Case '-[HUDKitTests.HUDGeometryTests testCornersStayFlushWithTheEdges]' started.
+Test Case '-[HUDKitTests.HUDGeometryTests testCornersStayFlushWithTheEdges]' passed (0.000 seconds).
+Test Case '-[HUDKitTests.HUDGeometryTests testDefaultSpotsMoveClearOfOtherWidgets]' started.
+Test Case '-[HUDKitTests.HUDGeometryTests testDefaultSpotsMoveClearOfOtherWidgets]' passed (0.001 seconds).
+Test Case '-[HUDKitTests.HUDGeometryTests testFadeEasesFromFloorToOne]' started.
+Test Case '-[HUDKitTests.HUDGeometryTests testFadeEasesFromFloorToOne]' passed (0.000 seconds).
+Test Case '-[HUDKitTests.HUDGeometryTests testPositionRoundTrips]' started.
+Test Case '-[HUDKitTests.HUDGeometryTests testPositionRoundTrips]' passed (0.000 seconds).
+Test Case '-[HUDKitTests.HUDGeometryTests testSettingsKeepDefaultsForNewKeys]' started.
+Test Case '-[HUDKitTests.HUDGeometryTests testSettingsKeepDefaultsForNewKeys]' passed (0.001 seconds).
+Test Case '-[HUDKitTests.HUDGeometryTests testSnapsToEdgesAndNeighbours]' started.
+Test Case '-[HUDKitTests.HUDGeometryTests testSnapsToEdgesAndNeighbours]' passed (0.000 seconds).
+Test Suite 'HUDGeometryTests' passed at 2026-12-07 10:49:51.461.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'HelperProtocolTests' started at 2026-12-07 10:49:51.461.
+Test Case '-[FanControlCoreTests.HelperProtocolTests testRoundTrip]' started.
+Test Case '-[FanControlCoreTests.HelperProtocolTests testRoundTrip]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.HelperProtocolTests testShellQuoting]' started.
+Test Case '-[FanControlCoreTests.HelperProtocolTests testShellQuoting]' passed (0.000 seconds).
+Test Suite 'HelperProtocolTests' passed at 2026-12-07 10:49:51.462.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'LiveReaderTests' started at 2026-12-07 10:49:51.462.
+Test Case '-[SystemMetricsTests.LiveReaderTests testMonitorsPublishWhileSubscribed]' started.
+Test Case '-[SystemMetricsTests.LiveReaderTests testMonitorsPublishWhileSubscribed]' passed (3.072 seconds).
+Test Case '-[SystemMetricsTests.LiveReaderTests testReadersOnThisMac]' started.
+Test Case '-[SystemMetricsTests.LiveReaderTests testReadersOnThisMac]' passed (0.482 seconds).
+Test Suite 'LiveReaderTests' passed at 2026-12-07 10:49:55.017.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 3.554 (3.555) seconds
+Test Suite 'MemoryStatsTests' started at 2026-12-07 10:49:55.017.
+Test Case '-[SystemMetricsTests.MemoryStatsTests testSplitsPagesLikeActivityMonitor]' started.
+Test Case '-[SystemMetricsTests.MemoryStatsTests testSplitsPagesLikeActivityMonitor]' passed (0.000 seconds).
+Test Suite 'MemoryStatsTests' passed at 2026-12-07 10:49:55.017.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'MetricHistoryTests' started at 2026-12-07 10:49:55.017.
+Test Case '-[SystemMetricsTests.MetricHistoryTests testCapacityIsAtLeastOne]' started.
+Test Case '-[SystemMetricsTests.MetricHistoryTests testCapacityIsAtLeastOne]' passed (0.000 seconds).
+Test Case '-[SystemMetricsTests.MetricHistoryTests testKeepsOrderBeforeAndAfterWrapping]' started.
+Test Case '-[SystemMetricsTests.MetricHistoryTests testKeepsOrderBeforeAndAfterWrapping]' passed (0.000 seconds).
+Test Suite 'MetricHistoryTests' passed at 2026-12-07 10:49:55.018.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+Test Suite 'ProcessTests' started at 2026-12-07 10:49:55.018.
+Test Case '-[SystemMetricsTests.ProcessTests testAppBundleOnlyForAnAppsMainExecutable]' started.
+Test Case '-[SystemMetricsTests.ProcessTests testAppBundleOnlyForAnAppsMainExecutable]' passed (0.000 seconds).
+Test Case '-[SystemMetricsTests.ProcessTests testRanking]' started.
+Test Case '-[SystemMetricsTests.ProcessTests testRanking]' passed (0.000 seconds).
+Test Case '-[SystemMetricsTests.ProcessTests testRefusesToSignalItselfOrLaunchd]' started.
+Test Case '-[SystemMetricsTests.ProcessTests testRefusesToSignalItselfOrLaunchd]' passed (0.000 seconds).
+Test Suite 'ProcessTests' passed at 2026-12-07 10:49:55.019.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'SMCCodecTests' started at 2026-12-07 10:49:55.019.
+Test Case '-[FanControlCoreTests.SMCCodecTests testFixedPoint]' started.
+Test Case '-[FanControlCoreTests.SMCCodecTests testFixedPoint]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.SMCCodecTests testFloatLittleEndian]' started.
+Test Case '-[FanControlCoreTests.SMCCodecTests testFloatLittleEndian]' passed (0.001 seconds).
+Test Case '-[FanControlCoreTests.SMCCodecTests testFourCC]' started.
+Test Case '-[FanControlCoreTests.SMCCodecTests testFourCC]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.SMCCodecTests testIntegers]' started.
+Test Case '-[FanControlCoreTests.SMCCodecTests testIntegers]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.SMCCodecTests testParamLayout]' started.
+Test Case '-[FanControlCoreTests.SMCCodecTests testParamLayout]' passed (0.000 seconds).
+Test Suite 'SMCCodecTests' passed at 2026-12-07 10:49:55.021.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'SampleScheduleTests' started at 2026-12-07 10:49:55.021.
+Test Case '-[SystemMetricsTests.SampleScheduleTests testRoundsIntervalToWholeSeconds]' started.
+Test Case '-[SystemMetricsTests.SampleScheduleTests testRoundsIntervalToWholeSeconds]' passed (0.001 seconds).
+Test Case '-[SystemMetricsTests.SampleScheduleTests testSamplesOnlyWhileSubscribed]' started.
+Test Case '-[SystemMetricsTests.SampleScheduleTests testSamplesOnlyWhileSubscribed]' passed (0.091 seconds).
+Test Suite 'SampleScheduleTests' passed at 2026-12-07 10:49:55.113.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.092 (0.092) seconds
+Test Suite 'SensorCatalogTests' started at 2026-12-07 10:49:55.113.
+Test Case '-[FanControlCoreTests.SensorCatalogTests testColdChipReadingIsIgnored]' started.
+Test Case '-[FanControlCoreTests.SensorCatalogTests testColdChipReadingIsIgnored]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.SensorCatalogTests testFamilies]' started.
+Test Case '-[FanControlCoreTests.SensorCatalogTests testFamilies]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.SensorCatalogTests testKnownAndPatternNames]' started.
+Test Case '-[FanControlCoreTests.SensorCatalogTests testKnownAndPatternNames]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.SensorCatalogTests testMockService]' started.
+Test Case '-[FanControlCoreTests.SensorCatalogTests testMockService]' passed (0.000 seconds).
+Test Case '-[FanControlCoreTests.SensorCatalogTests testVirtualSensors]' started.
+Test Case '-[FanControlCoreTests.SensorCatalogTests testVirtualSensors]' passed (0.000 seconds).
+Test Suite 'SensorCatalogTests' passed at 2026-12-07 10:49:55.115.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'StoreTests' started at 2026-12-07 10:49:55.115.
+Test Case '-[FanControlEngineTests.StoreTests testDuplicateRemapsCurveIDs]' started.
+Test Case '-[FanControlEngineTests.StoreTests testDuplicateRemapsCurveIDs]' passed (0.000 seconds).
+Test Case '-[FanControlEngineTests.StoreTests testRoundTrip]' started.
+Test Case '-[FanControlEngineTests.StoreTests testRoundTrip]' passed (0.002 seconds).
+Test Suite 'StoreTests' passed at 2026-12-07 10:49:55.118.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'VolumeTests' started at 2026-12-07 10:49:55.118.
+Test Case '-[SystemMetricsTests.VolumeTests testShortFormatNames]' started.
+Test Case '-[SystemMetricsTests.VolumeTests testShortFormatNames]' passed (0.001 seconds).
+Test Case '-[SystemMetricsTests.VolumeTests testUsedAndPurgeable]' started.
+Test Case '-[SystemMetricsTests.VolumeTests testUsedAndPurgeable]' passed (0.000 seconds).
+Test Suite 'VolumeTests' passed at 2026-12-07 10:49:55.120.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'HalcyonPackageTests.xctest' passed at 2026-12-07 10:49:55.120.
+	 Executed 56 tests, with 0 failures (0 unexpected) in 3.664 (3.672) seconds
+Test Suite 'All tests' passed at 2026-12-07 10:49:55.120.
+	 Executed 56 tests, with 0 failures (0 unexpected) in 3.664 (3.675) seconds
+[metrics] monitors: cpu 0.6149193548387096 P 0 E 0 disk read/s 33627323.34438435 top ["Spotlight", "Runner.Worker", "xctest"]
+[metrics] chip: Apple M2 Pro (Virtual) VirtualMac2,1 cores: unknown,unknown,unknown,unknown,unknown
+[metrics] uptime (h): 0 boot: Optional(2026-12-07 10:48:46 +0000)
+[metrics] cpu: 0.5047619047619047 per core: [57, 55, 52, 52, 36]
+[metrics] memory: MemoryStats(total: 15032385536, app: 4794318848, wired: 1505165312, compressed: 0, cached: 7071825920, free: 3323002880, swapUsed: 0, swapTotal: 0) pressure: normal
+[metrics] gpu: nil
+[metrics] process: 1525 xctest 2.5% 20072192 -
+[metrics] process: 1030 Runner.Worker 0.9% 92538880 -
+[metrics] process: 496 StatusKitAgent 0.3% 4916864 -
+[metrics] process: 1007 BackgroundTaskManagementAgent 0.3% 4752896 /System/Library/PrivateFrameworks/BackgroundTaskManagement.framework/Support/BackgroundTaskManagementAgent.app
+[metrics] process: 481 transparencyd 0.2% 6899520 -
+[metrics] volume: VolumeInfo(path: "/", name: "Macintosh HD", format: "APFS", isInternal: true, isRoot: true, isEjectable: false, bsdName: Optional("disk2s1s1"), total: 343073095680, free: 102579937280, available: 103431098680)
+[metrics] io: Optional((read: 3552887808, written: 2140848128))
+[metrics] smart: nil
+◇ Test run started.
+↳ Testing Library Version: 1902
+↳ Target Platform: arm64e-apple-macos14.0
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

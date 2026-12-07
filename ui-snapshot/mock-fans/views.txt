@@ -1,0 +1,104 @@
+screens: (0, 0, 1024 x 768) visible (0, 60, 1024 x 677)
+pointer: (10, 758)
+
+window 0: AppKitWindow title="Fans" id=main frame=(22, 80, 980 x 640) content=(0, 0, 980 x 588) visible=true key=false level=0 alpha=1.00
+  toolbar item NSToolbarFlexibleSpaceItem label=""
+  toolbar item com.apple.SwiftUI.navigationSplitView.toggleSidebar label="Hide Sidebar"
+  toolbar item com.apple.SwiftUI.splitViewSeparator-0 label=""
+  toolbar item 20228BE8-89AE-44CA-8B5B-EC79EE50EB51 label="Profile"
+  NSThemeFrame (0, 0, 980 x 640)
+    NSVisualEffectView (0, 0, 980 x 640)
+    AppKitWindowHostingView (0, 0, 980 x 640)
+      AppKitPlatformViewHost (0, 0, 980 x 640) [w=980 h=640]
+        NSView (0, 0, 980 x 640)
+          NSSplitView (0, 0, 980 x 640)
+            _NSSplitViewItemViewWrapper (0, 0, 980 x 640)
+              NSHostingView (0, 0, 980 x 640) [w>=376 h>=52]
+                PlatformContainer (0, 96, 980 x 544)
+                  HostingScrollView (0, 0, 980 x 544)
+                    NSClipView (0, 0, 980 x 544)
+                      DocumentView (0, 0, 980 x 478)
+                        PlatformGroupContainer (0, 0, 980 x 478)
+                          _FocusRingView (805, 31, 153 x 26)
+                    NSScroller (0, 0, 0 x 100) hidden
+            NSTitlebarBackgroundView (198, 0, 782 x 52)
+              NSScrollPocket (0, 0, 782 x 52)
+                PocketMask (0, -28, 782 x 80) hidden
+                  NSView (0, 0, 782 x 80)
+                    NSView (-28, 36, 838 x 72)
+                PocketBlur (0, -28, 782 x 80) hidden
+                  PortalView (0, 0, 782 x 80)
+                NSHardPocketView (0, 0, 782 x 52)
+                  _NSScrollViewContentBackgroundView (0, 0, 782 x 52)
+                    NSVisualEffectView (0, 0, 782 x 52)
+                  _NSLayerBasedFillColorView (0, 0, 782 x 1)
+                LuminanceAdjustment (0, -28, 782 x 80) hidden
+                  NSView (0, 0, 782 x 80)
+                    NSView (0, 0, 782 x 80)
+                      BackdropView (0, 0, 782 x 80) hidden alpha=0.85
+                      _NSScrollViewContentBackgroundView (0, 0, 782 x 80) alpha=0.85
+                        NSVisualEffectView (0, 0, 782 x 80)
+                    NSView (0, 0, 782 x 80)
+                      NSView (0, 0, 782 x 80) alpha=0.00
+                      NSView (0, 0, 782 x 80) alpha=0.00
+                  PortalView (0, 0, 782 x 80)
+                NSView (0, 0, 782 x 52) hidden
+                  AdditionalDimmingView (-120, -52, 1022 x 208) alpha=0.01
+            _NSSplitViewShadowView (198, 0, 12 x 640) [w=12]
+            _NSSplitViewItemViewWrapper (0, 0, 198 x 640)
+              NSTitlebarBackgroundView (0, 588, 198 x 52)
+              NSBlurryAlleywayView (0, 0, 198 x 640)
+                BackdropView (0, 0, 198 x 640)
+              NSContainerConcentricGlassEffectView (8, 8, 190 x 624)
+                ContentHolderView (0, 0, 190 x 624)
+                  NSView (0, 0, 190 x 624)
+                    NSHostingView (0, 0, 190 x 624) [w>=98 h>=316]
+                _NSCoreHostingView (0, 0, 190 x 624) [w=10 h=10]
+            NSSplitDividerView (198, 0, 0 x 640) hidden [w=0]
+            _NSSplitViewCollapsedInteractionsView (0, 0, 15 x 640) [w=15]
+            _NSSplitViewCollapsedInteractionsView (965, 0, 15 x 640) [w=15]
+    NSTitlebarContainerView (0, 588, 980 x 52)
+      NSTitlebarView (0, 0, 980 x 52)
+        NSView (0, 0, 980 x 52)
+        NSToolbarView (0, 0, 980 x 52) [w=980 h=52]
+          NSGlassContainerView (0, 0, 980 x 52)
+            NSView (0, 0, 980 x 52)
+              NSToolbarPlatterView (812, 8, 160 x 36)
+                NSGlassEffectView (0, 0, 160 x 36)
+                  ContentHolderView (0, 0, 160 x 36)
+                    NSEffectiveAppearanceChangeHandlingView (0, 0, 160 x 36)
+                  _NSCoreHostingView (0, 0, 160 x 36) [w=0 h=0]
+            _NSCoreHostingView (0, 0, 980 x 52) [w=10 h=10]
+          NSToolbarItemViewer (808, 0, 168 x 52) [w=168 h=52]
+            ToolbarItemHostingView (4, 8, 160 x 36) [w>=160 h>=36 w<=160 h<=36 w=160 h=36]
+              ContainerView (44, 0, 72 x 36)
+                AppKitPlatformViewHost (0, 0, 72 x 36) [w=72 h=36]
+                  SwiftUIPopupButton (0, 0, 72 x 36) title="Default" [w=72 h=36]
+                    _NSCoreHostingView (0, 0, 72 x 36)
+          NSToolbarTitleView (202, 0, 606 x 52) [w=606 h=52]
+            NSToolbarTitleStackView (16, 17, 586 x 19)
+              NSToolbarPrimaryTitleContainerView (0, 0, 586 x 19)
+                NSStackView (0, 0, 34 x 19)
+                  _NSToolbarTitleField (-2, 0, 38 x 19) value="Fans" [w=34 h=19]
+                    NSTextFieldSimpleLabel (0, 0, 38 x 19)
+          NSToolbarItemViewer (151, 0, 47 x 52) [w=47 h=52]
+            ToolbarItemHostingView (4, 12, 39 x 28) [w>=28 h>=28 w<=39 h<=28 w=39 h=28]
+              ContainerView (8, 5, 24 x 18)
+              _FocusRingView (0, 0, 39 x 28)
+              KeyViewProxy (0, 0, 39 x 28)
+          NSToolbarItemViewer (92, 0, 59 x 52) [w=59 h=52]
+            _NSToolbarFlexibleSpace (0, 8, 59 x 36)
+        _NSThemeCloseWidget (19, 19, 14 x 14) title="Button"
+          _NSCoreHostingView (0, 0, 14 x 14)
+        _NSThemeZoomWidget (65, 19, 14 x 14) title="Button"
+          _NSCoreHostingView (0, 0, 14 x 14)
+        _NSThemeWidget (42, 19, 14 x 14) title="Button"
+          _NSCoreHostingView (0, 0, 14 x 14)
+      _NSTitlebarDecorationView (0, 0, 980 x 52)
+      NSTitlebarContainerBlockingView (195, 0, 6 x 52)
+
+window 1: NSStatusBarWindow title="Item-0" id=- frame=(722, 738, 72 x 30) content=(0, 0, 72 x 30) visible=true key=false level=25 alpha=1.00
+  NSNextStepFrame (0, 0, 72 x 30) [w=72 h=30]
+    NSStatusBarContentView (0, 0, 72 x 30) [h=30]
+      NSView (0, 4, 72 x 22) [w=72 h=22]
+        NSStatusBarButton (0, 0, 72 x 22) title="62°C" [w=56 h=16]

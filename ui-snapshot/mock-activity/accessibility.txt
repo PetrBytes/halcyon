@@ -1,0 +1,20 @@
+
+window 0: AppKitWindow title="Activity" id=main frame=(22, 80, 980 x 640) content=(0, 0, 980 x 588) visible=true key=false level=0 alpha=1.00
+  AXWindow "Activity" "Activity" (22, 80, 980 x 640)
+    AXGroup (22, 80, 980 x 640)
+    AXToolbar (22, 668, 980 x 52)
+    AXButton (40, 686, 16 x 16)
+    AXButton (86, 686, 16 x 16)
+      AXGroup (87, 687, 14 x 14)
+    AXButton (63, 686, 16 x 16)
+    NSAccessibilityReparentingCellProxy (224, 668, 606 x 52)
+
+window 1: TUINSWindow title="" id=- frame=(0, 0, 500 x 500) content=(0, 0, 500 x 500) visible=false key=false level=0 alpha=1.00
+  AXWindow (0, 0, 500 x 500)
+
+window 2: NSStatusBarWindow title="Item-0" id=- frame=(722, 738, 72 x 30) content=(0, 0, 72 x 30) visible=true key=false level=25 alpha=1.00
+  AXWindow "Item-0" "Item-0" (722, 738, 72 x 30)
+
+window 3: SPRoundedWindow title="" id=- frame=(768, 335, 312 x 237) content=(0, 0, 312 x 237) visible=false key=false level=101 alpha=1.00
+  AXWindow (768, 335, 312 x 237)
+    NSAccessibilityRemoteUIElement
