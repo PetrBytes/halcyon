@@ -54,7 +54,7 @@ private struct SystemWidgetView: View {
                 .help("\(HUDFormat.bytes(memory.used)) of \(HUDFormat.bytes(memory.total)) used")
             }
             if context.isOn("temps") {
-                TemperatureTiles()
+                HUDTemperatureStats()
             }
         } accessory: {
             if context.isOn("memory"), memory.pressure != .normal {
@@ -85,7 +85,7 @@ private struct SystemWidgetView: View {
 
 /// CPU and GPU temperature tiles. A view of their own, so a fan model update (every second)
 /// redraws just these two tiles, not the whole widget.
-private struct TemperatureTiles: View {
+private struct HUDTemperatureStats: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
