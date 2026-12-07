@@ -59,7 +59,12 @@ private struct DiscordWidgetView: View {
                 Text(monitor.unreadCount == 1 ? "unread message" : "unread messages").foregroundStyle(.secondary)
             }
         } else {
-            Label("No unread messages", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Label("No unread badge", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                Text("The count comes from the badge on Discord's Dock icon. If Discord shows unread messages but its icon has none, turn on Enable Unread Message Badge in Discord's Notifications settings.")
+                    .font(.system(size: 11)).foregroundStyle(.tertiary)
+                    .lineLimit(3)
+            }
         }
     }
 
