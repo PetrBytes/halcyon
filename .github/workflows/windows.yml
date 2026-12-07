@@ -69,6 +69,18 @@ jobs:
           g++ --version | head -n 1
           ./build.sh test 2>&1 | tee ../windows-build.log
 
+      # A picture of every page at the smallest, the usual and a wide window size, plus the
+      # tray mixer, drawn off screen with its own data folder. They land in ci-results.
+      - name: Screenshots
+        continue-on-error: true
+        shell: msys2 {0}
+        working-directory: windows
+        run: |
+          rm -rf ../shots "$RUNNER_TEMP/hl-shots-data"
+          timeout 120 ./build/HalcyonLink.exe --shots "$(cygpath -w "$PWD/../shots")" \
+            --data-dir "$(cygpath -w "$RUNNER_TEMP/hl-shots-data")" --shot-delay 2500 || echo "screenshots: exit $?"
+          ls -la ../shots || true
+
       - name: Upload HalcyonLink.exe
         uses: actions/upload-artifact@v4
         with:
@@ -122,6 +134,7 @@ jobs:
             grep -nE "error:|FAILED|FAIL |warning:" "$log" | head -n 400 > errors.txt || true
             tail -n 120 "$log" > tail.txt
           fi
+          if [ -d "$WORK/shots" ]; then cp -r "$WORK/shots" shots; fi
           git init -q
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

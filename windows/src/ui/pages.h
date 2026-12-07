@@ -34,8 +34,13 @@ public:
     void start_pairing();
     bool pairing_open() const;
     bool linked() const { return !link_.sessions.empty(); }
-    /// The setting "Open the mixer with Ctrl + Alt + M" is on.
+    /// The setting "Open the mixer with a shortcut" is on, and which shortcut (MOD_ flags, key).
     bool hotkey_wanted() const { return settings_.hotkey; }
+    unsigned hotkey_mods() const { return settings_.hotkey_mods; }
+    unsigned hotkey_key() const { return settings_.hotkey_key; }
+    /// Settings is waiting for the keys of a new shortcut: the window passes every key here,
+    /// Alt combinations included, and lets go of the old shortcut until it is done.
+    bool recording_shortcut() const { return recording_; }
     /// The link changed (a Mac paired, connected, left): read it again on the next refresh.
     void link_changed() { link_stale_ = true; }
     /// The tray mixer was put away: it opens folded up the next time.
@@ -79,6 +84,8 @@ private:
     std::vector<PairedMac> macs_;
     std::vector<std::pair<std::string, std::string>> mac_names_;  // fingerprint, name
     Settings settings_;
+    bool recording_ = false;
+    bool shortcut_refused_ = false;  // the last keys pressed while recording can't be a shortcut
     bool autostart_ = false;
 
     struct Meter {
