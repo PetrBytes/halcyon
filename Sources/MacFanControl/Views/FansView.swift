@@ -89,7 +89,9 @@ struct FanCard: View {
                 .frame(maxWidth: 260)
                 Spacer()
                 if let id = setting.curveID, let out = model.curveOutputs[id] {
-                    Text("\(Format.temp(model.curveTemperatures[id])) → \(Format.percent(out)) · \(Format.rpm(input.rpm(forPercent: out)))")
+                    Text(out < CurveController.fanOffBelowPercent
+                         ? "\(Format.temp(model.curveTemperatures[id])) → 0% · off (macOS may stop the fan)"
+                         : "\(Format.temp(model.curveTemperatures[id])) → \(Format.percent(out)) · \(Format.rpm(input.rpm(forPercent: out)))")
                         .monospacedDigit().foregroundStyle(.secondary)
                 } else if setting.curveID != nil {
                     Text("Curve has no readable sensor, fan left on Auto").foregroundStyle(.orange)

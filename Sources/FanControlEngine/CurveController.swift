@@ -52,6 +52,9 @@ public final class CurveController {
     /// True while the emergency override is active.
     public private(set) var emergencyActive = false
 
+    /// Curve outputs below this count as 0 % (smoothing only approaches 0 asymptotically).
+    public static let fanOffBelowPercent = 0.5
+
     public init() {}
 
     /// Forget all memory, e.g. after switching profiles.
@@ -129,6 +132,11 @@ public final class CurveController {
                 guard let id = setting.curveID, let percent = outputs[id] else {
                     return .auto(fanKey: fan.key)   // missing curve or sensors: fail safe
                 }
+                // 0 % means "off". The SMC won't hold a manual target below the fan's
+                // minimum, so hand the fan back to macOS, which stops it while the Mac
+                // is cool (and still spins it up by itself if it gets hot). To keep a
+                // fan at its minimum speed instead, use 1 % as the lowest curve point.
+                if percent < Self.fanOffBelowPercent { return .auto(fanKey: fan.key) }
                 return .target(fanKey: fan.key, rpm: fan.rpm(forPercent: percent), percent: percent)
             }
         }
