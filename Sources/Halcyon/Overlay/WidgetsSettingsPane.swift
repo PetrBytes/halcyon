@@ -30,11 +30,13 @@ struct WidgetsSettingsPane: View {
                             tint: .orange)
                 }
                 SettingsDivider()
-                SettingsRow(symbol: "hand.tap", title: "When pressed") {
+                SettingsRow(symbol: "hand.tap", title: "When pressed",
+                            subtitle: "Show or hide with each press, or show only while the keys are held.") {
                     Picker("When pressed", selection: $store.settings.activation) {
-                        Text("Show or hide the widgets").tag(HUDSettings.Activation.toggle)
-                        Text("Show the widgets while held").tag(HUDSettings.Activation.hold)
+                        Text("Show or hide").tag(HUDSettings.Activation.toggle)
+                        Text("While held").tag(HUDSettings.Activation.hold)
                     }
+                    .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
                 }
