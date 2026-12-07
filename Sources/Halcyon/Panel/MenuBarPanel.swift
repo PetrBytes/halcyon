@@ -164,7 +164,6 @@ struct MenuBarPanel: View {
                 }
             }
         })
-        .capturesOpenWindow()
     }
 
     private func setOpen(_ open: Bool) {
