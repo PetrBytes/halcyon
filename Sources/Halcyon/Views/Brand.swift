@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import QuartzCore
 import SwiftUI
 
@@ -26,6 +27,16 @@ enum Brand {
                                              startPoint: .topLeading, endPoint: .bottomTrailing)
     /// Meters, left to right.
     static let meterGradient = LinearGradient(colors: [blue, cyan], startPoint: .leading, endPoint: .trailing)
+}
+
+extension HUDAppearance {
+    /// The Halcyon theme's widgets: a night-blue wash over the glass, a wing-blue edge, cyan
+    /// icons and meters.
+    static let halcyon = HUDAppearance(accent: Brand.cyan,
+                                       washTop: Brand.navy.opacity(0.40),
+                                       washBottom: Brand.night.opacity(0.55),
+                                       border: Brand.blue.opacity(0.30),
+                                       meter: Brand.cyan)
 }
 
 // MARK: - Environment

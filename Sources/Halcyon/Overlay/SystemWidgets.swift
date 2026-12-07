@@ -36,7 +36,7 @@ private struct SystemWidgetView: View {
         HUDCard("System", symbol: "cpu") {
             if context.isOn("cpu") {
                 MetricRow(label: "CPU", value: HUDFormat.percent(cpu.usage)) {
-                    if graphs { HUDSparkline(cpu.history.values, tint: .cyan) } else { HUDMeter(cpu.usage, tint: .cyan) }
+                    if graphs { HUDSparkline(cpu.history.values) } else { HUDMeter(cpu.usage) }
                 }
             }
             if context.isOn("cores"), !cpu.cores.isEmpty {

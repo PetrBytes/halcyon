@@ -84,7 +84,7 @@ private struct ActiveRow: View {
                     Text(IntegrationFormat.percent(f * 100)).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            HUDMeter(item.fraction ?? 0.04, tint: .blue)
+            HUDMeter(item.fraction ?? 0.04)
             if showSpeed {
                 Text(status).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
             }
