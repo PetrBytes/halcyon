@@ -809,7 +809,7 @@ extension LinkSession {
         }
     }
 
-    nonisolated static func dayNumber(_ date: Date) -> Int {
+    public nonisolated static func dayNumber(_ date: Date) -> Int {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
     }
