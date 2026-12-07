@@ -19,6 +19,13 @@ struct WidgetsSettingsPane: View {
                 LabeledContent("Shortcut") {
                     HotKeyRecorder(combo: $store.settings.hotKey)
                 }
+                if store.settings.isEnabled, let refused = GlobalHotKey.shared.refusedCombo,
+                   refused == store.settings.hotKey {
+                    Label("macOS didn't accept \(refused.display). Another app probably uses it, so pick a different shortcut.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
                 Picker("When pressed", selection: $store.settings.activation) {
                     Text("Show or hide the widgets").tag(HUDSettings.Activation.toggle)
                     Text("Show the widgets while held").tag(HUDSettings.Activation.hold)

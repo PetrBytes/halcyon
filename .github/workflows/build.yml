@@ -47,6 +47,13 @@ jobs:
           set -o pipefail
           ./scripts/build-release.sh 2>&1 | tee build.log
 
+      # Opt-in with "[ui]" in the commit message: opens the built app on the runner and records
+      # screenshots and the app's own dump of its windows, published with the ci-results summary.
+      - name: UI snapshot
+        if: contains(github.event.head_commit.message, '[ui]')
+        timeout-minutes: 6
+        run: bash ./scripts/ui-snapshot.sh
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -112,6 +119,7 @@ jobs:
             tail -n 300 "$log" > "$name-tail.txt"
           done
           if [ -d "$GITHUB_WORKSPACE/shots" ]; then cp -R "$GITHUB_WORKSPACE/shots" shots; fi
+          if [ -d "$GITHUB_WORKSPACE/ui-snapshot" ]; then cp -R "$GITHUB_WORKSPACE/ui-snapshot" .; fi
           git init -q
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
