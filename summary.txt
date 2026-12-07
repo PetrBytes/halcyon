@@ -1,0 +1,4 @@
+status: success
+branch: claude/project-thread-sabjew
+commit: 43cfcbb20f4f46815166f9a81b07b46c91a799c6
+run: https://github.com/PetrBytes/mac-fan-control/actions/runs/47801347633
