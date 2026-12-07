@@ -71,7 +71,7 @@ public final class ProcessMonitor: Monitor {
     /// Returns false if macOS refused (for example, a process owned by another user).
     /// For apps, `NSRunningApplication.terminate()` is kinder: it lets the app save first.
     @discardableResult
-    public static func terminate(pid: Int32, force: Bool = false) -> Bool {
+    nonisolated public static func terminate(pid: Int32, force: Bool = false) -> Bool {
         guard pid > 1, pid != getpid() else { return false }
         return kill(pid, force ? SIGKILL : SIGTERM) == 0
     }
