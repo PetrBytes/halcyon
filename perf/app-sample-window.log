@@ -1,0 +1,4 @@
+[  0.29 s] model publishing off (window false, panel false, hud false)
+[  2.01 s] model publishing on (window true, panel false, hud false)
+[  4.10 s] end of window at 3.9 s: window true, panel false, hud false, ui true; HUD shown false; panel open false; windows on screen: AppKitWindow (main, visible); NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow
+[  6.72 s] end of window at 6.5 s: window true, panel false, hud false, ui true; HUD shown false; panel open false; windows on screen: AppKitWindow (main, visible); NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow

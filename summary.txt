@@ -1,0 +1,4 @@
+status: success
+branch: rework/kingfisher
+commit: b7c98c8b136530b529b848f394d7da96ff22edfb
+run: https://github.com/PetrBytes/halcyon/actions/runs/47829045896

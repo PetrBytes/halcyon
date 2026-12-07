@@ -1,0 +1,24 @@
+Processes: 590 total, 3 running, 587 sleeping, 1915 threads 
+2026/12/07 13:30:16
+Load Avg: 3.69, 18.88, 15.82 
+CPU usage: 16.66% user, 30.55% sys, 52.77% idle 
+SharedLibs: 651M resident, 174M data, 119M linkedit.
+MemRegions: 49860 total, 1086M resident, 271M private, 638M shared.
+PhysMem: 7030M used (1363M wired, 535M compressor), 121M unused.
+VM: 239T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 37833/48M in, 13010/7000K out.
+Disks: 419896/7452M read, 110454/4178M written.
+
+PID    COMMAND          %CPU MEM  
+12976  top              0.0  3169K
+12950  AMPArtworkAgent  0.0  3329K
+12949  com.apple.BKAgen 0.0  2993K
+12948  PodcastContentSe 0.0  3665K
+12947  fairplayd        0.0  2305K
+12942  AMPLibraryAgent  0.0  7938K
+12941  media-indexer    0.0  3361K
+12940  biomesyncd       0.0  4113K
+12336  nbstated         0.0  1697K
+12282  sysdiagnosed     0.0  2273K
+12281  diskimagesiod    0.0  2161K
+11906  mdworker_shared  0.0  2929K
