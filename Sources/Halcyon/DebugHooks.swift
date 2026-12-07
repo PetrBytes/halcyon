@@ -10,6 +10,8 @@ import HUDKit
 ///    again the way the menu bar, the Dock and Spotlight do. The window must come back whole.
 ///  - `HALCYON_DEBUG_HUD=1`: shows the widget overlay.
 ///  - `HALCYON_DEBUG_OPEN_WINDOW=<scene id>`: opens another window, e.g. `remote-pc` or `mixer`.
+///  - `HALCYON_DEBUG_PERF=1`: plays `PerfScenario`'s timeline of HUD and panel use, which
+///    scripts/ci-perf.sh measures.
 @MainActor
 enum DebugHooks {
     static func run() {
@@ -34,16 +36,19 @@ enum DebugHooks {
         if let scene = env["HALCYON_DEBUG_OPEN_WINDOW"], !scene.isEmpty {
             after(2) { WindowRouter.open(scene) }
         }
+        if env["HALCYON_DEBUG_PERF"] == "1" {
+            PerfScenario.run()
+        }
     }
 
-    private static func after(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {
+    static func after(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             MainActor.assumeIsolated { work() }
         }
     }
 
     /// Clicks Halcyon's own status item button.
-    private static func openPanel() {
+    static func openPanel() {
         for window in NSApp.windows {
             if let button = statusButton(in: window.contentView) {
                 button.performClick(nil)
@@ -60,5 +65,56 @@ enum DebugHooks {
             if let button = statusButton(in: sub) { return button }
         }
         return nil
+    }
+}
+
+/// A fixed timeline of HUD and menu bar panel use, so scripts/ci-perf.sh can measure what
+/// each costs (CPU time of Halcyon, Control Center and the WindowServer per phase). Seconds
+/// after launch:
+///
+///      0–10  idle: no window, panel or HUD
+///     10–20  the HUD is shown
+///     20–30  the HUD is toggled every 0.1 s, as when its shortcut is pressed over and over
+///     30–40  idle again
+///     40–50  the menu bar panel is opened and closed every 0.3 s
+///     50–60  idle again
+@MainActor
+enum PerfScenario {
+    private static var panelClicks = 0
+
+    static func run() {
+        // The main window would cost something of its own; the phases are about the HUD and panel.
+        DebugHooks.after(1) {
+            for window in NSApp.windows where AppDelegate.isMainWindow(window) { window.orderOut(nil) }
+            AppDelegate.updateActivationPolicy()
+        }
+        DebugHooks.after(10) { HUDController.shared.show() }
+        DebugHooks.after(20) { repeatEvery(0.1, for: 9.95) { HUDController.shared.toggle() } }
+        DebugHooks.after(30) { HUDController.shared.hide() }
+        DebugHooks.after(40) {
+            repeatEvery(0.3, for: 9.95) {
+                panelClicks += 1
+                DebugHooks.openPanel()
+            }
+        }
+        DebugHooks.after(50.2) {
+            // Each click opens or closes the panel: an odd count left it open.
+            if panelClicks % 2 == 1 { DebugHooks.openPanel() }
+        }
+    }
+
+    private static func repeatEvery(_ interval: TimeInterval, for duration: TimeInterval,
+                                    _ action: @escaping @MainActor () -> Void) {
+        let stopAt = Date().addingTimeInterval(duration)
+        let timer = Timer(timeInterval: interval, repeats: true) { timer in
+            MainActor.assumeIsolated {
+                if Date() >= stopAt {
+                    timer.invalidate()
+                } else {
+                    action()
+                }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
     }
 }
