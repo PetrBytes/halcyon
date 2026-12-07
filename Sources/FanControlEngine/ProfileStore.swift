@@ -1,7 +1,8 @@
 import Foundation
 
 /// Saves and loads the profile library as JSON.
-/// Default location: ~/Library/Application Support/MacFanControl/profiles.json
+/// Default location: ~/Library/Application Support/Halcyon/profiles.json
+/// (copied once from ~/Library/Application Support/MacFanControl/ after the rename).
 public struct ProfileStore: Sendable {
     public let fileURL: URL
 
@@ -12,9 +13,20 @@ public struct ProfileStore: Sendable {
     public static func defaultStore() -> ProfileStore {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return ProfileStore(fileURL: base
-            .appendingPathComponent("MacFanControl", isDirectory: true)
+        let store = ProfileStore(fileURL: base
+            .appendingPathComponent("Halcyon", isDirectory: true)
             .appendingPathComponent("profiles.json"))
+        store.adoptLegacyFile(base.appendingPathComponent("MacFanControl/profiles.json"))
+        return store
+    }
+
+    /// The app used to be called MacFanControl. If there are no profiles under the new name
+    /// yet, start from a copy of the old ones (the old file is left alone).
+    public func adoptLegacyFile(_ legacy: URL) {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: fileURL.path), fm.fileExists(atPath: legacy.path) else { return }
+        try? fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.copyItem(at: legacy, to: fileURL)
     }
 
     /// Returns nil if there is no file yet. Throws if the file exists but can't be read.

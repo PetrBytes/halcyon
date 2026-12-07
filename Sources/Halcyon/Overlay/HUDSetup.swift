@@ -1,0 +1,37 @@
+import HUDKit
+import Integrations
+import SwiftUI
+
+/// Wires the widget HUD into the app: registers the built-in widgets and hands the HUD the
+/// app's model.
+@MainActor
+enum HUDSetup {
+    /// Registers every widget. Runs from the App's init, before any view lists the widgets:
+    /// the registry isn't observable, so a list drawn before registration would stay empty.
+    static func registerWidgets() {
+        let registry = WidgetRegistry.shared
+        guard registry.kinds.isEmpty else { return }
+        registry.register(SystemWidget.self)
+        registry.register(FansWidget.self)
+        registry.register(ProcessesWidget.self)
+        for n in 1...StickyNote.count { registry.register(StickyNote.kind(n)) }
+        registry.register(IntegrationWidgets.all)   // Claude, Dev Tasks, Downloads, …
+        registry.register(RemotePCWidget.self)       // the paired Windows PC (Halcyon Link)
+    }
+
+    /// Called once from AppDelegate at launch.
+    static func start(model: AppModel) {
+        registerWidgets()
+        let hud = HUDController.shared
+        hud.decorate = { AnyView($0.environmentObject(model)) }
+        // Fan data is only published while some UI shows it; the HUD counts as UI.
+        hud.onVisibilityChange = { [weak model] visible in model?.hudVisible = visible }
+        hud.openSettings = { id in
+            WidgetsSettingsPane.focusedWidget = id
+            AppDelegate.show(.widgets)
+        }
+        hud.start()
+        // Writes down what the windows show when HALCYON_UI_DUMP is set (CI's UI snapshot).
+        UIDump.scheduleIfRequested()
+    }
+}

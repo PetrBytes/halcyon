@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Builds a universal (arm64 + x86_64) Release build with SwiftPM, assembles
-# MacFanControl.app, ad-hoc signs it, and packages .zip + .dmg into ./dist.
+# Halcyon.app, ad-hoc signs it, and packages .zip + .dmg into ./dist.
 #
 # Env vars:
 #   VERSION   version for Info.plist and file names (default: latest git tag or 0.0.0-dev)
+#   ARCHS     architectures to build (default: "arm64 x86_64"; CI uses arm64 alone on work branches)
 #   SKIP_DMG  set to 1 to skip the .dmg (faster local builds)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
 
-APP_NAME="MacFanControl"
-BUNDLE_ID="com.petrbytes.macfancontrol"
-HELPER_NAME="macfancontrol-helper"
-MIN_MACOS="13.0"
+APP_NAME="Halcyon"
+BUNDLE_ID="com.petrbytes.halcyon"
+HELPER_NAME="halcyon-helper"
+MIN_MACOS="14.0"
 
 VERSION="${VERSION:-$(git describe --tags --abbrev=0 2>/dev/null || echo 0.0.0-dev)}"
 VERSION="${VERSION#v}"
@@ -28,9 +29,11 @@ mkdir -p "$BUILD_DIR" "$DIST_DIR"
 # Keep build copies out of Spotlight so only the installed app shows up.
 touch "$BUILD_DIR/.metadata_never_index" "$DIST_DIR/.metadata_never_index"
 
-echo "==> Building $APP_NAME $VERSION (build $BUILD_NUMBER), universal"
+ARCHS="${ARCHS:-arm64 x86_64}"
+echo "==> Building $APP_NAME $VERSION (build $BUILD_NUMBER) for: $ARCHS"
 # -Osize: this app is I/O-bound, so smaller code beats the last bit of speed.
-SWIFT_FLAGS=(-c release --arch arm64 --arch x86_64 -Xswiftc -Osize)
+SWIFT_FLAGS=(-c release -Xswiftc -Osize)
+for arch in $ARCHS; do SWIFT_FLAGS+=(--arch "$arch"); done
 swift build "${SWIFT_FLAGS[@]}"
 BIN_DIR="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
 
@@ -73,7 +76,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>$APP_NAME</string>
-  <key>CFBundleDisplayName</key><string>Mac Fan Control</string>
+  <key>CFBundleDisplayName</key><string>Halcyon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$SHORT_VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
@@ -82,6 +85,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
+  <key>NSAppleEventsUsageDescription</key><string>Halcyon uses this to show what's playing in Spotify and to control playback from its widgets.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Halcyon shows your recent and in-progress downloads in its widgets.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Halcyon connects to Halcyon Link on your Windows PC to show its stats and control its volume. The connection is end-to-end encrypted.</string>
+  <key>NSBonjourServices</key><array><string>_halcyonlink._tcp</string></array>
+  <key>NSAudioCaptureUsageDescription</key><string>Halcyon changes each app's volume by passing its sound through the mixer. Nothing is recorded or saved.</string>
   $ICON_KEY
 </dict>
 </plist>
@@ -108,7 +116,7 @@ if [[ "${SKIP_DMG:-0}" != "1" ]]; then
   mkdir -p "$STAGE"
   cp -R "$APP" "$STAGE/"
   ln -s /Applications "$STAGE/Applications"
-  hdiutil create -volname "Mac Fan Control" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+  hdiutil create -volname "Halcyon" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
 fi
 
 (cd "$DIST_DIR" && shasum -a 256 *.zip *.dmg 2>/dev/null > SHA256SUMS.txt)

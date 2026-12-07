@@ -1,6 +1,6 @@
 # Architecture
 
-MacFanControl is a Swift Package (no Xcode project needed). Build with
+Halcyon is a Swift Package (no Xcode project needed). Build with
 `swift build -c release`; the scripts in `scripts/` assemble the `.app`.
 
 ## Targets
@@ -8,8 +8,28 @@ MacFanControl is a Swift Package (no Xcode project needed). Build with
 | Target | Kind | What it is |
 |---|---|---|
 | `FanControlCore` | library | Models (`Sensor`, `Fan`), the `FanService` protocol, SMC access via IOKit, helper client, `MockFanService`. |
-| `MacFanControl` | executable | The SwiftUI menu bar app: fan list, curve editor, profiles. Talks only to `FanService`. |
-| `FanControlHelper` (product `macfancontrol-helper`) | executable | Runs as root under launchd and performs SMC **writes**. Doubles as a debug CLI. |
+| `FanControlEngine` | library | Curves, mixing, hysteresis, smoothing, profiles and their JSON store. Pure Swift, unit tested (see [UI.md](UI.md)). |
+| `SystemMetrics` (+ `CSMART`) | library | Demand-driven monitors for CPU, GPU, memory, processes, disks and drive health (NVMe SMART through a small C shim). |
+| `HUDKit` | library | The floating widget HUD: overlay window, the `HUDWidget` API, settings store, global shortcuts. |
+| `Integrations` | library | Widgets for other apps: Claude Code, Dev Tasks, Downloads, Spotify, Discord (see [INTEGRATIONS.md](INTEGRATIONS.md)). |
+| `HalcyonAudio` | library | The Mac's per-app volume mixer, through Core Audio process taps (macOS 14.2+). |
+| `HalcyonLink` | library | The encrypted LAN link to Halcyon Link on a Windows PC (see [PC_LINK.md](PC_LINK.md)). |
+| `Halcyon` | executable | The SwiftUI app: menu bar panel, main window, widgets, Keep Awake, PC windows. Talks to fans only through `FanService`. |
+| `FanControlHelper` (product `halcyon-helper`) | executable | Runs as root under launchd and performs SMC **writes**. Doubles as a debug CLI. |
+
+## The app
+
+- **Menu bar panel** (`Panel/`): a strip of tabs (Fans, System, Disks, Keep Awake). Only the
+  selected tab exists, and its monitors sample only while the panel is on screen.
+- **Main window** (`Views/MainWindow.swift`): one searchable sidebar with every page, fan
+  pages and settings alike, in groups (Fan Control, Monitoring, Tools, Essentials, Profiles
+  and Safety, Halcyon).
+- **Widget HUD** (`HUDKit`, `Overlay/`): click-through widgets over every app, shown with a
+  global shortcut (⌥` by default).
+- **Keep Awake** (`KeepAwake/`): an IOKit power assertion (like `caffeinate`), for a set
+  time or until turned off, with its own shortcut. Nothing runs while it's off.
+- **PC windows** (`Link/`, `Mixer/`): the paired Windows PC's live stats and mixer, and the
+  Mac's own mixer.
 
 Think of `FanService` like a Java interface: the UI is written against it, and
 there are two implementations, the real one (`SMCFanService`) and a fake
@@ -24,11 +44,11 @@ use a plain launchd daemon:
 
 1. The app asks for the admin password once (standard macOS dialog) and runs an
    install script that copies the helper to
-   `/Library/PrivilegedHelperTools/com.petrbytes.macfancontrol.helper` and its
-   plist to `/Library/LaunchDaemons/com.petrbytes.macfancontrol.helper.plist`.
+   `/Library/PrivilegedHelperTools/com.petrbytes.halcyon.helper` and its
+   plist to `/Library/LaunchDaemons/com.petrbytes.halcyon.helper.plist`.
 2. launchd starts the helper as root at boot.
 3. The app connects to the helper over a Unix domain socket at
-   `/var/run/com.petrbytes.macfancontrol.helper.sock` and sends one JSON object
+   `/var/run/com.petrbytes.halcyon.helper.sock` and sends one JSON object
    per line (see `HelperProtocol.swift`).
 
 ## Safety rules in the helper
@@ -45,10 +65,10 @@ use a plain launchd daemon:
 ## App bundle layout (produced by scripts/)
 
 ```
-MacFanControl.app/Contents/
-  Info.plist                      (bundle id com.petrbytes.macfancontrol, LSUIElement = YES)
-  MacOS/MacFanControl             (app executable)
-  Resources/macfancontrol-helper  (helper executable, copied at install time)
-  Resources/com.petrbytes.macfancontrol.helper.plist (launchd plist template)
+Halcyon.app/Contents/
+  Info.plist                      (bundle id com.petrbytes.halcyon, LSUIElement = YES)
+  MacOS/Halcyon             (app executable)
+  Resources/halcyon-helper  (helper executable, copied at install time)
+  Resources/com.petrbytes.halcyon.helper.plist (launchd plist template)
   Resources/install-helper.sh, Resources/uninstall-helper.sh
 ```

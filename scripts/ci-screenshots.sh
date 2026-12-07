@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# UI screenshots on CI, so every change to the interface can be checked without a Mac at hand.
+#
+# Launches build/Halcyon.app once per shot (demo mode unless a shot says otherwise), captures
+# the screen a few seconds after launch and saves JPEGs to ./shots, which the workflow
+# publishes in ci-results/<branch>/shots/. CI runs it for commits whose message contains
+# [shots]. Run scripts/build-release.sh first.
+#
+# Besides every page of the main window, the menu bar panel and the widget overlay, it checks
+# that the main window comes back whole after it was closed and after it was hidden at launch,
+# and the blank-window case (two warning banners). The hooks that click and close things live
+# in DebugHooks.swift. For layout problems, scripts/ui-snapshot.sh ([ui]) dumps the view tree.
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+EXE="$PWD/build/Halcyon.app/Contents/MacOS/Halcyon"
+OUT="$PWD/shots"
+LOG="$OUT/shots.log"
+DOMAIN="com.petrbytes.halcyon"
+LEGACY="com.petrbytes.macfancontrol"
+
+[[ -x "$EXE" ]] || { echo "error: $EXE not found; run scripts/build-release.sh first" >&2; exit 1; }
+rm -rf "$OUT" && mkdir -p "$OUT"
+
+# Fresh preferences for every shot: nothing to migrate, no update check.
+reset_prefs() {
+  defaults delete "$DOMAIN" >/dev/null 2>&1 || true
+  defaults delete "$LEGACY" >/dev/null 2>&1 || true
+  defaults write "$DOMAIN" migratedFromMacFanControl -bool true
+  defaults write "$DOMAIN" checkForUpdatesAutomatically -bool false
+}
+pref() { defaults write "$DOMAIN" "$@"; }
+
+# shot NAME "SECONDS..." [VAR=value...]
+# Launches Halcyon with the given environment and captures the screen at each time (whole
+# seconds after launch): NAME.jpg for one time, NAME-1.jpg, NAME-2.jpg... for several.
+# If CHECK is set, that shell command runs (and is logged) at each time too, while the app runs.
+shot() {
+  local name="$1" times="$2"; shift 2
+  local count n=0 elapsed=0 file pid
+  count=$(wc -w <<< "$times" | tr -d ' ')
+  echo "== $name: $*" >> "$LOG"
+  env "$@" "$EXE" >> "$LOG" 2>&1 &
+  pid=$!
+  for t in $times; do
+    sleep "$((t - elapsed))"
+    elapsed=$t
+    n=$((n + 1))
+    file="$name"; [[ "$count" -gt 1 ]] && file="$name-$n"
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "!! $name: Halcyon quit or crashed before the shot at ${t}s" >> "$LOG"
+      break
+    fi
+    if [[ -n "${CHECK:-}" ]]; then
+      echo "-- $name at ${t}s: $CHECK" >> "$LOG"
+      bash -c "$CHECK" >> "$LOG" 2>&1
+    fi
+    if screencapture -x "$OUT/$file.png"; then
+      sips -s format jpeg -s formatOptions 72 --resampleWidth 1400 "$OUT/$file.png" \
+        --out "$OUT/$file.jpg" >/dev/null && rm -f "$OUT/$file.png"
+    else
+      echo "!! $name: screencapture failed" >> "$LOG"
+    fi
+  done
+  kill "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  sleep 1
+}
+
+MOCK=HALCYON_MOCK=1
+FRONT=HALCYON_DEBUG_ACTIVATE=1
+
+# Every page of the main window.
+for page in fans curves sensors activity widgets keepAwake pcLink general appearance menuBar profiles safety updates about; do
+  reset_prefs
+  shot "window-$page" "6" $MOCK $FRONT "HALCYON_START_PAGE=$page"
+done
+
+# A few pages in dark mode.
+for page in fans activity; do
+  reset_prefs; pref appearance dark
+  shot "dark-$page" "6" $MOCK $FRONT "HALCYON_START_PAGE=$page"
+done
+
+# The menu bar panel, one shot per tab, with the main window hidden at launch.
+for tab in fans system disks awake; do
+  reset_prefs; pref showWindowAtLaunch -bool false; pref panel.tab "$tab"
+  shot "panel-$tab" "6" $MOCK HALCYON_DEBUG_OPEN_PANEL=1
+done
+
+# Keep Awake on (it starts with the app): the panel's switch, and the sun in the menu bar.
+reset_prefs; pref showWindowAtLaunch -bool false; pref panel.tab awake
+pref keepAwake.startAtLaunch -bool true; pref keepAwake.durationMinutes -int 60
+# The power assertions must name "Halcyon Keep Awake" while it runs.
+CHECK='pmset -g assertions | grep -i "halcyon"'
+shot "panel-awake-on" "6" $MOCK HALCYON_DEBUG_OPEN_PANEL=1
+CHECK=""
+
+# The widget overlay.
+reset_prefs; pref showWindowAtLaunch -bool false
+shot "hud" "6" $MOCK HALCYON_DEBUG_HUD=1
+
+# Closing and reopening. Each shot: before (2 s) and after (8 s) the window is closed at 3 s
+# and opened again at 5 s. Both must show a whole window afterwards.
+reset_prefs
+shot "reopen-after-close" "2 8" $MOCK $FRONT HALCYON_DEBUG_REOPEN=1
+reset_prefs; pref showWindowAtLaunch -bool false
+shot "reopen-hidden-at-launch" "2 8" $MOCK HALCYON_DEBUG_REOPEN=1
+
+# Settings carried over from MacFanControl, with no demo mode: the runner has no SMC, so the
+# app falls back to demo data and shows two banners. Two banners made the window blank before
+# (wrapped banner text set the page's minimum height). Starts hidden, then opens.
+reset_prefs
+defaults delete "$DOMAIN" migratedFromMacFanControl >/dev/null 2>&1 || true
+defaults write "$LEGACY" showWindowAtLaunch -bool false
+defaults write "$LEGACY" useFahrenheit -bool true
+defaults write "$LEGACY" "NSWindow Frame main" "100 100 700 500 0 0 1024 768 "
+defaults write "$LEGACY" "NSSplitView Subview Frames main, SidebarNavigationSplitView" -array "0,0,0,0,YES,NO" "0,0,700,500,NO,NO"
+shot "migrated-settings" "2 8" HALCYON_DEBUG_REOPEN=1
+{
+  echo "== Halcyon preferences after the migration:"
+  defaults read "$DOMAIN" 2>&1
+} >> "$LOG"
+
+# The PC link's windows, unpaired: the Remote PC window shows pairing, and the Mac mixer.
+# Last, because macOS's local network prompt stays on screen after the app quits.
+for scene in remote-pc mixer; do
+  reset_prefs; pref showWindowAtLaunch -bool false
+  shot "window-$scene" "6" $MOCK "HALCYON_DEBUG_OPEN_WINDOW=$scene"
+done
+
+ls -l "$OUT" >> "$LOG"
+echo "Screenshots: $(ls "$OUT"/*.jpg 2>/dev/null | wc -l | tr -d ' ') in $OUT"

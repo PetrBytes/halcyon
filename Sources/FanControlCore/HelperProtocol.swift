@@ -8,7 +8,10 @@ import Foundation
 /// the helper hears nothing for `HelperProtocol.heartbeatTimeout` seconds while
 /// fans are manual, it puts every fan back to automatic.
 public enum HelperProtocol {
-    public static let label = "com.petrbytes.macfancontrol.helper"
+    public static let label = "com.petrbytes.halcyon.helper"
+    /// Helpers installed by earlier versions of the app (when it was called MacFanControl).
+    /// install-helper.sh removes them so only one helper ever talks to the SMC.
+    public static let legacyLabels = ["com.petrbytes.macfancontrol.helper"]
     /// Bump when the request/response format or helper behavior changes, so the
     /// app knows to reinstall the helper.
     public static let version = "2"

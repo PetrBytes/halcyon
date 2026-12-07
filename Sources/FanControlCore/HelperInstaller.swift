@@ -4,7 +4,7 @@ import Foundation
 /// Installs / removes the root helper (a launchd daemon).
 ///
 /// The app bundle carries, in Contents/Resources:
-///   macfancontrol-helper, com.petrbytes.macfancontrol.helper.plist,
+///   halcyon-helper, com.petrbytes.halcyon.helper.plist,
 ///   install-helper.sh, uninstall-helper.sh
 /// `install()` shows the standard macOS admin-password dialog (via osascript)
 /// and runs install-helper.sh as root. Blocks until the dialog is answered, so
@@ -39,7 +39,7 @@ public enum HelperInstaller {
     public static var needsInstall: Bool { runningVersion != HelperProtocol.version }
 
     public static func install(bundle: Bundle = .main) throws {
-        let helper = try resource("macfancontrol-helper", bundle)
+        let helper = try resource("halcyon-helper", bundle)
         let plist = try resource("\(HelperProtocol.label).plist", bundle)
         let script = try resource("install-helper.sh", bundle)
         try runAsAdmin(["/bin/sh", script, helper, plist])

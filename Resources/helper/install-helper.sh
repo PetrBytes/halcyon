@@ -1,15 +1,22 @@
 #!/bin/sh
-# Installs the MacFanControl root helper as a launchd daemon.
+# Installs the Halcyon root helper as a launchd daemon.
 # Run as root (the app does this through the macOS admin password dialog):
-#   sudo sh install-helper.sh <path/to/macfancontrol-helper> <path/to/com.petrbytes.macfancontrol.helper.plist>
+#   sudo sh install-helper.sh <path/to/halcyon-helper> <path/to/com.petrbytes.halcyon.helper.plist>
 set -eu
-LABEL="com.petrbytes.macfancontrol.helper"
+LABEL="com.petrbytes.halcyon.helper"
 HELPER_SRC="$1"
 PLIST_SRC="$2"
 HELPER_DST="/Library/PrivilegedHelperTools/$LABEL"
 PLIST_DST="/Library/LaunchDaemons/$LABEL.plist"
 
 [ "$(id -u)" -eq 0 ] || { echo "must run as root" >&2; exit 1; }
+
+# Remove the helper of the app's previous name (MacFanControl), so two helpers never
+# fight over the fans. Stopping it hands any fan it held back to macOS.
+for OLD in com.petrbytes.macfancontrol.helper; do
+  launchctl bootout "system/$OLD" 2>/dev/null || true
+  rm -f "/Library/LaunchDaemons/$OLD.plist" "/Library/PrivilegedHelperTools/$OLD" "/var/run/$OLD.sock"
+done
 
 # Stop an existing copy (it returns fans to automatic on exit) and wait until
 # launchd has really let go of it; bootstrapping while it is still unloading fails.
@@ -39,16 +46,16 @@ codesign --verify "$HELPER_DST" 2>/dev/null || codesign --force -s - "$HELPER_DS
 
 # The service may have been disabled by an earlier uninstall; enable before loading.
 launchctl enable "system/$LABEL" 2>/dev/null || true
-if ! launchctl bootstrap system "$PLIST_DST" 2>/tmp/macfancontrol-bootstrap.err; then
+if ! launchctl bootstrap system "$PLIST_DST" 2>/tmp/halcyon-bootstrap.err; then
   # One retry: a previous copy may still have been shutting down.
   sleep 1
   launchctl bootout "system/$LABEL" 2>/dev/null || true
   sleep 0.5
-  if ! launchctl bootstrap system "$PLIST_DST" 2>/tmp/macfancontrol-bootstrap.err; then
-    echo "launchctl bootstrap failed: $(cat /tmp/macfancontrol-bootstrap.err)" >&2
-    rm -f /tmp/macfancontrol-bootstrap.err
+  if ! launchctl bootstrap system "$PLIST_DST" 2>/tmp/halcyon-bootstrap.err; then
+    echo "launchctl bootstrap failed: $(cat /tmp/halcyon-bootstrap.err)" >&2
+    rm -f /tmp/halcyon-bootstrap.err
     exit 1
   fi
 fi
-rm -f /tmp/macfancontrol-bootstrap.err
+rm -f /tmp/halcyon-bootstrap.err
 echo "installed $LABEL"
