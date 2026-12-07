@@ -1,0 +1,2 @@
+ControlCenter pid 332, WindowServer pid 159
+unstripped binary: /Users/runner/work/halcyon/halcyon/build/Halcyon.unstripped

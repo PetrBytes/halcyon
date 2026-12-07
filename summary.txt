@@ -1,0 +1,4 @@
+status: success
+branch: perf/pace
+commit: 0390c5306d7939fddf699c71423e13844f26040b
+run: https://github.com/PetrBytes/halcyon/actions/runs/47830718491

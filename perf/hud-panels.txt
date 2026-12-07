@@ -1,0 +1,155 @@
+window objects: 1 AppKitWindow, 1 NSStatusBarWindow, 4 WidgetPanel; WidgetPanel at 0x0000000aba3bca00, WidgetPanel at 0x0000000aba3bd180, WidgetPanel at 0x0000000aba3bd900, WidgetPanel at 0x0000000aba3be080
+== heap
+       4       8192    2048.0   SizingHostingView                                 Swift   Halcyon
+       4       2560     640.0   ..NSKVONotifying_HUDKit.WidgetPanel               Swift   Halcyon
+== what holds 0x0000000aba3be080
+Tracing: <..NSKVONotifying_HUDKit.WidgetPanel 0xaba3be080> [640]
+
+Found 41 roots referencing: <..NSKVONotifying_HUDKit.WidgetPanel 0xaba3be080> [640]
+
+This is a reverse reference tree showing how the specified block is referenced.
+The top node is the specified block, the next level down are blocks that reference that, and so on.
+The number at the start of each line is the number of paths-to-roots going through that node.
+
+    41 <..NSKVONotifying_HUDKit.WidgetPanel 0xaba3be080> [640]
+      32 <NSVisualEffectView 0xab855f300> [768]    +64: _viewRoot 0xab855f340
+      + 14 <__NSMallocBlock__ 0xab8293bd0> [48]  AppKit  __22-[NSView _commonAwake]_block_invoke  0x193403e58    +32: __strong [capture] 0xab8293bf0
+      + ! 14 0xab86a0000 [16384]  +1976:  0xab86a07b8
+      + !   14 <CFXNotificationRegistrar 0xab900ce40> [192]   +144:  0xab900ced0
+      + !     14 <CFNotificationCenter 0xab8e07da0> [32]    +16:  0xab8e07db0
+      + !       14 <NSNotificationCenter 0xab9313200> [32]     +8: _impl 0xab9313208
+      + !         5 <__NSObserver 0xab985e4e0> [32]     +8: nc 0xab985e4e8
+      + !         : 5 <SizingHostingView 0xaba3f5800> [2048]   +520: _antialiasThresholdChangedNotificationObserver 0xaba3f5a08
+      + !         :   4 <Swift.Optional<SwiftUI.FocusItem> 0xab929ca50> [80]    +56: value.version.value 0xab929ca88
+      + !         :   | 4 0xaba45c520 [16]     +0:  0xaba45c520
+      + !         :   |   4 0xab9980b60 [112]     +0:  0xab9980b60
+      + !         :   |     4 0xab9ad6000 [8192]  +1056:  0xab9ad6420
+      + !         :   |       4 0x100cf9230 [448]   +296:  0x100cf9358
+      + !         :   |         2 0xaba2a4930 [112]    +40:  0xaba2a4958
+      + !         :   |         + 2 <AGSubgraph 0xab8287680> [32]    +16:  0xab8287690
+      + !         :   |         +   2 <SwiftUI.ForEachState<Swift.Array<SystemMetrics.ProcessUsage>, Swift.Int32, SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.HStack<SwiftUI.TupleView<(Swift.Optional<SwiftUI.ModifiedContent<SwiftUI.Image, SwiftUI._FrameLayout>>, SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._EnvironmentKeyWritingModifier<Swift.Optional<Swift.Int>>>, SwiftUI._EnvironmentKeyWritingModifier<SwiftUI.Text.TruncationMode>>, SwiftUI.Spacer, Swift.Optional<SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._FrameLayout>>, Swift.Optional<SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._FrameLayout>>)>>, SwiftUI._FrameLayout>, SwiftUI._ContentShapeModifier<SwiftUI.Rectangle>>, SwiftUI.ContextMenuModifier<SwiftUI.ZStack<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<Swift.Optional<SwiftUI.TupleView<(SwiftUI.Button<SwiftUI.Text>, SwiftUI.Button<SwiftUI.Text>)>>, SwiftUI.SectionStyleModifier<SwiftUI.DefaultSectionStyle>>, SwiftUI.(LabelStyleWritingModifier in $1c4c3b4d8)<SwiftUI.DefaultLabelStyle>>, SwiftUI._EnvironmentKeyWritingModifier<SwiftUI.Visibility>>, SwiftUI.ViewInputFlagModifier<SwiftUI.LabelVisibilityConfigured>>, SwiftUI.StyleContextWriter<SwiftUI.MenuStyleContext>>>>>>.Item<> 0xab8311d80> [128]    +16: subgraph 0xab8311d90
+      + !         :   |         +     2 <Swift._DictionaryStorage<Swift.Int32, SwiftUI.ForEachState<Swift.Array<SystemMetrics.ProcessUsage>, Swift.Int32, SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.HStack<SwiftUI.TupleView<(Swift.Optional<SwiftUI.ModifiedContent<SwiftUI.Image, SwiftUI._FrameLayout>>, SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._EnvironmentKeyWritingModifier<Swift.Optional<Swift.Int>>>, SwiftUI._EnvironmentKeyWritingModifier<SwiftUI.Text.TruncationMode>>, SwiftUI.Spacer, Swift.Optional<SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._FrameLayout>>, Swift.Optional<SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._FrameLayout>>)>>, SwiftUI._FrameLayout>, SwiftUI._ContentShapeModifier<SwiftUI.Rectangle>>, SwiftUI.ContextMenuModifier<SwiftUI.ZStack<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<Swift.Optional<SwiftUI.TupleView<(SwiftUI.Button<SwiftUI.Text>, SwiftUI.Button<SwiftUI.Text>)>>, SwiftUI.SectionStyleModifier<SwiftUI.DefaultSectionStyle>>, SwiftUI.(LabelStyleWritingModifier in $1c4c3b4d8)<SwiftUI.DefaultLabelStyle>>, SwiftUI._EnvironmentKeyWritingModifier<SwiftUI.Visibility>>, SwiftUI.ViewInputFlagModifier<SwiftUI.LabelVisibilityConfigured>>, SwiftUI.StyleContextWriter<SwiftUI.MenuStyleContext>>>>>>.Item<>> 0xaba010000> [192]  item count: 5   +120:  0xaba010078
+      + !         :   |         +       1 0xaba1cebc0 [448]    +40:  0xaba1cebe8 --> offset 6
+      + !         :   |         +       ! 1 <TTenuousComponentFont 0xab8f05500> [896]   +360:  0xab8f05668
+      + !         :   |         +       !   1 0xab98586c0 [96]    +80:  0xab9858710
+      + !         :   |         +       !     1 <NSMutableArray (Storage) 0xab911e010> [16]     +8: __strong  0xab911e018
+      + !         :   |         +       !       1 <NSMutableArray 0xab8f996e0> [48]  item count: 2    +16: __strong storage 0xab8f996f0
+      + !         :   |         +       !         1 <TSplicedFont 0xab8d6ed00> [640]   +608:  0xab8d6ef60
+      + !         :   |         +       !           1 0xab9858720 [96]    +80:  0xab9858770
+      + !         :   |         +       !             1 <NSMapTable (Key Storage) 0xab9db4d00> [256]   +216: __strong  0xab9db4dd8
+      + !         :   |         +       !               1 <NSMapTable 0xab92a5e80> [128]     +8: __strong keys.items 0xab92a5e88
+      + !         :   |         +       !                 1 Region __DATA_DIRTY /System/Library/PrivateFrameworks/UIFoundation.framework/Versions/A/UIFoundation __DATA_DIRTY __bss: '__NSFontTypefaceInfoTable' 0x1facbb090
+      + !         :   |         +       1 0xaba26c540 [448]    +40:  0xaba26c568 --> offset 6
+      + !         :   |         +         1 <TTenuousComponentFont 0xab8a5fb80> [896]   +360:  0xab8a5fce8
+      + !         :   |         +           1 0xaba2642a0 [96]    +80:  0xaba2642f0
+      + !         :   |         +             1 <TSplicedFont 0xab8184c80> [640]   +592:  0xab8184ed0
+      + !         :   |         +               1 0xaba264360 [96]    +80:  0xaba2643b0
+      + !         :   |         +                 1 <NSMutableDictionary (Storage) 0xab9c02100> [384]   +216: __strong  0xab9c021d8
+      + !         :   |         +                   1 <NSMutableDictionary 0xab9824240> [32]  item count: 16     +8: __strong storage 0xab9824248
+      + !         :   |         +                     1 Region __DATA_DIRTY /System/Library/Frameworks/CoreText.framework/Versions/A/CoreText __DATA_DIRTY __common: 'TDescriptorSource::sSplicedFonts' 0x1fac96be8
+      + !         :   |         2 <AGGraphStorage 0x100d205e0> [96]    +16:  0x100d205f0
+      + !         :   |           2 0xab8c24f20 [32]    +16:  0xab8c24f30
+      + !         :   |             2 <__NSMallocBlock__ 0xab8c8d620> [48]  SwiftUICore  thunk for @escaping @callee_guaranteed (@unowned Int32) -> ()  0x23b923674    +40:  0xab8c8d648
+      + !         :   |               2 0xab90a4a10 [112]    +56:  0xab90a4a48
+      + !         :   |                 2 0xab9ed0c00 [1024]   +984:  0xab9ed0fd8 --> offset 20
+      + !         :   |                   2 Region Kernel Alloc Once  region + 5768 0x10048d688
+      + !         :   |                     1 Region __DATA_DIRTY /usr/lib/system/libsystem_kernel.dylib __DATA_DIRTY __common: '_os_alloc_once_table' + 8 0x1fac622a8 --> offset 5344
+      + !         :   |                     1 Region __DATA_DIRTY /usr/lib/system/libsystem_platform.dylib __DATA_DIRTY __common: '_os_alloc_heap' 0x1fac74058
+      + !         :   1 0xab8a89900 [320]   +136:  0xab8a89988
+      + !         :     1 0xab84bbe80 [320]     +8:  0xab84bbe88
+      + !         :       1 <CALayer 0xab9a90a00> [32]    +16: _attr + 8 0xab9a90a10
+      + !         :         1 <Swift._DictionaryStorage<SwiftUI.DisplayList.ViewUpdater.ViewCache.Key, SwiftUI.DisplayList.ViewUpdater.ViewInfo> 0xab9124000> [10240]  item count: 27  +4816:  0xab91252d0
+      + !         :           1 0xab9083c00 [5120]  +4760:  0xab9084e98 --> offset 8
+      + !         :             1 0xaba008000 [1280]   +328:  0xaba008148
+      + !         :               1 Region SQLite page cache  region + 4120 0x115ed1018 --> offset 368
+      + !         :                 1 0xab9460000 [49152] +13288:  0xab94633e8 --> offset 2708
+      + !         :                   1 <NSURLStorageURLCacheDB._dbReadConnection (struct sqlite3) 0xab84f9880> [896]   +464:  0xab84f9a50 --> offset 6000
+      + !         :                     1 <NSURLStorageURLCacheDB 0xab8461340> [224]     +8: _dbReadConnection 0xab8461348
+      + !         :                       1 <std::__shared_ptr_emplace<__CFURLCache> 0xab87a0900> [768]   +152:  0xab87a0998
+      + !         :                         1 <CFURLCache 0xab8773e40> [32]    +16:  0xab8773e50 --> offset 24
+      + !         :                           1 Region __DATA_DIRTY /System/Library/Frameworks/CFNetwork.framework/Versions/A/CFNetwork __DATA_DIRTY __bss: 'gSharedInstance' 0x1facc7060
+      + !         4 <__NSObserver 0xab9c2f3c0> [32]     +8: nc 0xab9c2f3c8
+      + !         : 4 <NSNextStepFrame 0xaba3bcc80> [640]   +520: _antialiasThresholdChangedNotificationObserver 0xaba3bce88
+      + !         :   4 <MTLResourceList 0xab9490000> [49152]  +2016: _defaultHashTable + 1912 0xab94907e0
+      + !         :     4 0xaba1ab800 [1024]   +728:  0xaba1abad8
+      + !         :       4 <AppleParavirtDevice._commandBufferStoragePool (struct IOGPUMetalCommandBufferStoragePool) 0xab8e8d830> [48]     +0:  0xab8e8d830
+      + !         :         4 <AppleParavirtDevice 0x100cf4760> [1536]   +800: _commandBufferStoragePool 0x100cf4a80
+      + !         :           2 <RB::Device 0xaba03ed00> [1280]    +24:  0xaba03ed18
+      + !         :           | 2 <RBDevice 0xab9d46d60> [32]     +8: _device 0xab9d46d68
+      + !         :           |   2 0xab9ec9f40 [16]     +0:  0xab9ec9f40
+      + !         :           |     2 0xaba4ddac0 [64]    +40:  0xaba4ddae8
+      + !         :           |       2 0xab9d05800 [128]    +40:  0xab9d05828
+      + !         :           |         1 <dispatch_source_t 0xaba15d700> [128]    +88: [capture] 0xaba15d758
+      + !         :           |         + 1 0xaba4dc100 [64]    +48:  0xaba4dc130
+      + !         :           |         +   1 0xaba4dc540 [64]    +16:  0xaba4dc550
+      + !         :           |         +     1 0xaba4dd900 [64]    +16:  0xaba4dd910
+      + !         :           |         +       1 0xaba4dc300 [64]    +16:  0xaba4dc310
+      + !         :           |         +         1 0xaba4dda80 [64]    +16:  0xaba4dda90
+      + !         :           |         +           1 0xaba4dc080 [64]    +16:  0xaba4dc090
+      + !         :           |         +             1 0xaba4dd840 [64]    +16:  0xaba4dd850
+      + !         :           |         +               1 Region Stack thread 4 thread-specific-data key 22 0x16ff9b190
+      + !         :           |         1 Region __DATA_DIRTY /usr/lib/system/libdispatch.dylib __DATA_DIRTY __common: '_dispatch_timers_heap' + 8 0x1fac5be38
+      + !         :           1 <AppleParavirtBuffer 0xab8265a00> [512]   +112: _res + 80 0xab8265a70
+      + !         :           | 1 <IOGPUMetalResource 0xab90aa080> [320]   +272: next 0xab90aa190
+      + !         :           |   1 <IOGPUMemoryInfo 0xab99341e0> [32]    +16: fResourceListHead 0xab99341f0
+      + !         :           |     1 Region __DATA_DIRTY /System/Library/PrivateFrameworks/IOGPU.framework/Versions/A/IOGPU __DATA_DIRTY __common: '_ioGPUMemoryInfo' 0x1faf0b110
+      + !         :           1 <NSMutableArray (Storage) 0xab911d540> [16]     +0: __strong  0xab911d540
+      + !         :             1 <NSMutableArray 0xab8f9a6a0> [48]  item count: 1    +16: __strong storage 0xab8f9a6b0
+      + !         :               1 Region __DATA_DIRTY /System/Library/Frameworks/Metal.framework/Versions/A/Metal __DATA_DIRTY __bss: '_deviceArray' 0x1fad16248
+      + !         1 <__NSObserver 0xab9826160> [32]     +8: nc 0xab9826168
+      + !         : 1 <NSKVONotifying__NSThemeZoomWidget 0xab8d29800> [768]   +520: _antialiasThresholdChangedNotificationObserver 0xab8d29a08
+      + !         :   1 0xab80052c0 [320]   +136:  0xab8005348
+      + !         :     1 <icu::number::impl::MutablePatternModifier 0xab8096d80> [448]   +128:  0xab8096e00 --> offset 149
+      + !         :       1 0xab8d1db80 [640]   +552:  0xab8d1dda8
+      + !         :         1 0xab98f2000 [5120]  +1064:  0xab98f2428
+      + !         :           1 <icu::DecimalFormat 0xab864a6c0> [160]   +128:  0xab864a740
+      + !         :             1 <CFNumberFormatter 0xab81c3a80> [96]    +16:  0xab81c3a90
+      + !         :               1 <NSNumberFormatter 0xab84a8c40> [64]    +16: _formatter 0xab84a8c50
+      + !         :                 1 0xaba383610 [80]     +0:  0xaba383610
+      + !         :                   1 <NSCache._cache (struct cache_s) 0xab80e9b80> [320]    +96:  0xab80e9be0
+      + !         :                     1 <NSCache 0xab8f98d50> [48]    +16: _cache 0xab8f98d60
+      + !         :                       1 Region Foundation __DATA __bss: 'fileSizeFormatter.numberFormatterCache' 0x1f81eb7a0
+      + !         1 <__NSObserver 0xab9ab91a0> [32]     +8: nc 0xab9ab91a8
+      + !         : 1 <NSSplitDividerView 0xab98fbc00> [640]   +520: _antialiasThresholdChangedNotificationObserver 0xab98fbe08
+      + !         :   1 0xab8006e40 [320]   +136:  0xab8006ec8
+      + !         :     1 0xab91d3dc0 [64]    +40:  0xab91d3de8 --> offset 47
+      + !         :       1 0xab91d3e40 [64]     +0:  0xab91d3e40
+      + !         :         1 0xab91d3f40 [64]     +0:  0xab91d3f40
+      + !         :           1 0xab9016ac0 [64]     +0:  0xab9016ac0
+      + !         :             1 0xab9016940 [64]     +0:  0xab9016940
+      + !         :               1 0xab91d3d40 [64]     +8:  0xab91d3d48
+      + !         :                 1 0xab8dd2540 [32]     +8:  0xab8dd2548
+      + !         :                   1 Region __DATA_DIRTY /System/Library/PrivateFrameworks/CoreSVG.framework/Versions/A/CoreSVG __DATA_DIRTY __bss: 'NameToColorMap()::__colorMap' 0x1fad24660
+      + !         1 <__NSObserver 0xab9b6a7e0> [32]     +8: nc 0xab9b6a7e8
+      + !         : 1 <AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<NavigationSplitCore.NavigationSplitRepresentable>> 0xab8a85180> [896]   +520: _antialiasThresholdChangedNotificationObserver 0xab8a85388
+      + !         :   1 <SwiftUI.ViewLeafView<SwiftUI.(PlatformViewRepresentableAdaptor in $1c4bfc324)<SwiftUI.NavigationSplitCore.(NavigationSplitRepresentable in $1c4bef430)>> 0xab8d82d00> [384]   +328: [capture] 0xab8d82e48
+      + !         :     1 0xab9a6c700 [128]   +112:  0xab9a6c770
+      + !         :       1 0xab9845c00 [112]     +0:  0xab9845c00
+      + !         :         1 <AGSubgraph 0xab8822240> [32]    +16:  0xab8822250
+      + !         :           1 0xaba014410 [80]    +16:  0xaba014420
+      + !         :             1 <Closure context 0xab9ec24c0> [48]    +40: __strong [capture] 0xab9ec24e8
+      + !         :               1 <Swift._DictionaryStorage<Swift.Int, Observation.ObservationRegistrar.(State in $2934d1570).Observation> 0xab8d7dfe0> [160]  item count: 1    +96:  0xab8d7e040
+      + !         :                 1 <Observation._ManagedCriticalState<Observation.ObservationRegistrar.(State in $2934d1570)>.(LockedBuffer in $2934d140c)<> 0xab8a18810> [48]    +24: __strong header.observations._variant 0xab8a18828
+      + !         :                   1 <ObservationRegistrar.Extent 0xab8a4af20> [32]    +16: __strong context.state.buffer 0xab8a4af30
+      + !         :                     1 <NavigationSeedHost 0xab8a255e0> [32]    +24: __strong _$observationRegistrar.extent 0xab8a255f8
+      + !         :                       1 <NavigationStateHost 0xab9289b20> [224]   +192: __strong seedHost 0xab9289be0
+      + !         :                         1 <Swift._DictionaryStorage<Combine.ObservableObjectTable.Storage, Combine.ObservableObjectPublisher> 0xab920d500> [192]  item count: 2    +80:  0xab920d550
+      + !         :                           1 Region __DATA_DIRTY /System/Library/Frameworks/Combine.framework/Versions/A/Combine __DATA_DIRTY __data: 'static ObservableObjectTable.contents' 0x1fadba2c0
+      + !         1 <__NSObserver 0xab9c2f9a0> [32]     +8: nc 0xab9c2f9a8
+      + !         : 1 <SizingHostingView 0xaba3f4800> [2048]   +520: _antialiasThresholdChangedNotificationObserver 0xaba3f4a08
+      + !         :   1 0xab8a89680 [320]   +136:  0xab8a89708
+      + !         :     1 0xab8c53700 [320]     +8:  0xab8c53708
+      + !         :       1 0xab8304780 [320]     +8:  0xab8304788
+      + !         :         1 <RBDrawingLayer 0xab9d11300> [256]    +16: _attr + 8 0xab9d11310
+      + !         :           1 0xab934db30 [16]     +0:  0xab934db30
+      + !         :             1 0xab85e4800 [32]     +8:  0xab85e4808
+      + !         :               1 Region __DATA_DIRTY /System/Library/PrivateFrameworks/RenderBox.framework/Versions/A/RenderBox __DATA_DIRTY __bss: '(anonymous namespace)::AllLayers::shared()::shared_layers' 0x1faef70f0
+      + !         1 <__NSObserver 0xab9cda740> [32]     +8: nc 0xab9cda748
+      + !           1 <NSScrollPocket.BackdropView 0xab9cdd180> [640]   +520: _antialiasThresholdChangedNotificationObserver 0xab9cdd388
+      + !             1 0xab84b9180 [320]   +136:  0xab84b9208
+      + !               1 <CABackdropLayer 0xab9cda760> [32]    +16: _attr + 8 0xab9cda770
+      + !                 1 0xab87bb210 [48]    +32:  0xab87bb230
+      + !                   1 0xab8e335c0 [32]     +8:  0xab8e335c8
+      + !                     1 Region __DATA_DIRTY /System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore __DATA_DIRTY __bss: '_all_backdrops' 0x1facf3888
+      + 8 0xab946c000 [49152]  +6504:  0xab946d968
+      + ! 8 <CFXNotificationRegistrar 0xab900c540> [192]   +144:  0xab900c5d0

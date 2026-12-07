@@ -1,0 +1,10 @@
+[  0.29 s] model publishing off (window false, panel false, hud false)
+[  1.07 s] model publishing on (window false, panel false, hud true)
+[  3.91 s] end of hud-cycles at 3.9 s: window false, panel false, hud true, ui true; HUD shown false; panel open false; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow, 4 WidgetPanel; WidgetPanel at 0x0000000ab9c27200, WidgetPanel at 0x0000000ab9271900, WidgetPanel at 0x0000000ab9273c00, WidgetPanel at 0x0000000ab9272080
+[  4.01 s] model publishing off (window false, panel false, hud false)
+[  4.55 s] model publishing on (window false, panel false, hud true)
+[  6.51 s] end of hud-cycles at 6.5 s: window false, panel false, hud true, ui true; HUD shown false; panel open false; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow, 4 WidgetPanel; WidgetPanel at 0x0000000ab9c27980, WidgetPanel at 0x0000000ab9cf9180, WidgetPanel at 0x0000000ab9cf8a00, WidgetPanel at 0x0000000aba3bc500
+[  7.53 s] model publishing off (window false, panel false, hud false)
+[  8.06 s] model publishing on (window false, panel false, hud true)
+[ 11.15 s] model publishing off (window false, panel false, hud false)
+[ 13.21 s] end of hud-cycles at 13.0 s: window false, panel false, hud false, ui false; HUD shown false; panel open false; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow, 4 WidgetPanel; WidgetPanel at 0x0000000aba3bca00, WidgetPanel at 0x0000000aba3bd180, WidgetPanel at 0x0000000aba3bd900, WidgetPanel at 0x0000000aba3be080
