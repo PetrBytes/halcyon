@@ -124,8 +124,12 @@ public struct WidgetKind: Identifiable {
 
     public init<W: HUDWidget>(_ type: W.Type) {
         info = W.info
-        makeContent = { AnyView(W.content($0)) }
-        makeSettings = W.Settings.self == EmptyView.self ? nil : { AnyView(W.settings($0)) }
+        makeContent = { (context: WidgetContext) -> AnyView in AnyView(W.content(context)) }
+        if W.Settings.self == EmptyView.self {
+            makeSettings = nil
+        } else {
+            makeSettings = { (context: WidgetContext) -> AnyView in AnyView(W.settings(context)) }
+        }
     }
 
     /// For widgets built from closures, e.g. several instances of one view with different ids.
