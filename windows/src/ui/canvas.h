@@ -12,12 +12,17 @@
 #include "../core/bytes.h"
 
 struct ID2D1RenderTarget;
-struct ID2D1HwndRenderTarget;
 struct ID2D1SolidColorBrush;
 struct ID2D1LinearGradientBrush;
 struct ID2D1Bitmap;
+struct ID2D1Bitmap1;
+struct ID2D1DeviceContext;
 struct IDWriteTextFormat;
+struct IDWriteTextLayout;
 struct IWICBitmap;
+struct IDXGISwapChain1;
+struct IDCompositionTarget;
+struct IDCompositionVisual;
 
 namespace hl::ui {
 
@@ -44,27 +49,34 @@ public:
     Canvas(const Canvas&) = delete;
     Canvas& operator=(const Canvas&) = delete;
 
-    /// Draws into `window` from now on. The graphics device is made the first time something is
-    /// drawn, and `release` lets go of it again (it is by far the largest thing the app holds).
-    /// `translucent` keeps the alpha of what is drawn, for a window with a system backdrop.
-    void attach_window(HWND window, bool translucent = false);
+    /// Draws into `window` from now on, through DirectComposition: the window must have been
+    /// created with WS_EX_NOREDIRECTIONBITMAP. The graphics device is made the first time
+    /// something is drawn, and `release` lets go of it again (it is by far the largest thing
+    /// the app holds). `translucent` keeps the alpha of what is drawn, for a window with a
+    /// system backdrop behind it.
+    void attach_window(HWND window, bool translucent);
     void release();
     bool has_device() const { return target_ != nullptr; }
     /// An off-screen surface, for saving a picture of a page.
     bool attach_bitmap(unsigned width, unsigned height, float scale);
     bool save_png(const std::wstring& path);
 
-    void resize(unsigned width_px, unsigned height_px);
     void set_scale(float scale);
     float scale() const { return scale_; }
 
+    /// Starts a frame. In a window this first waits until the display can take one, which is
+    /// what paces an animation: a loop of frames runs at the monitor's own rate.
     void begin(Color clear);
-    /// False when the graphics device was lost; attach again and redraw.
-    bool end();
+    /// Shows the frame. False when nothing was shown (the graphics device was lost, say): draw
+    /// again and a new device is made. A `calm` frame is one of a slow animation (level meters
+    /// with nothing else moving): it stays up for a few refreshes of a fast display, so that
+    /// about sixty a second are drawn instead of hundreds.
+    bool end(bool calm = false);
 
     void fill(const Rect& r, Color c, float radius = 0);
     /// Filled with a colour that changes from the left edge to the right one (or top to bottom).
-    void gradient(const Rect& r, Color from, Color to, float radius = 0, bool downwards = false);
+    void gradient(const Rect& r, Color from, Color to, float radius = 0, bool downwards = false,
+                  float opacity = 1);
     void stroke(const Rect& r, Color c, float radius = 0, float width = 1);
     void line(float x1, float y1, float x2, float y2, Color c, float width = 1);
     void dot(float cx, float cy, float radius, Color c);
@@ -86,14 +98,29 @@ private:
     IDWriteTextFormat* format(Font font, Align align, bool wrap);
     void drop_device();
     bool create_device();
+    bool bind_back_buffer();
     bool create_brush();
+    IDWriteTextLayout* layout(std::wstring_view s, Font font, Align align, bool wrap, float width, float height);
 
     HWND window_ = nullptr;
     ID2D1RenderTarget* target_ = nullptr;
-    ID2D1HwndRenderTarget* window_target_ = nullptr;
     ID2D1SolidColorBrush* brush_ = nullptr;
     std::unordered_map<uint64_t, ID2D1LinearGradientBrush*> gradients_;
-    bool translucent_ = false;
+    bool translucent_ = false, holding_ = false;
+    uint64_t generation_ = 0;  // of the shared device this canvas was made with
+    IDXGISwapChain1* chain_ = nullptr;
+    ID2D1DeviceContext* context_ = nullptr;
+    ID2D1Bitmap1* back_ = nullptr;
+    IDCompositionTarget* comp_target_ = nullptr;
+    IDCompositionVisual* visual_ = nullptr;
+    unsigned width_px_ = 0, height_px_ = 0;  // of the swap chain
+    HANDLE ready_ = nullptr;                 // signalled when the display can take another frame
+    int calm_interval();
+    double rate_at_ = -10;  // when the display's rate was last asked for
+    int calm_ = 1;          // refreshes that a calm frame stays up
+    struct Layout;
+    std::unordered_map<uint64_t, Layout> layouts_;
+    std::unordered_map<uint64_t, float> widths_;
     IWICBitmap* surface_ = nullptr;
     float scale_ = 1;
     IDWriteTextFormat* formats_[static_cast<int>(Font::Count)][3][2] = {};

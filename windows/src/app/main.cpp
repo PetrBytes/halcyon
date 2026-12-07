@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cwchar>
 #include <string>
 #include <vector>
@@ -29,7 +30,8 @@ constexpr UINT kMsgShow = WM_APP + 3;  // a second copy was started: come to the
 constexpr UINT kMsgQuit = WM_APP + 4;  // `HalcyonLink.exe --quit`: leave, for an update or a test
 constexpr wchar_t kMainClass[] = L"HalcyonLinkMain";
 constexpr wchar_t kFlyoutClass[] = L"HalcyonLinkFlyout";
-constexpr UINT_PTR kFrameTimer = 1, kShotTimer = 2, kRestTimer = 3;
+constexpr UINT_PTR kFrameTimer = 1, kShotTimer = 2, kRestTimer = 3, kPaceTimer = 4;
+constexpr UINT kWatch = 100;  // ms between looks at the sound levels while the mixer sits still
 constexpr UINT kRestAfter = 20000;  // ms with no window showing before the graphics device is let go
 constexpr int kIconId = 101;
 constexpr float kFlyoutWidth = 360;
@@ -57,6 +59,7 @@ struct Options {
     bool quit = false;  // ask the running copy to leave, then leave too
     bool solid = false;  // no system backdrop behind the windows
     bool flyout = false;  // open the tray mixer straight away
+    bool bench = false;   // draw flat out for a few seconds and write the frame rate to bench.txt
     ServerOptions server;
     std::wstring data_dir;
     std::wstring shots_dir;  // save a picture of every page here, then quit
@@ -70,6 +73,7 @@ struct View {
     Ui ui{canvas};
     float scale = 1;
     bool glass = false;  // has a system backdrop behind it
+    double last_frame = 0;  // when the frame before this one was asked for
     bool tracking = false;
     UINT timer = 0;
 };
@@ -133,9 +137,10 @@ private:
         if (!RegisterClassExW(&c)) return false;
 
         taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
-        main_.hwnd = CreateWindowExW(0, kMainClass, L"Halcyon Link", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+        // Both windows are drawn through DirectComposition, so they have no surface of their own.
+        main_.hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, kMainClass, L"Halcyon Link", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                      1060, 740, nullptr, nullptr, instance_, this);
-        flyout_.hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kFlyoutClass, L"Halcyon Link mixer", WS_POPUP,
+        flyout_.hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kFlyoutClass, L"Halcyon Link mixer", WS_POPUP,
                                        0, 0, static_cast<int>(kFlyoutWidth), 420, nullptr, nullptr, instance_, this);
         if (!main_.hwnd || !flyout_.hwnd) return false;
 
@@ -216,22 +221,29 @@ private:
         bool shots = !options_.shots_dir.empty();
         hub_.set_ui_demand(shots || flyout_visible || (main_visible && pages_.page == Page::Mixer),
                            shots || (main_visible && pages_.page == Page::System));
+        // Frames are paced by the display while something moves (see `frame`). These timers only
+        // notice when something starts to: a sound on the still mixer, or the pairing countdown.
         UINT main_timer = !main_visible                                           ? 0
-                          : pages_.page == Page::Mixer                            ? 33
+                          : pages_.page == Page::Mixer                            ? kWatch
                           : (pages_.page == Page::Link && pages_.pairing_open()) ? 250
                                                                                   : 0;
         set_timer(main_, main_timer);
-        set_timer(flyout_, flyout_visible ? 33 : 0);
+        set_timer(flyout_, flyout_visible ? kWatch : 0);
         // With nothing on screen for a while, let go of the graphics device: it is most of the
         // memory the app uses, and the tray icon doesn't need it.
-        if (main_visible || flyout_visible || shots) KillTimer(main_.hwnd, kRestTimer);
-        else if (main_.canvas.has_device() || flyout_.canvas.has_device()) SetTimer(main_.hwnd, kRestTimer, kRestAfter, nullptr);
+        if (main_visible || flyout_visible || shots) {
+            KillTimer(main_.hwnd, kRestTimer);
+            rested_ = false;
+        } else if (!rested_) {
+            SetTimer(main_.hwnd, kRestTimer, kRestAfter, nullptr);
+        }
         shown_page_ = pages_.page;
         shown_pairing_ = pages_.pairing_open();
     }
 
     /// Nothing is on screen: give back what only drawing needs.
     void rest() {
+        rested_ = true;
         main_.canvas.release();
         flyout_.canvas.release();
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
@@ -260,7 +272,11 @@ private:
         else pages_.draw_main(v.ui, width, height);
         bool again = v.ui.again;
         v.ui.end_frame();
-        if (!v.canvas.end()) again = true;  // the device was lost: the next frame makes a new one
+        // Meters move for as long as something is sounding. With nothing else in motion they are
+        // drawn about sixty times a second; a drag, a fade or a scroll takes every refresh.
+        bool meters = (is_flyout || pages_.page == Page::Mixer) && pages_.lively();
+        bool calm = meters && !again && !options_.bench;
+        if (!v.canvas.end(calm)) again = true;  // the device was lost: the next frame makes a new one
         // The flyout is as tall as its content. It is resized after the frame is finished: the
         // drawing surface can't change size while it is being drawn to.
         if (is_flyout && std::fabs(wanted - flyout_height_) > 0.5f) {
@@ -268,7 +284,9 @@ private:
             place_flyout(wanted);
             again = true;
         }
-        if (again) InvalidateRect(v.hwnd, nullptr, FALSE);
+        if (meters) again = true;
+        if (options_.bench && bench(v)) again = true;
+        if (again) next_frame(v);
 
         if (pages_.wants_main_window) {
             pages_.wants_main_window = false;
@@ -281,6 +299,54 @@ private:
             return;
         }
         if (pages_.page != shown_page_ || pages_.pairing_open() != shown_pairing_) update_activity();
+    }
+
+    /// Asks for another frame while something is moving. Showing a frame waits for the display's
+    /// next refresh, so this loop runs at the monitor's own rate, 60 or 240 times a second
+    /// alike. Should a frame ever come back without that wait (a hidden or remote display),
+    /// a timer paces the next one instead, so the loop can never spin.
+    void next_frame(View& v) {
+        double now = now_seconds();
+        bool paced = now - v.last_frame > 0.0015;
+        v.last_frame = now;
+        if (paced) InvalidateRect(v.hwnd, nullptr, FALSE);
+        else SetTimer(v.hwnd, kPaceTimer, 10, nullptr);
+    }
+
+    static double cpu_seconds() {
+        FILETIME made, ended, kernel, user;
+        if (!GetProcessTimes(GetCurrentProcess(), &made, &ended, &kernel, &user)) return 0;
+        auto seconds = [](const FILETIME& t) {
+            return static_cast<double>(static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime) / 1e7;
+        };
+        return seconds(kernel) + seconds(user);
+    }
+
+    /// `--bench`: draws every frame for four seconds, then writes how many reached the screen
+    /// next to the display's refresh rate. True while it wants another frame.
+    bool bench(View& v) {
+        if (bench_done_) return false;
+        double now = now_seconds();
+        if (bench_frames_ == 0) {
+            bench_start_ = now;
+            bench_cpu_ = cpu_seconds();
+        }
+        bench_frames_++;
+        double elapsed = now - bench_start_;
+        if (elapsed < 4) return true;
+        bench_done_ = true;
+        MONITORINFOEXW monitor{};
+        monitor.cbSize = sizeof monitor;
+        DEVMODEW mode{};
+        mode.dmSize = sizeof mode;
+        GetMonitorInfoW(MonitorFromWindow(v.hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
+        EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode);
+        char line[200];
+        std::snprintf(line, sizeof line, "display %lu Hz, drew %.1f frames a second, using %.1f%% of one core\n",
+                      static_cast<unsigned long>(mode.dmDisplayFrequency), (bench_frames_ - 1) / elapsed,
+                      100 * (cpu_seconds() - bench_cpu_) / elapsed);
+        write_file_atomic(data_dir() + L"\\bench.txt", line);
+        return false;
     }
 
     void take_shots() {
@@ -429,7 +495,6 @@ private:
         }
         case WM_ERASEBKGND: return 1;
         case WM_SIZE:
-            v->canvas.resize(LOWORD(lparam), HIWORD(lparam));
             if (is_main) update_activity();
             redraw();
             return 0;
@@ -502,8 +567,11 @@ private:
         case WM_TIMER:
             if (wparam == kFrameTimer) {
                 // On the mixer only the level meters move by themselves: in silence nothing is drawn.
-                if (v->timer == 33) pages_.refresh(now_ms());
-                if (v->timer != 33 || pages_.lively()) redraw();
+                if (v->timer == kWatch) pages_.refresh(now_ms());
+                if (v->timer != kWatch || pages_.lively()) redraw();
+            } else if (wparam == kPaceTimer) {
+                KillTimer(hwnd, kPaceTimer);
+                redraw();
             } else if (wparam == kRestTimer) {
                 KillTimer(hwnd, kRestTimer);
                 bool main_showing = IsWindowVisible(main_.hwnd) && !IsIconic(main_.hwnd);
@@ -535,6 +603,7 @@ private:
             return 0;
         case kMsgData:
             if (static_cast<int>(wparam) & Hub::Link) {
+                pages_.link_changed();
                 pages_.refresh(now_ms());
                 update_tray_tip();
                 if (pages_.pairing_open() != shown_pairing_) update_activity();
@@ -572,6 +641,9 @@ private:
     UINT taskbar_created_ = 0;
     uint64_t flyout_hidden_at_ = 0;
     float flyout_height_ = 420;
+    bool bench_done_ = false, rested_ = false;
+    int bench_frames_ = 0;
+    double bench_start_ = 0, bench_cpu_ = 0;
     Page shown_page_ = Page::Mixer;
     bool shown_pairing_ = false;
 };
@@ -590,6 +662,7 @@ Options parse_options() {
         else if (a == L"--loopback") o.server.loopback_only = true;
         else if (a == L"--solid") o.solid = true;
         else if (a == L"--flyout") o.flyout = true;
+        else if (a == L"--bench") o.bench = true;
         else if (a == L"--port") o.server.port = static_cast<uint16_t>(std::wcstoul(next().c_str(), nullptr, 10));
         else if (a == L"--data-dir") o.data_dir = next();
         else if (a == L"--shots") o.shots_dir = next();

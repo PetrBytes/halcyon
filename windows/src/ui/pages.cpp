@@ -135,18 +135,21 @@ void Pages::History::push(float v) {
 // ---------------------------------------------------------------- data
 
 void Pages::refresh(uint64_t now) {
-    float dt = last_refresh_ ? std::min(1.0f, static_cast<float>(now - last_refresh_) / 1000.0f) : 0.0f;
+    // Called for every frame, which on a fast display is hundreds of times a second: only the
+    // cheap things happen each time, on a precise clock so the meters move evenly.
+    double precise = now_seconds();
+    float dt = last_precise_ > 0 ? static_cast<float>(std::clamp(precise - last_precise_, 0.0, 0.25)) : 0.0f;
+    last_precise_ = precise;
     now_ = now;
-    last_refresh_ = now;
 
     audio_ = hub_.audio.snapshot();
     sonar_ = hub_.sonar.snapshot();
     stats_ = hub_.stats.stats();
     procs_ = hub_.stats.procs();
-    uint64_t link_before = link_.revision;
-    link_ = hub_.server.status();
-    if (link_.revision != link_before || slow_refresh_ == 0 || now - slow_refresh_ >= 1000) {
+    if (link_stale_ || slow_refresh_ == 0 || now - slow_refresh_ >= 500) {
+        link_stale_ = false;
         slow_refresh_ = now;
+        link_ = hub_.server.status();
         macs_ = hub_.keys.macs();
         mac_names_.clear();
         for (const PairedMac& mac : macs_) mac_names_.emplace_back(proto::fingerprint(mac.key), mac.name);
@@ -154,19 +157,27 @@ void Pages::refresh(uint64_t now) {
         if (page == Page::Settings) autostart_ = Hub::autostart();
     }
 
-    // Meters jump up with the sound and fall back smoothly.
-    float keep = std::exp(-dt / 0.22f);
-    for (auto& [id, level] : meters_) level *= keep;
+    // Levels arrive about 25 times a second. Each meter chases the newest peak quickly and
+    // falls back slowly, which reads as smooth at any frame rate.
+    if (now - levels_at_ >= 20) {
+        levels_at_ = now;
+        AudioLevels levels = hub_.audio.levels();
+        for (const auto& [id, peak] : levels.devices) meters_[id].peak = std::max(meters_[id].peak, peak);
+        for (const auto& [id, peak] : levels.sessions) meters_[id].peak = std::max(meters_[id].peak, peak);
+    }
     if (meters_.size() > 512) meters_.clear();
-    AudioLevels levels = hub_.audio.levels();
-    for (const auto& [id, peak] : levels.devices) meters_[id] = std::max(meters_[id], peak);
-    for (const auto& [id, peak] : levels.sessions) meters_[id] = std::max(meters_[id], peak);
-    // One more frame after the last sound, so the meters are drawn at rest.
+    float fall = std::exp(-dt / 0.24f), rise = 1 - std::exp(-dt / 0.03f);
+    for (auto& [id, m] : meters_) {
+        m.peak *= fall;
+        m.shown += (m.peak - m.shown) * (m.peak > m.shown ? rise : 1.0f);
+        if (m.shown < 0.002f) m.shown = 0;
+    }
     // Only what the mixer shows counts: sound on an output that is folded away moves nothing.
     bool sounding = false;
     for (const AudioSession& s : audio_->sessions) sounding = sounding || meter(s.id) > 0.004f;
     for (const AudioDevice& d : audio_->devices)
         sounding = sounding || ((d.is_default || !settings_.compact_others) && meter(d.id) > 0.004f);
+    // One more frame after the last sound, so the meters are drawn at rest.
     lively_ = sounding || was_sounding_;
     was_sounding_ = sounding;
 
@@ -186,7 +197,7 @@ void Pages::refresh(uint64_t now) {
 
 float Pages::meter(const std::string& id) const {
     auto found = meters_.find(id);
-    return found == meters_.end() ? 0.0f : found->second;
+    return found == meters_.end() ? 0.0f : found->second.shown;
 }
 
 std::wstring Pages::mac_name(const std::string& fingerprint) const {
@@ -222,7 +233,7 @@ void Pages::section(Ui& ui, float x, float& y, float w, std::wstring_view title,
 void Pages::row(Ui& ui, const Rect& r, Row& row, bool compact) {
     Canvas& g = ui.g;
     float cy = r.y + r.h / 2;
-    if (ui.hovered(r)) g.fill(r.inset(5, 3), {1, 1, 1, 0.035f}, 9);
+    g.fill(r.inset(5, 3), {1, 1, 1, 0.04f * ui.ease(row.id + ":over", ui.hovered(r) ? 1.0f : 0.0f, 20)}, 9);
     std::wstring amount = row.muted ? std::wstring(L"Muted") : percent(row.volume);
     Color amount_ink = row.muted ? theme::red.alpha(0.85f) : theme::text_dim;
     Rect slide, mute;
@@ -852,23 +863,28 @@ void Pages::draw_main(Ui& ui, float width, float height) {
                                  {Page::System, glyph::chart, L"System", "nav:system"},
                                  {Page::Link, glyph::link, L"Link", "nav:link"},
                                  {Page::Settings, glyph::settings, L"Settings", "nav:settings"}};
-    float at = 88;
+    float at = 88, chosen_y = at;
     for (const Item& item : items) {
         Rect r{12, at, side - 24, 38};
         bool selected = page == item.page;
         if (ui.click(item.id, r) && !selected) {
             page = item.page;
             slow_refresh_ = 0;
+            ui.jump("page:rise", 14);  // the new page settles into place
             ui.again = true;
+            selected = true;
         }
-        if (selected) g.fill(r, {1, 1, 1, 0.09f}, 8);
-        else if (ui.hovered(r)) g.fill(r, {1, 1, 1, 0.05f}, 8);
-        if (selected) g.fill({r.x, r.y + 11, 3, 16}, theme::accent, 1.5f);
+        if (selected) chosen_y = at;
+        float lit = ui.ease(std::string(item.id) + ":on", selected ? 1.0f : 0.0f, 20);
+        float over = ui.ease(std::string(item.id) + ":over", ui.hovered(r) ? 1.0f : 0.0f, 20);
+        g.fill(r, {1, 1, 1, 0.09f * lit + 0.05f * over * (1 - lit)}, 8);
         g.text(item.icon, {r.x + 10, r.y, 28, r.h}, selected ? theme::accent : theme::text_dim, Font::Icon, Align::Center);
         g.text(item.label, {r.x + 46, r.y, r.w - 52, r.h}, selected ? theme::text : theme::text_dim,
                selected ? Font::Strong : Font::Body);
         at += 42;
     }
+    // The accent mark slides from the old page to the new one.
+    g.fill({12, ui.ease("nav:mark", chosen_y, 20) + 11, 3, 16}, theme::accent, 1.5f);
 
     Rect foot{12, height - 66, side - 24, 54};
     bool is_linked = linked();
@@ -876,7 +892,7 @@ void Pages::draw_main(Ui& ui, float width, float height) {
         page = Page::Link;
         ui.again = true;
     }
-    g.fill(foot, {1, 1, 1, ui.hovered(foot) ? 0.07f : 0.04f}, 10);
+    g.fill(foot, {1, 1, 1, 0.04f + 0.03f * ui.ease("nav:foot:over", ui.hovered(foot) ? 1.0f : 0.0f, 20)}, 10);
     g.dot(foot.x + 17, foot.y + 27, 4, is_linked ? theme::green : theme::text_faint);
     g.text(is_linked ? L"Linked" : L"Not linked", {foot.x + 32, foot.y + 8, foot.w - 40, 20}, theme::text, Font::Strong);
     g.text(is_linked ? mac_name(link_.sessions.front().fingerprint)
@@ -915,7 +931,7 @@ void Pages::draw_main(Ui& ui, float width, float height) {
     Rect view{side, 98, width - side, height - 98};
     const char* scroll_ids[] = {"scroll:mixer", "scroll:system", "scroll:link", "scroll:settings"};
     float offset = ui.begin_scroll(scroll_ids[static_cast<int>(page)], view);
-    float top = view.y + 8 - offset, y = top;
+    float top = view.y + 8 - offset + ui.ease("page:rise", 0, 14), y = top;
     switch (page) {
     case Page::Mixer: mixer(ui, x, y, w, false); break;
     case Page::System: system(ui, x, y, w); break;

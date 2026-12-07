@@ -15,6 +15,8 @@ std::string narrow(std::wstring_view utf16);
 
 /// Milliseconds on a clock that never goes backwards.
 uint64_t now_ms();
+/// A precise clock for animation, in seconds from an arbitrary start.
+double now_seconds();
 /// Seconds since 1970.
 int64_t unix_time();
 

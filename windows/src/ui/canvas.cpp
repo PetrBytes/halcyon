@@ -2,9 +2,13 @@
 
 #include <objbase.h>
 
-#include <d2d1.h>
+#include <d2d1_1.h>
 #include <d2d1helper.h>
+#include <d3d11.h>
+#include <dcomp.h>
+#include <dwmapi.h>
 #include <dwrite.h>
+#include <dxgi1_3.h>
 #include <wincodec.h>
 
 #include <algorithm>
@@ -19,14 +23,25 @@ const GUID kWicFactory = {0xcacaf262, 0x9370, 0x4615, {0xa1, 0x3b, 0x9f, 0x55, 0
 const GUID kPngContainer = {0x1b7cfaf4, 0x713f, 0x473c, {0xbb, 0xcd, 0x61, 0x37, 0x42, 0x5f, 0xae, 0xaf}};
 const GUID kPbgra32 = {0x6fddc324, 0x4e03, 0x4bfe, {0xb1, 0x85, 0x3d, 0x77, 0x76, 0x8d, 0xc9, 0x10}};
 
+constexpr size_t kMostLayouts = 700;
+
 struct Shared {
-    ID2D1Factory* d2d = nullptr;
+    ID2D1Factory1* d2d = nullptr;
     IDWriteFactory* dwrite = nullptr;
     IWICImagingFactory* wic = nullptr;
     std::wstring text_family = L"Segoe UI", display_family = L"Segoe UI", icon_family = L"Segoe MDL2 Assets";
 
+    // The graphics device. Every window draws with the same one, and it only exists while a
+    // window is drawing: with nothing on screen the app holds no graphics memory at all.
+    Com<ID3D11Device> d3d;
+    Com<ID2D1Device> device;
+    Com<IDXGIFactory2> dxgi;
+    Com<IDCompositionDevice> comp;
+    int holders = 0;
+    uint64_t generation = 1;  // goes up whenever the device is thrown away
+
     Shared() {
-        D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), nullptr,
+        D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), nullptr,
                           reinterpret_cast<void**>(&d2d));
         DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                             reinterpret_cast<IUnknown**>(&dwrite));
@@ -46,6 +61,51 @@ struct Shared {
         return SUCCEEDED(dwrite->GetSystemFontCollection(fonts.put(), FALSE)) &&
                SUCCEEDED(fonts->FindFamilyName(name, &index, &exists)) && exists;
     }
+
+    /// Makes the device if this is the first window to need it.
+    bool hold() {
+        if (holders > 0) {
+            holders++;
+            return true;
+        }
+        if (!d2d) return false;
+        static const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
+                                                   D3D_FEATURE_LEVEL_10_0};
+        // The graphics card, or Windows' software renderer on a PC without a usable one.
+        HRESULT made = E_FAIL;
+        for (D3D_DRIVER_TYPE type : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}) {
+            made = D3D11CreateDevice(nullptr, type, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3,
+                                     D3D11_SDK_VERSION, d3d.put(), nullptr, nullptr);
+            if (SUCCEEDED(made)) break;
+        }
+        Com<IDXGIDevice1> dxgi_device;
+        Com<IDXGIAdapter> adapter;
+        if (FAILED(made) || FAILED(d3d->QueryInterface(__uuidof(IDXGIDevice1), dxgi_device.put_void())) ||
+            FAILED(dxgi_device->GetAdapter(adapter.put())) ||
+            FAILED(adapter->GetParent(__uuidof(IDXGIFactory2), dxgi.put_void())) ||
+            FAILED(d2d->CreateDevice(dxgi_device.get(), device.put())) ||
+            FAILED(DCompositionCreateDevice(dxgi_device.get(), __uuidof(IDCompositionDevice), comp.put_void()))) {
+            drop();
+            return false;
+        }
+        // One frame in flight at most: what is drawn reaches the screen on the next refresh.
+        dxgi_device->SetMaximumFrameLatency(1);
+        holders = 1;
+        return true;
+    }
+
+    void let_go() {
+        if (holders > 0 && --holders == 0) drop();
+    }
+
+    void drop() {
+        comp.reset();
+        device.reset();
+        dxgi.reset();
+        d3d.reset();
+        holders = 0;
+        generation++;
+    }
 };
 
 Shared& shared() {
@@ -55,6 +115,20 @@ Shared& shared() {
 
 D2D1_COLOR_F color(Color c) { return {c.r, c.g, c.b, c.a}; }
 D2D1_RECT_F rect(const Rect& r) { return {r.x, r.y, r.x + r.w, r.y + r.h}; }
+
+uint64_t mix(uint64_t h, uint64_t v) {
+    h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    return h;
+}
+
+uint64_t hash_text(std::wstring_view s) {
+    uint64_t h = 1469598103934665603ULL;
+    for (wchar_t c : s) {
+        h ^= static_cast<uint16_t>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
 
 struct FontSpec {
     int family;  // 0 text, 1 display, 2 icons
@@ -86,10 +160,18 @@ struct Canvas::Image {
     ID2D1Bitmap* bitmap = nullptr;
 };
 
+struct Canvas::Layout {
+    std::wstring text;
+    IDWriteTextLayout* layout = nullptr;
+};
+
 Canvas::Canvas() { shared(); }
 
 Canvas::~Canvas() {
     drop_device();
+    for (auto& [key, entry] : layouts_) {
+        if (entry.layout) entry.layout->Release();
+    }
     for (auto& by_align : formats_) {
         for (auto& by_wrap : by_align) {
             for (IDWriteTextFormat* f : by_wrap) {
@@ -107,17 +189,34 @@ void Canvas::drop_device() {
     for (auto& [key, brush] : gradients_) brush->Release();
     gradients_.clear();
     if (brush_) brush_->Release();
-    if (target_) target_->Release();
+    if (context_) context_->SetTarget(nullptr);
+    if (back_) back_->Release();
+    if (target_) target_->Release();  // the device context, or the off-screen target
+    if (comp_target_) {
+        comp_target_->SetRoot(nullptr);
+        comp_target_->Release();
+    }
+    if (visual_) visual_->Release();
+    if (chain_) chain_->Release();
+    if (ready_) CloseHandle(ready_);
+    ready_ = nullptr;
     if (surface_) surface_->Release();
     brush_ = nullptr;
     target_ = nullptr;
-    window_target_ = nullptr;
+    context_ = nullptr;
+    back_ = nullptr;
+    comp_target_ = nullptr;
+    visual_ = nullptr;
+    chain_ = nullptr;
     surface_ = nullptr;
+    if (holding_ && generation_ == shared().generation) shared().let_go();
+    holding_ = false;
 }
 
 bool Canvas::create_brush() {
     D2D1_COLOR_F white = {1, 1, 1, 1};
     if (FAILED(target_->CreateSolidColorBrush(&white, nullptr, &brush_))) return false;
+    // Greyscale smoothing: coloured sub-pixels look wrong on a see-through surface.
     target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     target_->SetDpi(96 * scale_, 96 * scale_);
     return true;
@@ -131,20 +230,58 @@ void Canvas::attach_window(HWND window, bool translucent) {
 
 void Canvas::release() { drop_device(); }
 
+/// A flip-model swap chain shown through DirectComposition: frames reach the screen at the
+/// monitor's own rate with the least delay, and the surface can be see-through.
 bool Canvas::create_device() {
-    if (!window_ || !shared().d2d) return false;
+    Shared& s = shared();
+    if (!window_ || !s.hold()) return false;
+    holding_ = true;
+    generation_ = s.generation;
     RECT client{};
     GetClientRect(window_, &client);
-    D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_DEFAULT,
-        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,
-                          translucent_ ? D2D1_ALPHA_MODE_PREMULTIPLIED : D2D1_ALPHA_MODE_IGNORE));
-    D2D1_HWND_RENDER_TARGET_PROPERTIES for_window = D2D1::HwndRenderTargetProperties(
-        window_, D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(1, client.right)),
-                             static_cast<UINT32>(std::max<LONG>(1, client.bottom))));
-    if (FAILED(shared().d2d->CreateHwndRenderTarget(&properties, &for_window, &window_target_))) return false;
-    target_ = window_target_;
-    return create_brush();
+    width_px_ = static_cast<unsigned>(std::max<LONG>(1, client.right));
+    height_px_ = static_cast<unsigned>(std::max<LONG>(1, client.bottom));
+    DXGI_SWAP_CHAIN_DESC1 d{};
+    d.Width = width_px_;
+    d.Height = height_px_;
+    d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    d.SampleDesc.Count = 1;
+    d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    d.BufferCount = 2;
+    d.Scaling = DXGI_SCALING_STRETCH;
+    d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+    d.AlphaMode = translucent_ ? DXGI_ALPHA_MODE_PREMULTIPLIED : DXGI_ALPHA_MODE_IGNORE;
+    d.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+    if (FAILED(s.dxgi->CreateSwapChainForComposition(s.d3d.get(), &d, nullptr, &chain_)) ||
+        FAILED(s.device->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &context_)))
+        return false;
+    target_ = context_;
+    // The swap chain says when the display can take another frame. Waiting for that before
+    // drawing (rather than inside the call that shows a frame) keeps the delay between what is
+    // drawn and what is seen as short as it can be, and the wait costs nothing.
+    Com<IDXGISwapChain2> timed;
+    if (SUCCEEDED(chain_->QueryInterface(__uuidof(IDXGISwapChain2), timed.put_void()))) {
+        timed->SetMaximumFrameLatency(1);
+        ready_ = timed->GetFrameLatencyWaitableObject();
+    }
+    if (FAILED(s.comp->CreateTargetForHwnd(window_, TRUE, &comp_target_)) || FAILED(s.comp->CreateVisual(&visual_)) ||
+        FAILED(visual_->SetContent(chain_)) || FAILED(comp_target_->SetRoot(visual_)) || FAILED(s.comp->Commit()))
+        return false;
+    return bind_back_buffer() && create_brush();
+}
+
+bool Canvas::bind_back_buffer() {
+    Com<IDXGISurface> surface;
+    if (FAILED(chain_->GetBuffer(0, __uuidof(IDXGISurface), surface.put_void()))) return false;
+    D2D1_BITMAP_PROPERTIES1 properties{};
+    properties.pixelFormat = D2D1::PixelFormat(
+        DXGI_FORMAT_B8G8R8A8_UNORM, translucent_ ? D2D1_ALPHA_MODE_PREMULTIPLIED : D2D1_ALPHA_MODE_IGNORE);
+    properties.dpiX = properties.dpiY = 96 * scale_;
+    properties.bitmapOptions =
+        static_cast<D2D1_BITMAP_OPTIONS>(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW);
+    if (FAILED(context_->CreateBitmapFromDxgiSurface(surface.get(), &properties, &back_))) return false;
+    context_->SetTarget(back_);
+    return true;
 }
 
 bool Canvas::attach_bitmap(unsigned width, unsigned height, float scale) {
@@ -176,20 +313,39 @@ bool Canvas::save_png(const std::wstring& path) {
            SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
 }
 
-void Canvas::resize(unsigned width_px, unsigned height_px) {
-    if (!window_target_) return;
-    D2D1_SIZE_U size = {std::max(1u, width_px), std::max(1u, height_px)};
-    window_target_->Resize(&size);
-}
-
 void Canvas::set_scale(float scale) {
     scale_ = scale;
     if (target_) target_->SetDpi(96 * scale, 96 * scale);
 }
 
 void Canvas::begin(Color clear) {
-    if (!target_ && window_ && !create_device()) drop_device();
+    if (window_) {
+        // Another window lost the device, or this is the first frame since the device was let go.
+        if (target_ && generation_ != shared().generation) drop_device();
+        if (!target_ && !create_device()) drop_device();
+        if (!target_) return;
+        // Follow the window's size here, between frames: a surface can't be resized mid-frame.
+        RECT client{};
+        GetClientRect(window_, &client);
+        unsigned width = static_cast<unsigned>(std::max<LONG>(1, client.right));
+        unsigned height = static_cast<unsigned>(std::max<LONG>(1, client.bottom));
+        if (width != width_px_ || height != height_px_) {
+            context_->SetTarget(nullptr);
+            back_->Release();
+            back_ = nullptr;
+            if (FAILED(chain_->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN,
+                                             DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT)) ||
+                !bind_back_buffer()) {
+                drop_device();
+                return;
+            }
+            width_px_ = width;
+            height_px_ = height;
+        }
+    }
     if (!target_) return;
+    // Never for long: a window that is covered or on a sleeping display is not asked for frames.
+    if (ready_) WaitForSingleObjectEx(ready_, 50, FALSE);
     target_->BeginDraw();
     D2D1_MATRIX_3X2_F identity = D2D1::Matrix3x2F::Identity();
     target_->SetTransform(&identity);
@@ -197,10 +353,28 @@ void Canvas::begin(Color clear) {
     target_->Clear(&c);
 }
 
-bool Canvas::end() {
+int Canvas::calm_interval() {
+    double now = now_seconds();
+    if (now - rate_at_ > 2) {
+        rate_at_ = now;
+        calm_ = 1;
+        DWM_TIMING_INFO timing{};
+        timing.cbSize = sizeof timing;
+        if (SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &timing)) && timing.rateRefresh.uiDenominator) {
+            double rate = static_cast<double>(timing.rateRefresh.uiNumerator) / timing.rateRefresh.uiDenominator;
+            calm_ = std::clamp(static_cast<int>((rate + 1) / 60), 1, 4);
+        }
+    }
+    return calm_;
+}
+
+bool Canvas::end(bool calm) {
     if (!target_) return false;
     HRESULT result = target_->EndDraw(nullptr, nullptr);
-    if (result == static_cast<HRESULT>(D2DERR_RECREATE_TARGET)) {
+    if (SUCCEEDED(result) && chain_) result = chain_->Present(calm ? calm_interval() : 1, 0);
+    if (result == static_cast<HRESULT>(D2DERR_RECREATE_TARGET) || result == DXGI_ERROR_DEVICE_REMOVED ||
+        result == DXGI_ERROR_DEVICE_RESET) {
+        if (chain_) shared().drop();
         drop_device();
         return false;
     }
@@ -221,8 +395,8 @@ void Canvas::fill(const Rect& r, Color c, float radius) {
     }
 }
 
-void Canvas::gradient(const Rect& r, Color from, Color to, float radius, bool downwards) {
-    if (!target_ || r.w <= 0 || r.h <= 0) return;
+void Canvas::gradient(const Rect& r, Color from, Color to, float radius, bool downwards, float opacity) {
+    if (!target_ || r.w <= 0 || r.h <= 0 || opacity <= 0) return;
     auto pack = [](Color c) {
         auto part = [](float v) { return static_cast<uint64_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
         return part(c.r) << 24 | part(c.g) << 16 | part(c.b) << 8 | part(c.a);
@@ -238,12 +412,13 @@ void Canvas::gradient(const Rect& r, Color from, Color to, float radius, bool do
             FAILED(target_->CreateGradientStopCollection(stops, 2, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP,
                                                          collection.put())) ||
             FAILED(target_->CreateLinearGradientBrush(&ends, nullptr, collection.get(), &made))) {
-            fill(r, to, radius);
+            fill(r, to.alpha(opacity), radius);
             return;
         }
         found = gradients_.emplace(key, made).first;
     }
     ID2D1LinearGradientBrush* brush = found->second;
+    brush->SetOpacity(opacity);
     brush->SetStartPoint(D2D1::Point2F(r.x, r.y));
     brush->SetEndPoint(downwards ? D2D1::Point2F(r.x, r.y + r.h) : D2D1::Point2F(r.x + r.w, r.y));
     if (radius > 0) {
@@ -280,7 +455,7 @@ void Canvas::line(float x1, float y1, float x2, float y2, Color c, float width) 
 }
 
 void Canvas::dot(float cx, float cy, float radius, Color c) {
-    if (!target_) return;
+    if (!target_ || c.a <= 0) return;
     D2D1_COLOR_F d = color(c);
     brush_->SetColor(&d);
     D2D1_ELLIPSE ellipse = {D2D1::Point2F(cx, cy), radius, radius};
@@ -323,38 +498,68 @@ IDWriteTextFormat* Canvas::format(Font font, Align align, bool wrap) {
     return slot;
 }
 
+/// Shaping a line of text costs far more than drawing it, and nearly every line is the same
+/// from one frame to the next, so shaped lines are kept.
+IDWriteTextLayout* Canvas::layout(std::wstring_view s, Font font, Align align, bool wrap, float width, float height) {
+    uint64_t key = hash_text(s);
+    key = mix(key, static_cast<uint64_t>(font) << 8 | static_cast<uint64_t>(align) << 4 | (wrap ? 1u : 0u));
+    key = mix(key, static_cast<uint64_t>(static_cast<int64_t>(width * 4)));
+    key = mix(key, static_cast<uint64_t>(static_cast<int64_t>(height * 4)));
+    auto found = layouts_.find(key);
+    if (found != layouts_.end()) {
+        if (found->second.text == s) return found->second.layout;
+        if (found->second.layout) found->second.layout->Release();
+        layouts_.erase(found);
+    }
+    IDWriteTextFormat* f = format(font, align, wrap);
+    if (!f) return nullptr;
+    if (layouts_.size() >= kMostLayouts) {
+        for (auto& [k, entry] : layouts_) {
+            if (entry.layout) entry.layout->Release();
+        }
+        layouts_.clear();
+    }
+    Layout entry;
+    entry.text = s;
+    if (FAILED(shared().dwrite->CreateTextLayout(s.data(), static_cast<UINT32>(s.size()), f, std::max(1.0f, width),
+                                                 std::max(1.0f, height), &entry.layout)))
+        return nullptr;
+    layouts_.emplace(key, entry);
+    return entry.layout;
+}
+
 void Canvas::text(std::wstring_view s, const Rect& r, Color c, Font font, Align align, bool wrap) {
     if (!target_ || s.empty() || r.w <= 0 || c.a <= 0) return;
-    IDWriteTextFormat* f = format(font, align, wrap);
-    if (!f) return;
+    IDWriteTextLayout* shaped = layout(s, font, align, wrap, r.w, r.h);
+    if (!shaped) return;
     D2D1_COLOR_F d = color(c);
     brush_->SetColor(&d);
-    D2D1_RECT_F box = rect(r);
-    target_->DrawText(s.data(), static_cast<UINT32>(s.size()), f, &box, brush_, D2D1_DRAW_TEXT_OPTIONS_NONE,
-                      DWRITE_MEASURING_MODE_NATURAL);
+    target_->DrawTextLayout(D2D1::Point2F(r.x, r.y), shaped, brush_, D2D1_DRAW_TEXT_OPTIONS_NONE);
 }
 
 float Canvas::text_width(std::wstring_view s, Font font) {
+    if (s.empty()) return 0;
+    uint64_t key = mix(hash_text(s), static_cast<uint64_t>(font));
+    auto found = widths_.find(key);
+    if (found != widths_.end()) return found->second;
     IDWriteTextFormat* f = format(font, Align::Left, false);
-    if (!f || s.empty()) return 0;
-    Com<IDWriteTextLayout> layout;
+    if (!f) return 0;
+    Com<IDWriteTextLayout> measured;
     DWRITE_TEXT_METRICS metrics{};
     if (FAILED(shared().dwrite->CreateTextLayout(s.data(), static_cast<UINT32>(s.size()), f, 10000, 100,
-                                                 layout.put())) ||
-        FAILED(layout->GetMetrics(&metrics)))
+                                                 measured.put())) ||
+        FAILED(measured->GetMetrics(&metrics)))
         return 0;
+    if (widths_.size() >= kMostLayouts) widths_.clear();
+    widths_.emplace(key, metrics.widthIncludingTrailingWhitespace);
     return metrics.widthIncludingTrailingWhitespace;
 }
 
 float Canvas::text_height(std::wstring_view s, Font font, float width) {
-    IDWriteTextFormat* f = format(font, Align::Left, true);
-    if (!f || s.empty()) return 0;
-    Com<IDWriteTextLayout> layout;
+    if (s.empty()) return 0;
+    IDWriteTextLayout* shaped = layout(s, font, Align::Left, true, std::max(1.0f, width), 10000);
     DWRITE_TEXT_METRICS metrics{};
-    if (FAILED(shared().dwrite->CreateTextLayout(s.data(), static_cast<UINT32>(s.size()), f, std::max(1.0f, width),
-                                                 10000, layout.put())) ||
-        FAILED(layout->GetMetrics(&metrics)))
-        return 0;
+    if (!shaped || FAILED(shaped->GetMetrics(&metrics))) return 0;
     return metrics.height;
 }
 

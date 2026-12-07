@@ -26,6 +26,17 @@ std::string narrow(std::wstring_view utf16) {
 
 uint64_t now_ms() { return GetTickCount64(); }
 
+double now_seconds() {
+    static const double per_tick = [] {
+        LARGE_INTEGER frequency;
+        QueryPerformanceFrequency(&frequency);
+        return 1.0 / static_cast<double>(frequency.QuadPart);
+    }();
+    LARGE_INTEGER ticks;
+    QueryPerformanceCounter(&ticks);
+    return static_cast<double>(ticks.QuadPart) * per_tick;
+}
+
 int64_t unix_time() {
     FILETIME ft;
     GetSystemTimeAsFileTime(&ft);

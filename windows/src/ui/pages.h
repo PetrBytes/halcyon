@@ -32,6 +32,8 @@ public:
     void start_pairing();
     bool pairing_open() const;
     bool linked() const { return !link_.sessions.empty(); }
+    /// The link changed (a Mac paired, connected, left): read it again on the next refresh.
+    void link_changed() { link_stale_ = true; }
     /// Something on the mixer is moving by itself (a level meter), so it needs drawing again.
     bool lively() const { return lively_; }
     std::wstring status_line() const;
@@ -59,7 +61,9 @@ private:
     std::wstring mac_name(const std::string& fingerprint) const;
 
     Hub& hub_;
-    uint64_t now_ = 0, last_refresh_ = 0, slow_refresh_ = 0;
+    uint64_t now_ = 0, slow_refresh_ = 0, levels_at_ = 0;
+    double last_precise_ = 0;
+    bool link_stale_ = true;
 
     std::shared_ptr<const AudioSnapshot> audio_ = std::make_shared<AudioSnapshot>();
     std::shared_ptr<const SonarSnapshot> sonar_ = std::make_shared<SonarSnapshot>();
@@ -71,7 +75,10 @@ private:
     Settings settings_;
     bool autostart_ = false;
 
-    std::unordered_map<std::string, float> meters_;
+    struct Meter {
+        float peak = 0, shown = 0;  // the newest level, falling; and what is drawn, chasing it
+    };
+    std::unordered_map<std::string, Meter> meters_;
     bool lively_ = false, was_sounding_ = false;
     History cpu_, gpu_, ram_, rx_, tx_;
     uint64_t stats_seen_ = 0;

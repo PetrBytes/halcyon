@@ -85,11 +85,21 @@ public:
     /// The window has a system backdrop behind it, so large surfaces stay see-through.
     bool glass = false;
 
+    /// Seconds since the frame before, for animation. Never more than a twentieth.
+    float dt = 0;
+
     void begin_frame(uint64_t now_ms);
     /// Forgets the one-shot parts of the input.
     void end_frame();
 
     bool hovered(const Rect& r) const;
+    /// A value that glides toward `target` instead of jumping: hover fades, a knob that grows.
+    /// Returns where it is now, and keeps the window drawing until it arrives. `rate` is how
+    /// fast, per second; the first time an id is seen it starts at the target.
+    float ease(std::string_view id, float target, float rate = 16);
+    float ease(uint64_t key, float target, float rate = 16);
+    /// Puts an eased value somewhere at once.
+    void jump(std::string_view id, float value);
     /// A clickable area. True on the frame the click completes.
     bool click(std::string_view id, const Rect& r);
     bool is_hot(std::string_view id) const { return hot_ == hash(id); }
@@ -126,11 +136,13 @@ private:
         uint64_t until = 0;
     };
     struct Scroll {
-        float offset = 0;
+        float offset = 0, target = 0, most = 0;
     };
 
     uint64_t hot_ = 0, active_ = 0, hot_next_ = 0;
     uint64_t last_press_id_ = 0, last_press_at_ = 0;
+    double last_frame_ = 0;
+    std::unordered_map<uint64_t, float> eased_;
     std::unordered_map<uint64_t, Held> held_;
     std::unordered_map<uint64_t, Scroll> scrolls_;
     uint64_t scroll_id_ = 0;

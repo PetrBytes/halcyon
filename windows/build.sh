@@ -66,7 +66,7 @@ $NICE windres --codepage=65001 -I res -I "$OBJ" res/app.rc -O coff -o "$OBJ/app.
 
 SYSTEM="-lbcrypt -lcrypt32 -lws2_32 -liphlpapi -ldnsapi -lwinhttp -lpdh -lntdll -lversion -ldxgi"
 COM="-lole32 -loleaut32 -luuid -lshell32"
-GRAPHICS="-ld2d1 -ldwrite -lwindowscodecs -ldwmapi -lgdi32 -luser32 -ladvapi32"
+GRAPHICS="-ld2d1 -ld3d11 -ldxgi -ldcomp -ldwrite -lwindowscodecs -ldwmapi -lgdi32 -luser32 -ladvapi32"
 
 echo "  link HalcyonLink.exe"
 $NICE g++ -municode -mwindows -o "$OUT/HalcyonLink.exe" $(objects $CORE $WIN $UI) "$OBJ/app.res.o" $LINK $SYSTEM $COM $GRAPHICS

@@ -78,12 +78,18 @@ struct NvMemory {
 /// optional: a missing function just means that reading is reported as unavailable.
 class Nvml {
 public:
-    ~Nvml() {
+    ~Nvml() { unload(); }
+
+    /// The library takes tens of megabytes once it is started, so it is only loaded while
+    /// someone is looking at the figures.
+    void unload() {
         if (shutdown_ && ready_) shutdown_();
         if (dll_) FreeLibrary(dll_);
+        *this = Nvml();
     }
 
     bool load() {
+        if (dll_) return present();
         dll_ = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!dll_) return false;
         auto init = get<int (*)()>("nvmlInit_v2");
@@ -180,14 +186,38 @@ struct StatsEngine::Impl {
     };
     std::unordered_map<uint32_t, Seen> seen;
     uint64_t procs_time = 0;
-    std::vector<uint8_t> process_buffer = std::vector<uint8_t>(512 * 1024);
+    std::vector<uint8_t> process_buffer;
+    bool opened = false;
 
     uint64_t stats_rev = 0, procs_rev = 0;
 
     ~Impl() {
+        close();
+        CloseHandle(wake);
+    }
+
+    /// Everything that reading the figures needs. Nothing here exists while nobody is looking.
+    void open() {
+        if (opened) return;
+        opened = true;
+        nvml.load();
+        open_counters();
+        process_buffer.assign(512 * 1024, 0);
+    }
+
+    void close() {
+        if (!opened) return;
+        opened = false;
         if (query) PdhCloseQuery(query);
         if (gpu_query) PdhCloseQuery(gpu_query);
-        CloseHandle(wake);
+        query = gpu_query = nullptr;
+        performance = disk_read = disk_write = gpu_engines = gpu_memory = nullptr;
+        nvml.unload();
+        std::vector<uint8_t>().swap(process_buffer);
+        std::vector<uint8_t>().swap(array_buffer);
+        gpu_by_pid.clear();
+        seen.clear();
+        gpu_total = -1;
     }
 
     void open_counters() {
@@ -488,7 +518,6 @@ StatsEngine::StatsEngine() : impl_(std::make_unique<Impl>()) {
             }
         }
     }
-    impl_->nvml.load();
 }
 
 StatsEngine::~StatsEngine() { stop(); }
@@ -525,7 +554,6 @@ std::shared_ptr<const ProcsSnapshot> StatsEngine::procs() const {
 
 void StatsEngine::run() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    impl_->open_counters();
     bool active = false;
     uint64_t next = 0, round = 0;
     while (!stopping_) {
@@ -538,11 +566,13 @@ void StatsEngine::run() {
         }
         if (!stats && !procs) {
             active = false;
+            impl_->close();
             WaitForSingleObject(impl_->wake, INFINITE);
             continue;
         }
         uint64_t t = now_ms();
         if (!active) {
+            impl_->open();
             impl_->baseline(info_);
             active = true;
             next = t + 500;
