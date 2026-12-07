@@ -22,6 +22,7 @@ enum HUDSetup {
         registry.register(ClipboardWidget.self)
         registry.register(FocusWidget.self)
         registry.register(MailWidget.self)
+        registry.register(CalendarWidget.self)
     }
 
     /// Called once from AppDelegate at launch.
