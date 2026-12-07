@@ -24,7 +24,7 @@ enum PaneGroup: String, CaseIterable, Identifiable {
 enum SettingsPane: String, CaseIterable, Identifiable {
     case fans, curves, sensors
     case activity, widgets
-    case keepAwake, pcLink
+    case keepAwake, clipboard, quickMenu, pcLink
     case general, appearance, menuBar
     case profiles, safety
     case updates, about
@@ -38,6 +38,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sensors: return "Sensors"
         case .activity: return "Activity"
         case .keepAwake: return "Keep Awake"
+        case .clipboard: return "Clipboard"
+        case .quickMenu: return "Quick Menu"
         case .pcLink: return "PC Link"
         case .general: return "General"
         case .appearance: return "Appearance"
@@ -57,6 +59,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sensors: return "thermometer.medium"
         case .activity: return "list.bullet.rectangle"
         case .keepAwake: return "sun.max"
+        case .clipboard: return "doc.on.clipboard"
+        case .quickMenu: return "rectangle.inset.topleft.filled"
         case .pcLink: return "pc"
         case .general: return "gearshape"
         case .appearance: return "paintpalette"
@@ -73,7 +77,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .fans, .curves, .sensors: return .fanControl
         case .activity, .widgets: return .monitoring
-        case .keepAwake, .pcLink: return .tools
+        case .keepAwake, .clipboard, .quickMenu, .pcLink: return .tools
         case .general, .appearance, .menuBar: return .essentials
         case .profiles, .safety: return .safety
         case .updates, .about: return .app
@@ -93,6 +97,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .widgets: return ["overlay", "hud", "hotkey", "widget", "sticky", "note"]
         case .keepAwake: return ["awake", "sleep", "caffeinate", "caffeine", "insomnia", "display", "screen", "timer", "battery"]
         case .pcLink: return ["pc", "windows", "remote", "link", "pair", "mixer", "volume", "sound", "audio"]
+        case .clipboard: return ["clipboard", "copy", "paste", "history", "control v", "pin"]
+        case .quickMenu: return ["quick", "menu", "hot corner", "corner", "shortcut", "ask", "automation", "claude", "chatgpt", "siri", "shortcuts", "vpn", "focus"]
         case .profiles: return ["profile", "import", "export", "rename", "duplicate", "delete"]
         case .safety: return ["emergency", "alert", "notification", "overheat", "safety", "limit"]
         case .updates: return ["update", "version", "release", "download"]
@@ -207,6 +213,8 @@ struct MainWindow: View {
         case .sensors: SensorsView()
         case .activity: ActivityView()
         case .keepAwake: KeepAwakePane()
+        case .clipboard: ClipboardPane()
+        case .quickMenu: QuickMenuPane()
         case .pcLink: PCLinkPane()
         case .general: GeneralPane()
         case .appearance: AppearancePane()
