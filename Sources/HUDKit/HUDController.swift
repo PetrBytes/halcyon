@@ -38,6 +38,7 @@ public final class HUDController {
     @ObservationIgnored private var wasVisibleBeforeEditing = false
     @ObservationIgnored private var started = false
     @ObservationIgnored private var hideGeneration = 0
+    @ObservationIgnored private var dragging: WidgetPanel?
 
     public init() {}
 
@@ -141,6 +142,7 @@ public final class HUDController {
     public func endEditing() {
         guard isEditing else { return }
         isEditing = false
+        dragging = nil
         for panel in panels.values { panel.setEditing(false) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
@@ -228,15 +230,20 @@ public final class HUDController {
 
     private func makePanel(_ kind: WidgetKind) -> WidgetPanel {
         let context = store.makeContext(for: kind, placement: .hud)
+        let id = kind.id
+        // The content takes its full height and reports it, so the panel grows and shrinks with
+        // it (rows arriving after the first sample, say). Measuring the hosting view's ideal
+        // size alone missed such changes.
         let content = kind.makeContent(context)
             .frame(width: kind.info.width)
+            .fixedSize(horizontal: false, vertical: true)
             .environment(\.hudChrome, .panel)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { [weak self] size in
+                MainActor.assumeIsolated { self?.contentResized(id, to: size) }
+            }
         let panel = WidgetPanel(widgetID: kind.id, rootView: decorate(AnyView(content)))
         panel.alphaValue = 0
-        panel.onResize = { [weak self, weak panel] in
-            guard let self, let panel else { return }
-            self.layout(panel, animate: false)
-        }
+        panel.onResize = { [weak self] in self?.layoutPanels(animate: false) }
         panel.onDrag = { [weak self] panel, origin in self?.drag(panel, to: origin) }
         panel.onDragEnd = { [weak self] panel in self?.dragEnded(panel) }
         return panel
@@ -251,22 +258,48 @@ public final class HUDController {
         screen.visibleFrame.insetBy(dx: HUDGeometry.margin, dy: HUDGeometry.margin)
     }
 
-    private func layoutPanels(animate: Bool) {
-        for panel in panels.values { layout(panel, animate: animate) }
+    private func contentResized(_ id: String, to size: CGSize) {
+        guard let panel = panels[id], panel.reportedSize != size else { return }
+        panel.reportedSize = size
+        layoutPanels(animate: false)
     }
 
-    private func layout(_ panel: WidgetPanel, animate: Bool) {
+    /// Widgets the user placed keep their spot. The others start at their default spot and
+    /// slide away from their screen edge until they clear the widgets already laid out, so
+    /// default spots never overlap, whatever the screen and widget sizes.
+    private func layoutPanels(animate: Bool) {
         guard let screen = screen ?? targetScreen() else { return }
+        let free = area(of: screen)
+        let ordered = registry.kinds.compactMap { panels[$0.id] }
+        var placed: [CGRect] = []
+        for panel in ordered where store.position(for: panel.widgetID) != nil {
+            placed.append(place(panel, in: free, avoiding: nil, animate: animate))
+        }
+        for panel in ordered where store.position(for: panel.widgetID) == nil {
+            placed.append(place(panel, in: free, avoiding: placed, animate: animate))
+        }
+    }
+
+    /// Moves a panel to where it belongs and returns that frame. The one being dragged stays put.
+    private func place(_ panel: WidgetPanel, in free: CGRect, avoiding others: [CGRect]?,
+                       animate: Bool) -> CGRect {
+        guard panel !== dragging else { return panel.frame }
         let info = registry.kind(panel.widgetID)?.info
         let position = store.position(for: panel.widgetID) ?? info?.defaultPosition ?? .topCenter
-        let frame = HUDGeometry.frame(for: position, size: panel.fittingContentSize(), in: area(of: screen))
-        guard frame != panel.frame else { return }
-        panel.setFrame(frame, display: true, animate: animate)
-        panel.invalidateShadow()
+        var frame = HUDGeometry.frame(for: position, size: panel.fittingContentSize(), in: free)
+        if let others {
+            frame = HUDGeometry.clear(frame, of: others, in: free, downward: position.y <= 0.5)
+        }
+        if frame != panel.frame {
+            panel.setFrame(frame, display: true, animate: animate)
+            panel.invalidateShadow()
+        }
+        return frame
     }
 
     private func drag(_ panel: WidgetPanel, to origin: CGPoint) {
         guard let screen = screen ?? panel.screen else { return }
+        dragging = panel
         let proposed = CGRect(origin: origin, size: panel.frame.size)
         let others = panels.values.filter { $0 !== panel }.map(\.frame)
         // Kept inside the margins: a saved position can't express a spot in them, so a widget
@@ -277,6 +310,7 @@ public final class HUDController {
     }
 
     private func dragEnded(_ panel: WidgetPanel) {
+        dragging = nil
         guard let screen = screen ?? panel.screen else { return }
         store.setPosition(HUDGeometry.position(for: panel.frame, in: area(of: screen)), for: panel.widgetID)
     }
@@ -472,8 +506,11 @@ final class WidgetPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// The content's size as it last measured itself; follows rows coming and going.
+    var reportedSize: CGSize?
+
     func fittingContentSize() -> CGSize {
-        let size = host.fittingSize
+        let size = reportedSize ?? host.fittingSize
         return CGSize(width: max(40, size.width.rounded(.up)), height: max(30, size.height.rounded(.up)))
     }
 
