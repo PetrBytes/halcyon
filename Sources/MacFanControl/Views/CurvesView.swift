@@ -103,7 +103,7 @@ struct CurveDetailView: View {
                         }
                         .frame(maxWidth: 320)
                         LabeledSlider(title: "Hysteresis", value: curve.hysteresis, range: 0...10, step: 0.5,
-                                      format: { String(format: "%.1f °C", $0) },
+                                      format: { Format.tempDelta($0) },
                                       help: "Fans speed up right away, but only slow down after the temperature has dropped this much. Stops fans revving up and down.")
                         LabeledSlider(title: "Response time", value: curve.responseTime, range: 0...20, step: 0.5,
                                       format: { $0 == 0 ? "Instant" : String(format: "%.1f s", $0) },

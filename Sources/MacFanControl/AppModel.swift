@@ -22,6 +22,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var emergencyActive = false
     @Published private(set) var lastError: String?
     @Published private(set) var canControlFans = false
+    /// "Boost": every fan at full speed until turned off (like TG Pro / iStat Menus).
+    /// Not saved, so a restart always starts in normal control.
+    @Published private(set) var boostActive = false
 
     // Settings
     @Published var library: ProfileLibrary {
@@ -96,7 +99,12 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private var stepping = false
+
     private func step() async {
+        guard !stepping else { return }
+        stepping = true
+        defer { stepping = false }
         let service = self.service
         let snapshot: ([Sensor], [Fan], Bool)
         do {
@@ -121,8 +129,12 @@ final class AppModel: ObservableObject {
             if s.isReliable { trusted.insert(s.id) }
         }
         let inputs = newFans.map { FanInput(key: String($0.id), minRPM: $0.minRPM, maxRPM: $0.maxRPM) }
-        let commands = controller.tick(profile: profile, readings: readings, fans: inputs,
+        var commands = controller.tick(profile: profile, readings: readings, fans: inputs,
                                        emergencySensorIDs: trusted)
+        if boostActive && canControlFans {
+            commands = newFans.map { .target(fanKey: String($0.id), rpm: $0.maxRPM, percent: 100) }
+        }
+        alerts.check(sensors: newSensors)
         var percents: [Int: Double] = [:]
         for case .target(fanKey: let key, rpm: _, percent: let percent) in commands {
             if let id = Int(key) { percents[id] = percent }
@@ -244,6 +256,7 @@ final class AppModel: ObservableObject {
 
     func selectProfile(_ id: UUID) {
         library.activeProfileID = id
+        loopNow()
     }
 
     func addProfile() {
@@ -343,6 +356,21 @@ final class AppModel: ObservableObject {
         }
         activeProfile = p
     }
+
+    /// Full speed on every fan, or back to the profile.
+    func toggleBoost() {
+        guard canControlFans || boostActive else { return }
+        boostActive.toggle()
+        lastSent.removeAll()   // apply right away, not at the next keep-alive
+        loopNow()
+    }
+
+    /// Runs a control step now instead of waiting for the next tick.
+    private func loopNow() {
+        Task { await step() }
+    }
+
+    let alerts = TemperatureAlerts()
 
     // MARK: - Derived values for display
 

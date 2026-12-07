@@ -23,16 +23,13 @@ struct MainWindow: View {
     }
 
     @EnvironmentObject var model: AppModel
+    @ObservedObject var nav: Navigator
     @Environment(\.openWindow) private var openWindow
-    // MACFANCONTROL_START_PAGE=curves opens a given page first (handy for screenshots).
-    @State private var page: Page? = Page.allCases.first {
-        $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["MACFANCONTROL_START_PAGE"]
-    } ?? .fans
 
     var body: some View {
         NavigationSplitView {
             VStack(alignment: .leading, spacing: 3) {
-                ForEach(Page.allCases) { p in SidebarRow(page: p, selection: $page) }
+                ForEach(Page.allCases) { p in SidebarRow(page: p, nav: nav) }
                 Spacer()
                 SidebarFooter()
             }
@@ -41,20 +38,18 @@ struct MainWindow: View {
         } detail: {
             VStack(spacing: 0) {
                 StatusBanners()
-                Group {
-                    switch page ?? .fans {
-                    case .fans: FansView()
-                    case .curves: CurvesView()
-                    case .sensors: SensorsView()
-                    case .settings: SettingsView()
-                    }
+                // No transition or animation on purpose: the new page appears on the same
+                // frame as the click, which is what makes the sidebar feel instant.
+                switch nav.page {
+                case .fans: FansView()
+                case .curves: CurvesView()
+                case .sensors: SensorsView()
+                case .settings: SettingsView()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .transition(.opacity)
-                .id(page)
             }
-            .animation(.easeOut(duration: 0.15), value: page)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .buttonStyle(.premium)
+            .themed()
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -67,12 +62,31 @@ struct MainWindow: View {
                 .help("Active profile")
             }
         }
+        .themed(background: false)
         .frame(minWidth: 820, minHeight: 520)
         // Dock visibility is handled by AppDelegate.updateActivationPolicy (Settings › Menu bar and Dock).
         .onAppear {
             let open = openWindow
             AppDelegate.openMainWindowAction = { open(id: MainWindow.sceneID) }
         }
+    }
+}
+
+/// Which page the main window shows. Lives outside the window so menu commands
+/// (⌘1–⌘4, ⌘,) and the menu bar popover can switch pages too.
+@MainActor
+final class Navigator: ObservableObject {
+    @Published var page: MainWindow.Page = MainWindow.Page.allCases.first {
+        // MACFANCONTROL_START_PAGE=curves opens a given page first (handy for screenshots).
+        $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["MACFANCONTROL_START_PAGE"]
+    } ?? .fans
+
+    /// Switches page without any animation.
+    func go(_ p: MainWindow.Page) {
+        guard page != p else { return }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { page = p }
     }
 }
 
@@ -83,6 +97,12 @@ struct StatusBanners: View {
     var body: some View {
         VStack(spacing: 0) {
             UpdateBanner(updater: model.updater)
+            if model.boostActive {
+                HStack {
+                    banner("Boost is on: every fan is at full speed.", symbol: "wind", color: .accentColor)
+                    Button("Stop Boost") { model.toggleBoost() }.padding(.top, 10)
+                }
+            }
             if model.emergencyActive {
                 banner("A sensor reached the emergency temperature. All controlled fans are at full speed.",
                        symbol: "exclamationmark.triangle.fill", color: .red)
@@ -164,11 +184,11 @@ struct UpdateBanner: View {
 /// accent-tinted when selected, with a small accent bar marking the current page.
 struct SidebarRow: View {
     let page: MainWindow.Page
-    @Binding var selection: MainWindow.Page?
+    @ObservedObject var nav: Navigator
     @State private var hovering = false
 
     var body: some View {
-        let selected = (selection ?? .fans) == page
+        let selected = nav.page == page
         HStack(spacing: 10) {
             Image(systemName: page.symbol)
                 .font(.system(size: 14, weight: .medium))
@@ -176,6 +196,9 @@ struct SidebarRow: View {
                 .frame(width: 20)
             Text(page.rawValue).font(.body.weight(selected ? .semibold : .regular))
             Spacer()
+            Text("⌘\((MainWindow.Page.allCases.firstIndex(of: page) ?? 0) + 1)")
+                .font(.caption2).foregroundStyle(.tertiary)
+                .opacity(hovering ? 1 : 0)
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(
@@ -188,11 +211,13 @@ struct SidebarRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(Theme.hoverAnimation) { hovering = h } }
-        .onTapGesture { selection = page }
-        .animation(Theme.hoverAnimation, value: selected)
+        .onHover { h in hovering = h }
+        // Select on mouse-down, like Finder and System Settings, instead of waiting for
+        // the button to come back up.
+        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in nav.go(page) })
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(page.rawValue)
+        .accessibilityAction { nav.go(page) }
     }
 }
 

@@ -6,8 +6,10 @@ import SwiftUI
 struct MenuBarLabel: View {
     @ObservedObject var state: MenuBarState
     @AppStorage(AppPreferences.menuBarShowsRPMKey) private var showRPM = false
+    @AppStorage(Format.fahrenheitKey) private var fahrenheit = false
 
     var body: some View {
+        let _ = { Format.fahrenheit = fahrenheit }()
         HStack(spacing: 4) {
             Image(systemName: "fanblades")
             Text(labelText)
@@ -15,7 +17,7 @@ struct MenuBarLabel: View {
     }
 
     private var labelText: String {
-        var parts = [state.temperature.map { "\($0)°C" } ?? "--"]
+        var parts = [state.temperature.map(Format.degrees) ?? "--"]
         if showRPM, let rpm = state.rpm { parts.append("\(rpm)") }
         return parts.joined(separator: " ")
     }
@@ -92,6 +94,8 @@ struct MenuBarView: View {
                 ForEach(model.library.profiles) { p in Text(p.name).tag(p.id) }
             }
 
+            BoostButton()
+
             HStack(spacing: 6) {
                 Button("Open Window") {
                     openWindow(id: MainWindow.sceneID)
@@ -101,6 +105,11 @@ struct MenuBarView: View {
                 Button("All Auto") { model.setAllFansAuto() }
                     .help("Give every fan back to macOS in the current profile")
                 Spacer()
+                Button {
+                    AppDelegate.show(.settings)
+                } label: { Image(systemName: "gearshape") }
+                .buttonStyle(.plainPremium)
+                .help("Settings")
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plainPremium)
             }
             .buttonStyle(.premium)
@@ -127,5 +136,27 @@ struct MenuBarView: View {
         case .fixed: return "Fixed \(Format.percent(s.fixedPercent))"
         case .curve: return "Curve: " + (model.activeProfile.curve(id: s.curveID)?.name ?? "none")
         }
+    }
+}
+
+/// Full-speed boost switch (popover and Fans page). Shows an accent fill while active.
+struct BoostButton: View {
+    @EnvironmentObject var model: AppModel
+    var compact = false
+
+    var body: some View {
+        Button { model.toggleBoost() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: model.boostActive ? "wind.circle.fill" : "wind")
+                Text(model.boostActive ? "Stop Boost" : "Boost: Full Speed")
+                if !compact { Spacer() }
+            }
+            .frame(maxWidth: compact ? nil : .infinity)
+        }
+        .buttonStyle(PremiumButtonStyle(kind: model.boostActive ? .prominent : .standard))
+        .disabled(!model.canControlFans && !model.boostActive)
+        .help(model.canControlFans
+              ? "Run every fan at its maximum speed until you stop it (⇧⌘B). Resets when the app quits."
+              : "Install the helper to control the fans.")
     }
 }

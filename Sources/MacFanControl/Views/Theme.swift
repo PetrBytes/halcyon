@@ -192,7 +192,11 @@ struct PillPicker<Value: Hashable>: View {
                 }
                 .contentShape(Rectangle())
                 .onHover { h in withAnimation(Theme.hoverAnimation) { hovered = h ? opt.value : (hovered == opt.value ? nil : hovered) } }
-                .onTapGesture { withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) { selection = opt.value } }
+                // Select on mouse-down for an instant response; the pill slides quickly behind it.
+                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+                    guard selection != opt.value else { return }
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.9)) { selection = opt.value }
+                })
             }
         }
         .padding(3)

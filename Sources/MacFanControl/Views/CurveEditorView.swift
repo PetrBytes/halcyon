@@ -206,7 +206,7 @@ struct CurveEditorView: View {
                 .overlay(Circle().stroke(Color.accentColor, lineWidth: 2))
                 .frame(width: size, height: size)
             if selected || active {
-                Text("\(Int(p.temperature))°C · \(Int(p.percent))%")
+                Text("\(Format.temp(p.temperature)) · \(Int(p.percent))%")
                     .font(.caption.monospacedDigit())
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 4).fill(.regularMaterial))

@@ -12,14 +12,33 @@ struct MacFanControlApp: App {
 
     var body: some Scene {
         Window("Mac Fan Control", id: MainWindow.sceneID) {
-            MainWindow()
+            MainWindow(nav: appDelegate.nav)
                 .environmentObject(appDelegate.model)
         }
         .defaultSize(width: 980, height: 640)
+        .commands {
+            // ⌘, opens Settings, ⌘1–⌘4 jump between pages (View menu).
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { AppDelegate.show(.settings) }.keyboardShortcut(",")
+            }
+            CommandGroup(before: .sidebar) {
+                ForEach(Array(MainWindow.Page.allCases.enumerated()), id: \.element) { i, page in
+                    Button(page.rawValue) { AppDelegate.show(page) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                }
+                Divider()
+            }
+            CommandMenu("Fans") {
+                Button("Boost: All Fans to Full Speed") { appDelegate.model.toggleBoost() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                Button("Give All Fans Back to macOS") { appDelegate.model.setAllFansAuto() }
+            }
+        }
 
         MenuBarExtra(isInserted: $showMenuBarIcon) {
             MenuBarView()
                 .environmentObject(appDelegate.model)
+                .themed(background: false)
         } label: {
             MenuBarLabel(state: appDelegate.model.menuBar)
         }
@@ -36,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         startupMessage: made.startupMessage)
     }()
 
+    @MainActor let nav = Navigator()
     private var observers: [NSObjectProtocol] = []
     @MainActor static weak var shared: AppDelegate?
     private var updateTimer: Timer?
@@ -59,9 +79,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             })
         }
         observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AppDelegate.updateActivationPolicy() }
+            MainActor.assumeIsolated {
+                AppDelegate.updateActivationPolicy()
+                ThemePreferences.apply()
+                Format.fahrenheit = UserDefaults.standard.bool(forKey: Format.fahrenheitKey)
+            }
         })
         AppDelegate.updateActivationPolicy()
+        ThemePreferences.apply()
         // SwiftUI opens the main window at launch. Close it again if the user prefers
         // to start in the menu bar only (e.g. when launched at login).
         if !AppPreferences.showWindowAtLaunch {
@@ -92,6 +117,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Set by the main window the first time it appears (SwiftUI's openWindow action), so the
     /// window can be reopened even when no menu bar icon or Dock icon exists.
     @MainActor static var openMainWindowAction: (() -> Void)?
+
+    /// Opens the main window on a given page.
+    @MainActor
+    static func show(_ page: MainWindow.Page) {
+        shared?.nav.go(page)
+        showMainWindow()
+    }
 
     @MainActor
     static func showMainWindow() {

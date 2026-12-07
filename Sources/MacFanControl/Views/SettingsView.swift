@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage(AppPreferences.menuBarShowsRPMKey) private var menuBarShowsRPM = false
     @AppStorage(AppPreferences.showMenuBarIconKey) private var showMenuBarIcon = true
     @AppStorage(AppPreferences.hideFromDockKey) private var hideFromDock = false
+    @AppStorage(Format.fahrenheitKey) private var fahrenheit = false
+    @AppStorage(TemperatureAlerts.thresholdKey) private var alertTemperature = 0.0
+    @State private var alertMessage: String?
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var loginItemMessage: String?
     @State private var renaming: UUID?
@@ -17,6 +20,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Appearance") {
+                LabeledContent("Theme") { ThemePicker() }
+                LabeledContent("Appearance") { AppearancePicker() }
+                Picker("Temperature unit", selection: $fahrenheit) {
+                    Text("Celsius (°C)").tag(false)
+                    Text("Fahrenheit (°F)").tag(true)
+                }
+            }
+
             Section("Profiles") {
                 ForEach(model.library.profiles) { p in
                     HStack {
@@ -56,10 +68,35 @@ struct SettingsView: View {
                     value: Binding(get: { model.activeProfile.emergencyTemperature },
                                    set: { model.activeProfile.emergencyTemperature = $0 }),
                     range: 70...105, step: 1,
-                    format: { String(format: "%.0f °C", $0) },
+                    format: { Format.tempPrecise($0) },
                     help: "If any sensor reaches this temperature, every fan this app controls goes to full speed. Applies to the current profile.")
                 Text("When the app quits, every fan is handed back to macOS automatically.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Alerts") {
+                Picker("Notify me when any sensor reaches", selection: Binding(
+                    get: { alertTemperature },
+                    set: { v in
+                        alertTemperature = v
+                        if v > 0 { Task { alertMessage = await TemperatureAlerts.requestPermission() } }
+                    })) {
+                    Text("Off").tag(0.0)
+                    ForEach([80.0, 85, 90, 95, 100], id: \.self) { t in Text(Format.tempPrecise(t)).tag(t) }
+                }
+                if let alertMessage {
+                    Text(alertMessage).font(.caption).foregroundStyle(.orange)
+                } else if alertTemperature > 0 {
+                    HStack {
+                        Text("You'll get one notification, then another only after it cools \(Format.tempDelta(TemperatureAlerts.rearmBelow).replacingOccurrences(of: ".0", with: "")) below the limit.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Send Test") {
+                            TemperatureAlerts.post(title: "Mac Fan Control", body: "Temperature alerts are working.")
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
 
             Section("Startup") {

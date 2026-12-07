@@ -25,6 +25,8 @@ BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 rm -rf "$BUILD_DIR" "$DIST_DIR"
 mkdir -p "$BUILD_DIR" "$DIST_DIR"
+# Keep build copies out of Spotlight so only the installed app shows up.
+touch "$BUILD_DIR/.metadata_never_index" "$DIST_DIR/.metadata_never_index"
 
 echo "==> Building $APP_NAME $VERSION (build $BUILD_NUMBER), universal"
 # -Osize: this app is I/O-bound, so smaller code beats the last bit of speed.

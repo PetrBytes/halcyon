@@ -17,6 +17,11 @@ sensor, draw a curve, and let your fans follow it. No paid tier, no telemetry.
   average and hottest values; keys that aren't real temperatures are hidden
 - Built-in updater (GitHub Releases), light on CPU and memory when the window is closed
 - Menu bar readout
+- **Boost** button (⇧⌘B): every fan to full speed until you stop it
+- Temperature alerts: a notification when any sensor passes a limit you choose
+- Themes (System, Ocean, Lavender, Rose, Sunset, Forest, Mint, Graphite, Midnight),
+  Auto / Light / Dark appearance, °C or °F
+- Keyboard shortcuts: ⌘1–⌘4 switch pages, ⌘, opens Settings
 - Restores Apple's automatic control when you quit the app or switch a fan back to Auto
 - Universal app: runs natively on Apple Silicon and Intel Macs
 

@@ -9,7 +9,10 @@ struct FansView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.spacing) {
-                PageHeader(title: "Fans", subtitle: subtitle)
+                HStack(alignment: .center) {
+                    PageHeader(title: "Fans", subtitle: subtitle)
+                    BoostButton(compact: true)
+                }
                 if model.fans.isEmpty {
                     Text("No fans found on this Mac.").foregroundStyle(.secondary).padding(.top, 40)
                 }
