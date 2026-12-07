@@ -1,0 +1,129 @@
+// A small immediate-mode toolkit: every frame the page says what is on screen, and the
+// controls both draw themselves and report what the mouse did to them.
+#pragma once
+
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+#include "canvas.h"
+
+namespace hl::ui {
+
+namespace theme {
+constexpr Color background{0.051f, 0.059f, 0.090f, 1};
+constexpr Color sidebar{0.039f, 0.045f, 0.071f, 1};
+constexpr Color card{1, 1, 1, 0.045f};
+constexpr Color card_edge{1, 1, 1, 0.07f};
+constexpr Color divider{1, 1, 1, 0.06f};
+constexpr Color text{1, 1, 1, 0.93f};
+constexpr Color text_dim{1, 1, 1, 0.60f};
+constexpr Color text_faint{1, 1, 1, 0.38f};
+constexpr Color accent{0.37f, 0.72f, 1.0f, 1};
+constexpr Color green{0.30f, 0.84f, 0.56f, 1};
+constexpr Color orange{1.0f, 0.64f, 0.26f, 1};
+constexpr Color red{1.0f, 0.40f, 0.40f, 1};
+constexpr Color purple{0.70f, 0.56f, 1.0f, 1};
+constexpr Color track{1, 1, 1, 0.10f};
+constexpr float radius = 12;
+}  // namespace theme
+
+namespace glyph {
+inline constexpr wchar_t volume0[] = L"\xE992";
+inline constexpr wchar_t volume1[] = L"\xE993";
+inline constexpr wchar_t volume2[] = L"\xE994";
+inline constexpr wchar_t volume3[] = L"\xE995";
+inline constexpr wchar_t mute[] = L"\xE74F";
+inline constexpr wchar_t speakers[] = L"\xE7F5";
+inline constexpr wchar_t headphones[] = L"\xE7F6";
+inline constexpr wchar_t display[] = L"\xE7F4";
+inline constexpr wchar_t microphone[] = L"\xE720";
+inline constexpr wchar_t game[] = L"\xE7FC";
+inline constexpr wchar_t chat[] = L"\xE8BD";
+inline constexpr wchar_t music[] = L"\xE8D6";
+inline constexpr wchar_t equalizer[] = L"\xE9E9";
+inline constexpr wchar_t settings[] = L"\xE713";
+inline constexpr wchar_t link[] = L"\xE71B";
+inline constexpr wchar_t chart[] = L"\xE9D9";
+inline constexpr wchar_t check[] = L"\xE73E";
+inline constexpr wchar_t cancel[] = L"\xE711";
+inline constexpr wchar_t lock[] = L"\xE72E";
+inline constexpr wchar_t shield[] = L"\xEA18";
+inline constexpr wchar_t chevron_down[] = L"\xE70D";
+inline constexpr wchar_t chevron_up[] = L"\xE70E";
+inline constexpr wchar_t laptop[] = L"\xE7F8";
+inline constexpr wchar_t pc[] = L"\xE977";
+inline constexpr wchar_t info[] = L"\xE946";
+inline constexpr wchar_t app[] = L"\xECAA";
+inline constexpr wchar_t bell[] = L"\xEA8F";
+}  // namespace glyph
+
+struct Input {
+    float x = -1, y = -1;
+    bool down = false;      // left button is held
+    bool pressed = false;   // went down since the last frame
+    bool released = false;  // came up since the last frame
+    float wheel = 0;        // notches since the last frame, up is positive
+    std::wstring typed;     // characters since the last frame
+};
+
+enum class ButtonKind { Plain, Primary, Danger, Quiet };
+
+class Ui {
+public:
+    explicit Ui(Canvas& canvas) : g(canvas) {}
+
+    Canvas& g;
+    Input in;
+    uint64_t now = 0;
+    /// A control changed something: the window should draw again straight away.
+    bool again = false;
+
+    void begin_frame(uint64_t now_ms);
+    /// Forgets the one-shot parts of the input.
+    void end_frame();
+
+    bool hovered(const Rect& r) const;
+    /// A clickable area. True on the frame the click completes.
+    bool click(std::string_view id, const Rect& r);
+    bool is_hot(std::string_view id) const { return hot_ == hash(id); }
+    bool is_active(std::string_view id) const { return active_ == hash(id); }
+    bool dragging() const { return active_ != 0; }
+
+    bool button(std::string_view id, const Rect& r, std::wstring_view label, ButtonKind kind = ButtonKind::Plain,
+                bool enabled = true);
+    bool icon_button(std::string_view id, const Rect& r, const wchar_t* icon, Color color);
+    bool toggle(std::string_view id, const Rect& r, bool& on);
+    /// `value` in lo...hi. `meter` (0...1, or negative for none) lights the filled part.
+    /// True on every frame the person moved it. While it was touched recently the slider
+    /// shows what the person chose rather than `value`, so a late update can't yank it back.
+    bool slider(std::string_view id, const Rect& r, float& value, float meter, Color tint, float lo = 0,
+                float hi = 1);
+
+    /// A scrolling column. Returns the offset to subtract from y positions.
+    float begin_scroll(std::string_view id, const Rect& view);
+    void end_scroll(float content_height);
+
+    void card(const Rect& r);
+    void tile(const Rect& r, const wchar_t* icon, Color tint);
+
+private:
+    static uint64_t hash(std::string_view id);
+
+    struct Held {
+        float value = 0;
+        uint64_t until = 0;
+    };
+    struct Scroll {
+        float offset = 0;
+    };
+
+    uint64_t hot_ = 0, active_ = 0, hot_next_ = 0;
+    std::unordered_map<uint64_t, Held> held_;
+    std::unordered_map<uint64_t, Scroll> scrolls_;
+    uint64_t scroll_id_ = 0;
+    Rect scroll_view_;
+    bool clipped_ = false;
+};
+
+}  // namespace hl::ui

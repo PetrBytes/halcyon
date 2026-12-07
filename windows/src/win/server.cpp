@@ -481,7 +481,8 @@ struct Server::Impl final : PeerHost {
 
     void stream() {
         uint64_t mixer_rev = source.mixer_revision();
-        std::string text;
+        std::string text, levels_text;
+        bool levels_asked = false, levels_have = false;
         for (auto& holder : conns) {
             Conn& c = *holder;
             Peer& p = *c.peer;
@@ -513,8 +514,12 @@ struct Server::Impl final : PeerHost {
             }
             if (subs.levels && now - c.last_levels >= kLevelsInterval) {
                 c.last_levels = now;
-                text.clear();
-                if (source.levels_message(text)) p.send(text);
+                // One reading per pass, shared by every Mac that is due.
+                if (!levels_asked) {
+                    levels_have = source.levels_message(levels_text);
+                    levels_asked = true;
+                }
+                if (levels_have) p.send(levels_text);
             }
         }
     }

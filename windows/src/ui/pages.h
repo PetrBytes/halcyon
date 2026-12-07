@@ -1,0 +1,80 @@
+// What the app shows: the Mixer, System, Link and Settings pages of the main window, and
+// the compact mixer that opens from the tray.
+#pragma once
+
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include "../app/hub.h"
+#include "ui.h"
+
+namespace hl::ui {
+
+enum class Page { Mixer, System, Link, Settings };
+
+class Pages {
+public:
+    explicit Pages(Hub& hub) : hub_(hub) {}
+
+    Page page = Page::Mixer;
+    /// Set by the pages; the window acts on them and clears them.
+    bool wants_quit = false;
+    bool wants_main_window = false;
+
+    /// Fetches the newest readings. Once per frame, before drawing.
+    void refresh(uint64_t now);
+    void draw_main(Ui& ui, float width, float height);
+    /// The tray flyout. Returns the height its content needs.
+    float draw_flyout(Ui& ui, float width, float height);
+
+    void start_pairing();
+    bool pairing_open() const;
+    bool linked() const { return !link_.sessions.empty(); }
+    std::wstring status_line() const;
+
+private:
+    struct Row;
+    struct History {
+        static constexpr int kSize = 60;
+        float values[kSize] = {};
+        void push(float v);
+    };
+
+    void row(Ui& ui, const Rect& r, Row& row, bool compact);
+    void section(Ui& ui, float x, float& y, float w, std::wstring_view title, std::wstring_view note = {});
+    void mixer(Ui& ui, float x, float& y, float w, bool compact);
+    void system(Ui& ui, float x, float& y, float w);
+    void link(Ui& ui, float x, float& y, float w);
+    void settings(Ui& ui, float x, float& y, float w);
+    void metric(Ui& ui, const Rect& r, std::wstring_view title, std::wstring_view model, std::wstring_view big,
+                std::wstring_view line1, std::wstring_view line2, const History& history, float top, Color color);
+    void code_entry(Ui& ui, float x, float y);
+    float meter(const std::string& id) const;
+    std::wstring mac_name(const std::string& fingerprint) const;
+
+    Hub& hub_;
+    uint64_t now_ = 0, last_refresh_ = 0, slow_refresh_ = 0;
+
+    std::shared_ptr<const AudioSnapshot> audio_ = std::make_shared<AudioSnapshot>();
+    std::shared_ptr<const SonarSnapshot> sonar_ = std::make_shared<SonarSnapshot>();
+    std::shared_ptr<const StatsSnapshot> stats_;
+    std::shared_ptr<const ProcsSnapshot> procs_;
+    LinkStatus link_;
+    std::vector<PairedMac> macs_;
+    std::vector<std::pair<std::string, std::string>> mac_names_;  // fingerprint, name
+    Settings settings_;
+    bool autostart_ = false;
+
+    std::unordered_map<std::string, float> meters_;
+    History cpu_, gpu_, ram_, rx_, tx_;
+    uint64_t stats_seen_ = 0;
+    int proc_sort_ = 0;
+
+    std::string code_;                 // the digits typed so far
+    Bytes removing_;                   // the Mac whose Remove button was pressed once
+    uint64_t removing_until_ = 0;
+};
+
+}  // namespace hl::ui

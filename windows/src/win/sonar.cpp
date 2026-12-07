@@ -264,13 +264,14 @@ struct SonarEngine::Impl {
 
     void run() {
         uint64_t next_poll = 0;
+        bool primed = false;  // one look at start
         while (!stopping) {
             std::vector<Command> batch;
             {
                 std::lock_guard lock(mutex);
                 batch.swap(commands);
             }
-            if (!wanted && batch.empty()) {
+            if (!wanted && batch.empty() && primed) {
                 next_poll = 0;
                 WaitForSingleObject(wake, INFINITE);
                 continue;
@@ -304,6 +305,7 @@ struct SonarEngine::Impl {
                 }
                 publish(std::move(next));
                 next_poll = t + kPollEvery;
+                primed = true;
             }
             t = now_ms();
             WaitForSingleObject(wake, next_poll > t ? static_cast<DWORD>(next_poll - t) : 0);

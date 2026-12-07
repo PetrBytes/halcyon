@@ -1,0 +1,927 @@
+#include "pages.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstring>
+#include <ctime>
+#include <cwchar>
+#include <cwctype>
+
+#include "../core/proto.h"
+#include "../win/util.h"
+
+#ifndef HL_VERSION
+#define HL_VERSION "dev"
+#endif
+
+namespace hl::ui {
+
+namespace {
+
+using Pair = LinkStatus::Pair;
+
+std::wstring fmt(const wchar_t* format, ...) {
+    wchar_t buffer[200];
+    va_list args;
+    va_start(args, format);
+    std::vswprintf(buffer, 200, format, args);
+    va_end(args);
+    return buffer;
+}
+
+std::wstring percent(double fraction) { return fmt(L"%d%%", static_cast<int>(std::lround(fraction * 100))); }
+
+std::wstring bytes_text(double bytes) {
+    const double gb = 1024.0 * 1024 * 1024, mb = 1024.0 * 1024;
+    if (bytes >= 100 * gb) return fmt(L"%.0f GB", bytes / gb);
+    if (bytes >= gb) return fmt(L"%.1f GB", bytes / gb);
+    if (bytes >= mb) return fmt(L"%.0f MB", bytes / mb);
+    return fmt(L"%.0f KB", bytes / 1024);
+}
+
+std::wstring rate_text(double per_second) {
+    const double mb = 1024.0 * 1024;
+    if (per_second >= 10 * mb) return fmt(L"%.0f MB/s", per_second / mb);
+    if (per_second >= mb) return fmt(L"%.1f MB/s", per_second / mb);
+    if (per_second >= 1024) return fmt(L"%.0f KB/s", per_second / 1024);
+    return fmt(L"%.0f B/s", std::max(0.0, per_second));
+}
+
+std::wstring date_text(int64_t unix_seconds) {
+    time_t t = static_cast<time_t>(unix_seconds);
+    struct tm local {};
+    if (localtime_s(&local, &t) != 0) return {};
+    wchar_t buffer[64];
+    std::wcsftime(buffer, 64, L"%#d %b %Y", &local);
+    return buffer;
+}
+
+/// "Speakers (Realtek Audio)" -> "Speakers" and "Realtek Audio".
+void split_device(const std::string& full, std::wstring& name, std::wstring& detail) {
+    name = widen(full);
+    detail.clear();
+    size_t open = name.rfind(L" (");
+    if (open != std::wstring::npos && open > 0 && name.back() == L')') {
+        detail = name.substr(open + 2, name.size() - open - 3);
+        name.resize(open);
+    }
+}
+
+const wchar_t* device_icon(const std::string& full) {
+    std::string lower = full;
+    for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    auto has = [&](const char* word) { return lower.find(word) != std::string::npos; };
+    if (has("headphone") || has("headset") || has("iem") || has("earphone") || has("airpods") || has("buds"))
+        return glyph::headphones;
+    if (has("sonar")) return glyph::equalizer;
+    if (has("nvidia") || has("hdmi") || has("display") || has("monitor")) return glyph::display;
+    return glyph::speakers;
+}
+
+struct SonarLook {
+    const wchar_t* label;
+    const wchar_t* icon;
+};
+
+SonarLook sonar_look(const std::string& id) {
+    if (id == "master") return {L"Master", glyph::volume3};
+    if (id == "game") return {L"Game", glyph::game};
+    if (id == "chatRender") return {L"Chat", glyph::chat};
+    if (id == "media") return {L"Media", glyph::music};
+    if (id == "aux") return {L"Aux", glyph::equalizer};
+    if (id == "chatCapture") return {L"Microphone", glyph::microphone};
+    return {L"Channel", glyph::equalizer};
+}
+
+std::string clipboard_digits() {
+    std::string digits;
+    if (!OpenClipboard(nullptr)) return digits;
+    if (HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
+        if (const auto* text = static_cast<const wchar_t*>(GlobalLock(data))) {
+            for (size_t i = 0; text[i] && i < 64; i++) {
+                if (text[i] >= L'0' && text[i] <= L'9') digits.push_back(static_cast<char>(text[i]));
+            }
+            GlobalUnlock(data);
+        }
+    }
+    CloseClipboard();
+    return digits;
+}
+
+}  // namespace
+
+struct Pages::Row {
+    std::string id;
+    const wchar_t* icon = glyph::app;
+    Color tint = theme::accent;
+    std::shared_ptr<const Bytes> image;
+    std::wstring name, detail;
+    const wchar_t* action = nullptr;
+    float volume = 0;
+    bool muted = false;
+    float meter = -1;
+    // What happened this frame.
+    bool volume_changed = false, mute_clicked = false, action_clicked = false;
+};
+
+void Pages::History::push(float v) {
+    std::memmove(values, values + 1, sizeof(float) * (kSize - 1));
+    values[kSize - 1] = v;
+}
+
+// ---------------------------------------------------------------- data
+
+void Pages::refresh(uint64_t now) {
+    float dt = last_refresh_ ? std::min(1.0f, static_cast<float>(now - last_refresh_) / 1000.0f) : 0.0f;
+    now_ = now;
+    last_refresh_ = now;
+
+    audio_ = hub_.audio.snapshot();
+    sonar_ = hub_.sonar.snapshot();
+    stats_ = hub_.stats.stats();
+    procs_ = hub_.stats.procs();
+    uint64_t link_before = link_.revision;
+    link_ = hub_.server.status();
+    if (link_.revision != link_before || slow_refresh_ == 0 || now - slow_refresh_ >= 1000) {
+        slow_refresh_ = now;
+        macs_ = hub_.keys.macs();
+        mac_names_.clear();
+        for (const PairedMac& mac : macs_) mac_names_.emplace_back(proto::fingerprint(mac.key), mac.name);
+        settings_ = hub_.settings();
+        if (page == Page::Settings) autostart_ = Hub::autostart();
+    }
+
+    // Meters jump up with the sound and fall back smoothly.
+    float keep = std::exp(-dt / 0.22f);
+    for (auto& [id, level] : meters_) level *= keep;
+    if (meters_.size() > 512) meters_.clear();
+    AudioLevels levels = hub_.audio.levels();
+    for (const auto& [id, peak] : levels.devices) meters_[id] = std::max(meters_[id], peak);
+    for (const auto& [id, peak] : levels.sessions) meters_[id] = std::max(meters_[id], peak);
+
+    if (!stats_) {
+        stats_seen_ = 0;
+    } else if (stats_->revision != stats_seen_) {
+        stats_seen_ = stats_->revision;
+        cpu_.push(static_cast<float>(stats_->cpu));
+        gpu_.push(static_cast<float>(std::max(0.0, stats_->gpu)));
+        ram_.push(stats_->ram_total ? static_cast<float>(double(stats_->ram_used) / double(stats_->ram_total)) : 0.0f);
+        rx_.push(static_cast<float>(stats_->net_rx));
+        tx_.push(static_cast<float>(stats_->net_tx));
+    }
+    if (link_.pair != Pair::EnterCode) code_.clear();
+    if (now >= removing_until_) removing_.clear();
+}
+
+float Pages::meter(const std::string& id) const {
+    auto found = meters_.find(id);
+    return found == meters_.end() ? 0.0f : found->second;
+}
+
+std::wstring Pages::mac_name(const std::string& fingerprint) const {
+    for (const auto& [id, name] : mac_names_) {
+        if (id == fingerprint) return widen(name);
+    }
+    return L"Mac";
+}
+
+void Pages::start_pairing() {
+    page = Page::Link;
+    hub_.server.open_pairing();
+}
+
+bool Pages::pairing_open() const {
+    return link_.pair == Pair::Waiting || link_.pair == Pair::EnterCode || link_.pair == Pair::Checking;
+}
+
+std::wstring Pages::status_line() const {
+    if (!link_.sessions.empty()) return L"Linked with " + mac_name(link_.sessions.front().fingerprint);
+    return macs_.empty() ? L"No Mac paired" : L"Waiting for your Mac";
+}
+
+// ---------------------------------------------------------------- shared pieces
+
+void Pages::section(Ui& ui, float x, float& y, float w, std::wstring_view title, std::wstring_view note) {
+    ui.g.text(title, {x + 2, y, w * 0.6f, 22}, theme::text_dim, Font::Strong);
+    if (!note.empty())
+        ui.g.text(note, {x + w * 0.4f, y, w * 0.6f - 2, 22}, theme::text_faint, Font::Caption, Align::Right);
+    y += 30;
+}
+
+void Pages::row(Ui& ui, const Rect& r, Row& row, bool compact) {
+    Canvas& g = ui.g;
+    float cy = r.y + r.h / 2;
+    Color tint = row.muted ? theme::text_faint : row.tint;
+    Rect slide, mute, pct;
+    if (!compact) {
+        Rect icon{r.x + 16, cy - 16, 32, 32};
+        if (row.image) g.image(row.image, icon.inset(1, 1), row.muted ? 0.45f : 1.0f);
+        else ui.tile(icon, row.icon, row.tint);
+        float name_w = std::clamp(r.w * 0.30f, 150.0f, 250.0f);
+        Rect text{r.x + 62, r.y, name_w, r.h};
+        if (row.detail.empty()) {
+            g.text(row.name, text, theme::text, Font::Strong);
+        } else {
+            g.text(row.name, {text.x, cy - 19, text.w, 20}, theme::text, Font::Strong);
+            g.text(row.detail, {text.x, cy + 1, text.w, 18}, theme::text_dim, Font::Caption);
+        }
+        float left = text.right() + 14;
+        if (row.action) {
+            Rect b{left, cy - 14, 110, 28};
+            row.action_clicked = ui.button(row.id + ":action", b, row.action);
+            left = b.right() + 14;
+        }
+        mute = {r.right() - 16 - 32, cy - 16, 32, 32};
+        pct = {mute.x - 50, r.y, 44, r.h};
+        slide = {left, cy - 14, pct.x - 4 - left, 28};
+    } else {
+        Rect icon{r.x + 12, r.y + 7, 26, 26};
+        if (row.image) g.image(row.image, icon, row.muted ? 0.45f : 1.0f);
+        else ui.tile(icon, row.icon, row.tint);
+        pct = {r.right() - 14 - 44, r.y + 7, 44, 26};
+        g.text(row.name, {r.x + 48, r.y + 7, pct.x - (r.x + 48) - 6, 26}, theme::text, Font::Strong);
+        mute = {r.right() - 12 - 30, r.y + 33, 30, 28};
+        slide = {r.x + 40, r.y + 33, mute.x - 4 - (r.x + 40), 28};
+    }
+    row.volume_changed = ui.slider(row.id + ":vol", slide, row.volume, row.meter, tint);
+    g.text(percent(row.volume), pct, theme::text_dim, Font::Body, Align::Right);
+    const wchar_t* speaker = row.muted            ? glyph::mute
+                             : row.volume < 0.005f ? glyph::volume0
+                             : row.volume < 0.34f  ? glyph::volume1
+                             : row.volume < 0.67f  ? glyph::volume2
+                                                   : glyph::volume3;
+    row.mute_clicked = ui.icon_button(row.id + ":mute", mute, speaker, row.muted ? theme::red : theme::text_dim);
+}
+
+// ---------------------------------------------------------------- mixer
+
+void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
+    Canvas& g = ui.g;
+    const AudioSnapshot& a = *audio_;
+    const float row_h = compact ? 66.0f : 58.0f;
+    const float gap = compact ? 12.0f : 24.0f;
+    auto divider = [&](float at) { g.fill({x + (compact ? 12.0f : 62.0f), at, w - (compact ? 24.0f : 78.0f), 1}, theme::divider); };
+
+    if (a.devices.empty()) {
+        Rect c{x, y, w, 64};
+        ui.card(c);
+        g.text(a.revision == 0 ? L"Looking for sound devices\x2026" : L"No sound output is connected.",
+               c.inset(18, 0), theme::text_dim);
+        y += c.h + gap;
+    } else {
+        // ---- Output
+        const AudioDevice* primary = &a.devices.front();
+        for (const AudioDevice& d : a.devices) {
+            if (d.is_default) primary = &d;
+        }
+        size_t others = a.devices.size() - 1;
+        bool open = !compact && others > 0 && !settings_.compact_others;
+        if (!compact) section(ui, x, y, w, L"Output", others ? fmt(L"%zu devices", a.devices.size()) : std::wstring());
+        float fold_h = (!compact && others > 0) ? 42.0f : 0.0f;
+        Rect c{x, y, w, row_h * (1 + (open ? static_cast<float>(others) : 0.0f)) + fold_h};
+        ui.card(c);
+        float at = c.y;
+        auto device_row = [&](const AudioDevice& d, bool is_main) {
+            Row r;
+            r.id = "dev:" + d.id;
+            r.icon = device_icon(d.name);
+            r.tint = is_main ? theme::accent : theme::purple;
+            split_device(d.name, r.name, r.detail);
+            if (!is_main) r.action = L"Make default";
+            r.volume = d.volume;
+            r.muted = d.muted;
+            r.meter = meter(d.id);
+            row(ui, {x, at, w, row_h}, r, compact);
+            if (r.volume_changed) hub_.set_device(d.id, r.volume, std::nullopt);
+            if (r.mute_clicked) hub_.set_device(d.id, std::nullopt, !d.muted);
+            if (r.action_clicked) hub_.set_device(d.id, std::nullopt, std::nullopt, true);
+            at += row_h;
+        };
+        device_row(*primary, true);
+        if (fold_h > 0) {
+            divider(at);
+            Rect fold{x, at, w, fold_h};
+            if (ui.click("mixer:others", fold)) {
+                settings_.compact_others = !settings_.compact_others;
+                hub_.save_settings(settings_);
+                ui.again = true;
+            }
+            if (ui.hovered(fold)) g.fill({fold.x + 6, fold.y + 4, fold.w - 12, fold.h - 8}, {1, 1, 1, 0.04f}, 8);
+            g.text(open ? L"Hide other outputs" : fmt(L"Show %zu other outputs", others), {x + 62, at, w - 120, fold_h},
+                   theme::text_dim, Font::Body);
+            g.text(open ? glyph::chevron_up : glyph::chevron_down, {x + w - 48, at, 32, fold_h}, theme::text_dim,
+                   Font::IconSmall, Align::Center);
+            at += fold_h;
+            if (open) {
+                for (const AudioDevice& d : a.devices) {
+                    if (&d == primary) continue;
+                    divider(at);
+                    device_row(d, false);
+                }
+            }
+        }
+        y += c.h + gap;
+
+        // ---- Apps
+        size_t playing = 0;
+        for (const AudioSession& s : a.sessions) playing += s.active ? 1 : 0;
+        if (!compact) section(ui, x, y, w, L"Apps", playing ? fmt(L"%zu playing", playing) : std::wstring());
+        if (a.sessions.empty()) {
+            Rect empty{x, y, w, 60};
+            ui.card(empty);
+            g.text(L"No app is using sound right now.", empty.inset(18, 0), theme::text_dim);
+            y += empty.h + gap;
+        } else {
+            Rect apps{x, y, w, row_h * static_cast<float>(a.sessions.size())};
+            ui.card(apps);
+            at = apps.y;
+            for (const AudioSession& s : a.sessions) {
+                if (at > apps.y) divider(at);
+                Row r;
+                r.id = "app:" + s.id;
+                r.icon = s.system_sounds ? glyph::bell : glyph::app;
+                r.tint = s.system_sounds ? theme::text_dim : theme::accent;
+                r.image = s.icon;
+                r.name = widen(s.name);
+                if (s.dev != primary->id) {
+                    if (const AudioDevice* other = a.device(s.dev)) {
+                        std::wstring name, detail;
+                        split_device(other->name, name, detail);
+                        r.detail = L"On " + name;
+                    }
+                }
+                r.volume = s.volume;
+                r.muted = s.muted;
+                r.meter = meter(s.id);
+                row(ui, {x, at, w, row_h}, r, compact);
+                if (r.volume_changed) hub_.set_session(s.id, r.volume, std::nullopt);
+                if (r.mute_clicked) hub_.set_session(s.id, std::nullopt, !s.muted);
+                at += row_h;
+            }
+            y += apps.h + gap;
+        }
+    }
+
+    // ---- Sonar
+    const SonarSnapshot& sonar = *sonar_;
+    if (!sonar.running) return;
+    if (compact) {
+        g.text(L"SteelSeries Sonar", {x + 6, y - 4, w, 20}, theme::text_faint, Font::Caption);
+        y += 22;
+    } else {
+        section(ui, x, y, w, L"SteelSeries Sonar", sonar.mode == "stream" ? L"Streamer mode" : L"Classic mode");
+    }
+    float mix_h = sonar.chat_mix ? row_h : 0.0f;
+    Rect c{x, y, w, row_h * static_cast<float>(sonar.channels.size()) + mix_h};
+    ui.card(c);
+    float at = c.y;
+    for (const SonarChannel& channel : sonar.channels) {
+        if (at > c.y) divider(at);
+        SonarLook look = sonar_look(channel.id);
+        Row r;
+        r.id = "sonar:" + channel.id;
+        r.icon = look.icon;
+        r.tint = channel.id == "master" ? theme::accent : theme::orange;
+        r.name = look.label;
+        r.volume = channel.volume;
+        r.muted = channel.muted;
+        row(ui, {x, at, w, row_h}, r, compact);
+        if (r.volume_changed) hub_.set_sonar(channel.id, r.volume, std::nullopt);
+        if (r.mute_clicked) hub_.set_sonar(channel.id, std::nullopt, !channel.muted);
+        at += row_h;
+    }
+    if (sonar.chat_mix) {
+        divider(at);
+        float cy = at + row_h / 2;
+        float value = *sonar.chat_mix;
+        if (compact) {
+            g.text(L"ChatMix", {x + 14, at + 7, 120, 26}, theme::text, Font::Strong);
+            g.text(L"Game", {x + 14, at + 33, 44, 28}, theme::text_dim, Font::Caption);
+            g.text(L"Chat", {x + w - 58, at + 33, 44, 28}, theme::text_dim, Font::Caption, Align::Right);
+            if (ui.slider("sonar:chatmix", {x + 58, at + 33, w - 116, 28}, value, -1, theme::orange, -1, 1))
+                hub_.set_chat_mix(value);
+        } else {
+            ui.tile({x + 16, cy - 16, 32, 32}, glyph::chat, theme::orange);
+            g.text(L"ChatMix", {x + 62, cy - 19, 200, 20}, theme::text, Font::Strong);
+            g.text(L"Balance between game and chat", {x + 62, cy + 1, 240, 18}, theme::text_dim, Font::Caption);
+            float left = x + 62 + std::clamp(w * 0.30f, 150.0f, 250.0f) + 14;
+            g.text(L"Game", {left, at, 44, row_h}, theme::text_dim, Font::Caption);
+            g.text(L"Chat", {x + w - 16 - 44, at, 44, row_h}, theme::text_dim, Font::Caption, Align::Right);
+            if (ui.slider("sonar:chatmix", {left + 48, cy - 14, x + w - 16 - 48 - (left + 48), 28}, value, -1,
+                          theme::orange, -1, 1))
+                hub_.set_chat_mix(value);
+        }
+    }
+    y += c.h + gap;
+}
+
+// ---------------------------------------------------------------- system
+
+void Pages::metric(Ui& ui, const Rect& r, std::wstring_view title, std::wstring_view model, std::wstring_view big,
+                   std::wstring_view line1, std::wstring_view line2, const History& history, float top,
+                   Color color) {
+    Canvas& g = ui.g;
+    ui.card(r);
+    g.text(title, {r.x + 18, r.y + 14, 110, 20}, theme::text, Font::Strong);
+    g.text(model, {r.x + 130, r.y + 14, r.w - 148, 20}, theme::text_faint, Font::Caption, Align::Right);
+    g.text(big, {r.x + 18, r.y + 40, r.w * 0.55f, 42}, theme::text, Font::Number);
+    g.text(line1, {r.x + r.w * 0.45f, r.y + 45, r.w * 0.55f - 18, 18}, theme::text_dim, Font::Caption, Align::Right);
+    g.text(line2, {r.x + r.w * 0.45f, r.y + 63, r.w * 0.55f - 18, 18}, theme::text_dim, Font::Caption, Align::Right);
+    Rect plot{r.x + 18, r.bottom() - 76, r.w - 36, 58};
+    g.fill({plot.x, plot.y, plot.w, 1}, theme::divider);
+    g.fill({plot.x, plot.y + plot.h / 2, plot.w, 1}, theme::divider);
+    g.fill({plot.x, plot.bottom(), plot.w, 1}, theme::divider);
+    g.chart(plot, history.values, History::kSize, top, color);
+}
+
+void Pages::system(Ui& ui, float x, float& y, float w) {
+    Canvas& g = ui.g;
+    const SystemInfo& info = hub_.stats.info();
+    if (!stats_) {
+        Rect c{x, y, w, 64};
+        ui.card(c);
+        g.text(L"Taking the first readings\x2026", c.inset(18, 0), theme::text_dim);
+        y += c.h + 24;
+        return;
+    }
+    const StatsSnapshot& s = *stats_;
+    bool two = w >= 620;
+    float gap = 16, cw = two ? (w - gap) / 2 : w;
+    auto next = [&](int column, float h) {
+        Rect r{x + (two ? static_cast<float>(column) * (cw + gap) : 0.0f), y, cw, h};
+        if (!two || column == 1) y += h + gap;
+        return r;
+    };
+
+    // ---- Processor
+    Rect cpu = next(0, 246);
+    metric(ui, cpu, L"Processor", widen(info.cpu), percent(s.cpu),
+           s.cpu_mhz > 0 ? fmt(L"%.2f GHz", s.cpu_mhz / 1000.0) : std::wstring(), fmt(L"%d threads", info.cores),
+           cpu_, 1, theme::accent);
+    if (!s.cores.empty()) {
+        float bx = cpu.x + 18, bw = cpu.w - 36, by = cpu.y + 96, bh = 30;
+        float each = (bw - 3 * static_cast<float>(s.cores.size() - 1)) / static_cast<float>(s.cores.size());
+        for (size_t i = 0; i < s.cores.size(); i++) {
+            float left = bx + static_cast<float>(i) * (each + 3);
+            g.fill({left, by, each, bh}, theme::track, 2);
+            float h = std::max(2.0f, bh * s.cores[i]);
+            g.fill({left, by + bh - h, each, h}, theme::accent.alpha(0.55f + 0.45f * s.cores[i]), 2);
+        }
+    }
+
+    // ---- Graphics
+    Rect gpu = next(1, 246);
+    std::wstring heat = s.gpu_temp >= 0 ? fmt(L"%.0f \xB0" L"C", s.gpu_temp) : std::wstring();
+    if (s.gpu_power >= 0) heat += (heat.empty() ? L"" : L"  \xB7  ") + fmt(L"%.0f W", s.gpu_power);
+    std::wstring spin = s.gpu_fan >= 0 ? L"Fan " + percent(s.gpu_fan) : std::wstring();
+    if (s.gpu_mhz > 0) spin += (spin.empty() ? L"" : L"  \xB7  ") + fmt(L"%.0f MHz", s.gpu_mhz);
+    metric(ui, gpu, L"Graphics", widen(info.gpu), s.gpu >= 0 ? percent(s.gpu) : L"\x2013", heat, spin, gpu_, 1,
+           theme::green);
+    if (s.vram_total > 0) {
+        float bx = gpu.x + 18, bw = gpu.w - 36, by = gpu.y + 96;
+        g.text(L"Video memory", {bx, by, 140, 16}, theme::text_dim, Font::Caption);
+        g.text(bytes_text(double(s.vram_used)) + L" of " + bytes_text(double(s.vram_total)), {bx + 140, by, bw - 140, 16},
+               theme::text_dim, Font::Caption, Align::Right);
+        g.fill({bx, by + 21, bw, 6}, theme::track, 3);
+        g.fill({bx, by + 21, bw * static_cast<float>(double(s.vram_used) / double(s.vram_total)), 6}, theme::green, 3);
+    }
+
+    // ---- Memory and network
+    Rect ram = next(0, 180);
+    double ram_part = s.ram_total ? double(s.ram_used) / double(s.ram_total) : 0;
+    metric(ui, ram, L"Memory", bytes_text(double(s.ram_total)) + L" installed", percent(ram_part),
+           bytes_text(double(s.ram_used)) + L" in use",
+           bytes_text(double(s.ram_total - std::min(s.ram_total, s.ram_used))) + L" free", ram_, 1, theme::purple);
+
+    Rect net = next(1, 180);
+    float busiest = 16 * 1024;
+    for (int i = 0; i < History::kSize; i++) busiest = std::max({busiest, rx_.values[i], tx_.values[i]});
+    metric(ui, net, L"Network", L"", L"", L"", L"", rx_, busiest * 1.15f, theme::accent);
+    g.chart({net.x + 18, net.bottom() - 76, net.w - 36, 58}, tx_.values, History::kSize, busiest * 1.15f, theme::orange);
+    float half = (net.w - 36) / 2;
+    g.text(L"\x2193  " + rate_text(s.net_rx), {net.x + 18, net.y + 44, half, 30}, theme::accent, Font::Title);
+    g.text(L"\x2191  " + rate_text(s.net_tx), {net.x + 18 + half, net.y + 44, half, 30}, theme::orange, Font::Title);
+    g.text(L"Download", {net.x + 18, net.y + 72, half, 16}, theme::text_faint, Font::Caption);
+    g.text(L"Upload", {net.x + 18 + half, net.y + 72, half, 16}, theme::text_faint, Font::Caption);
+
+    // ---- Storage
+    {
+        Rect c{x, y, w, 54 + 36 * static_cast<float>(s.drives.size()) + 8};
+        ui.card(c);
+        g.text(L"Storage", {c.x + 18, c.y + 14, 120, 20}, theme::text, Font::Strong);
+        if (s.disk_read >= 0)
+            g.text(L"Reading " + rate_text(s.disk_read) + L"  \xB7  Writing " + rate_text(s.disk_write),
+                   {c.x + 140, c.y + 14, c.w - 158, 20}, theme::text_dim, Font::Caption, Align::Right);
+        float at = c.y + 50;
+        for (const auto& drive : s.drives) {
+            double part = drive.total ? double(drive.used) / double(drive.total) : 0;
+            g.text(widen(drive.name), {c.x + 18, at, 40, 24}, theme::text, Font::Strong);
+            g.text(bytes_text(double(drive.used)) + L" of " + bytes_text(double(drive.total)),
+                   {c.right() - 18 - 170, at, 170, 24}, theme::text_dim, Font::Caption, Align::Right);
+            Rect bar{c.x + 62, at + 9, c.w - 62 - 18 - 180, 6};
+            g.fill(bar, theme::track, 3);
+            g.fill({bar.x, bar.y, bar.w * static_cast<float>(part), bar.h}, part > 0.9 ? theme::orange : theme::accent, 3);
+            at += 36;
+        }
+        y += c.h + gap;
+    }
+
+    // ---- Programs
+    {
+        std::vector<ProcRow> rows = procs_ ? procs_->rows : std::vector<ProcRow>();
+        std::sort(rows.begin(), rows.end(), [&](const ProcRow& p, const ProcRow& q) {
+            if (proc_sort_ == 1) return p.mem > q.mem;
+            if (proc_sort_ == 2 && p.gpu != q.gpu) return p.gpu > q.gpu;
+            return p.cpu != q.cpu ? p.cpu > q.cpu : p.mem > q.mem;
+        });
+        size_t shown = std::min<size_t>(rows.size(), 12);
+        Rect c{x, y, w, 52 + 30 * static_cast<float>(std::max<size_t>(shown, 1)) + 10};
+        ui.card(c);
+        g.text(L"Programs", {c.x + 18, c.y + 14, 160, 20}, theme::text, Font::Strong);
+        const wchar_t* heads[] = {L"CPU", L"Memory", L"GPU"};
+        const float widths[] = {76, 96, 70};
+        float right = c.right() - 18;
+        Rect columns[3];
+        for (int i = 2; i >= 0; i--) {
+            columns[i] = {right - widths[i], c.y + 12, widths[i], 24};
+            right -= widths[i];
+        }
+        for (int i = 0; i < 3; i++) {
+            if (ui.click(std::string("procs:sort") + char('0' + i), columns[i])) {
+                proc_sort_ = i;
+                ui.again = true;
+            }
+            g.text(heads[i], columns[i], proc_sort_ == i ? theme::accent : theme::text_dim,
+                   proc_sort_ == i ? Font::Strong : Font::Caption, Align::Right);
+        }
+        float at = c.y + 46;
+        if (rows.empty()) g.text(L"Reading\x2026", {c.x + 18, at, 200, 30}, theme::text_dim);
+        for (size_t i = 0; i < shown; i++) {
+            const ProcRow& p = rows[i];
+            if (i > 0) g.fill({c.x + 18, at, c.w - 36, 1}, theme::divider);
+            std::wstring name = widen(p.name);
+            if (name.size() > 4 && _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0) name.resize(name.size() - 4);
+            float name_w = columns[0].x - c.x - 30;
+            float used = std::min(name_w, g.text_width(name, Font::Body));
+            g.text(name, {c.x + 18, at, name_w, 30}, theme::text);
+            if (p.count > 1)
+                g.text(fmt(L"%d", p.count), {c.x + 18 + used + 8, at, 40, 30}, theme::text_faint, Font::Caption);
+            g.text(fmt(L"%.1f%%", p.cpu * 100), {columns[0].x, at, columns[0].w, 30},
+                   p.cpu > 0.05 ? theme::text : theme::text_dim, Font::Body, Align::Right);
+            g.text(bytes_text(double(p.mem)), {columns[1].x, at, columns[1].w, 30}, theme::text_dim, Font::Body,
+                   Align::Right);
+            g.text(p.gpu >= 0 ? fmt(L"%.0f%%", p.gpu * 100) : std::wstring(L"\x2013"),
+                   {columns[2].x, at, columns[2].w, 30}, p.gpu > 0.05 ? theme::text : theme::text_dim, Font::Body,
+                   Align::Right);
+            at += 30;
+        }
+        y += c.h + gap;
+    }
+}
+
+// ---------------------------------------------------------------- link
+
+void Pages::code_entry(Ui& ui, float x, float y) {
+    Canvas& g = ui.g;
+    for (wchar_t c : ui.in.typed) {
+        if (c >= L'0' && c <= L'9') {
+            if (code_.size() < 12) code_.push_back(static_cast<char>(c));
+        } else if (c == L'\b') {
+            if (!code_.empty()) code_.pop_back();
+        } else if (c == 0x16) {  // Ctrl+V
+            std::string pasted = clipboard_digits();
+            if (pasted.size() == 12) code_ = pasted;
+        } else if (c == L'\r' && code_.size() == 12) {
+            hub_.server.submit_code(code_);
+        }
+    }
+    const float cell = 30, box_w = cell * 4 + 20, box_h = 56;
+    for (int group = 0; group < 3; group++) {
+        Rect box{x + static_cast<float>(group) * (box_w + 12), y, box_w, box_h};
+        size_t first = static_cast<size_t>(group) * 4;
+        bool current = code_.size() >= first && code_.size() < first + 4;
+        g.fill(box, {1, 1, 1, 0.06f}, 10);
+        g.stroke(box, current ? theme::accent : theme::card_edge, 10, current ? 1.5f : 1.0f);
+        for (size_t i = 0; i < 4; i++) {
+            Rect slot{box.x + 10 + cell * static_cast<float>(i), box.y, cell, box_h};
+            if (first + i < code_.size()) {
+                wchar_t digit[2] = {static_cast<wchar_t>(code_[first + i]), 0};
+                g.text(digit, slot, theme::text, Font::Digits, Align::Center);
+            } else if (first + i == code_.size() && (now_ / 530) % 2 == 0) {
+                g.fill({slot.x + cell / 2 - 1, slot.y + 15, 2, box_h - 30}, theme::accent, 1);
+            } else {
+                g.dot(slot.x + cell / 2, slot.y + box_h / 2, 2.5f, theme::text_faint);
+            }
+        }
+    }
+}
+
+void Pages::link(Ui& ui, float x, float& y, float w) {
+    Canvas& g = ui.g;
+    const float gap = 24;
+
+    // ---- This PC
+    {
+        Rect c{x, y, w, 76};
+        ui.card(c);
+        ui.tile({c.x + 18, c.y + 20, 36, 36}, glyph::pc, theme::accent);
+        g.text(widen(hub_.stats.info().host), {c.x + 68, c.y + 17, c.w - 240, 22}, theme::text, Font::Strong);
+        std::wstring state;
+        if (link_.listening) {
+            state = fmt(L"Ready on port %u. Only devices on your own network can reach it.", link_.port);
+        } else {
+            state = L"Not listening. Nothing can connect until a Mac is paired.";
+        }
+        g.text(state, {c.x + 68, c.y + 39, c.w - 86, 20}, theme::text_dim, Font::Caption);
+        g.text(L"ID " + widen(hub_.keys.fingerprint()), {c.right() - 170, c.y + 17, 152, 22}, theme::text_faint,
+               Font::Caption, Align::Right);
+        y += c.h + gap;
+    }
+
+    // ---- Paired Macs
+    section(ui, x, y, w, L"Paired Macs", macs_.empty() ? std::wstring() : fmt(L"%zu of %zu", macs_.size(), KeyStore::kMaxMacs));
+    if (macs_.empty()) {
+        Rect c{x, y, w, 60};
+        ui.card(c);
+        g.text(L"No Mac is paired with this PC yet.", c.inset(18, 0), theme::text_dim);
+        y += c.h + gap;
+    } else {
+        Rect c{x, y, w, 64 * static_cast<float>(macs_.size())};
+        ui.card(c);
+        float at = c.y;
+        for (size_t i = 0; i < macs_.size(); i++) {
+            const PairedMac& mac = macs_[i];
+            const std::string& print = mac_names_[i].first;
+            const LinkStatus::Session* session = nullptr;
+            for (const auto& s : link_.sessions) {
+                if (s.fingerprint == print) session = &s;
+            }
+            if (i > 0) g.fill({x + 68, at, w - 86, 1}, theme::divider);
+            ui.tile({x + 18, at + 14, 36, 36}, glyph::laptop, session ? theme::green : theme::text_dim);
+            g.text(widen(mac.name), {x + 68, at + 12, w - 260, 22}, theme::text, Font::Strong);
+            std::wstring detail;
+            if (session) {
+                detail = L"Connected from " + widen(session->address);
+                g.dot(x + 73, at + 43, 3.5f, theme::green);
+            } else {
+                detail = mac.last_seen ? L"Last connected " + date_text(mac.last_seen) : L"Hasn't connected yet";
+            }
+            g.text(detail, {x + (session ? 84.0f : 68.0f), at + 33, w - 280, 20}, theme::text_dim, Font::Caption);
+            bool confirming = !removing_.empty() && removing_ == mac.key;
+            Rect b{c.right() - 18 - 110, at + 17, 110, 30};
+            if (ui.button("mac:remove:" + print, b, confirming ? L"Really remove" : L"Remove",
+                          confirming ? ButtonKind::Danger : ButtonKind::Plain)) {
+                if (confirming) {
+                    hub_.server.revoke(mac.key);
+                    removing_.clear();
+                } else {
+                    removing_ = mac.key;
+                    removing_until_ = now_ + 4000;
+                }
+            }
+            at += 64;
+        }
+        y += c.h + gap;
+    }
+
+    // ---- Pairing
+    section(ui, x, y, w, L"Pair a Mac");
+    switch (link_.pair) {
+    case Pair::Waiting: {
+        Rect c{x, y, w, 176};
+        ui.card(c);
+        const wchar_t* steps[] = {L"On the Mac, open Halcyon and go to Remote PC.", L"Choose this PC from the list and click Pair.",
+                                  L"Type the 12-digit code the Mac shows into this window."};
+        for (int i = 0; i < 3; i++) {
+            float at = c.y + 18 + 30 * static_cast<float>(i);
+            g.dot(c.x + 30, at + 11, 11, theme::accent.alpha(0.18f));
+            g.text(fmt(L"%d", i + 1), {c.x + 19, at, 22, 22}, theme::accent, Font::Strong, Align::Center);
+            g.text(steps[i], {c.x + 52, at, c.w - 70, 22}, theme::text);
+        }
+        uint64_t left = link_.pair_closes_at > now_ ? (link_.pair_closes_at - now_) / 1000 : 0;
+        std::wstring waiting = fmt(L"Waiting for the Mac\x2026  Closes in %llu:%02llu", left / 60, left % 60);
+        g.text(link_.pair_note.empty() ? waiting : widen(link_.pair_note), {c.x + 18, c.bottom() - 52, c.w - 150, 34},
+               link_.pair_note.empty() ? theme::text_dim : theme::orange, Font::Body);
+        if (ui.button("pair:cancel", {c.right() - 18 - 96, c.bottom() - 50, 96, 32}, L"Cancel")) hub_.server.close_pairing();
+        y += c.h + gap;
+        break;
+    }
+    case Pair::EnterCode: {
+        Rect c{x, y, w, 196};
+        ui.card(c);
+        g.text(widen(link_.pair_mac) + L" wants to pair", {c.x + 18, c.y + 16, c.w - 36, 22}, theme::text, Font::Strong);
+        g.text(L"Type the code shown on the Mac. Only pair a Mac you are looking at right now.",
+               {c.x + 18, c.y + 38, c.w - 36, 20}, theme::text_dim, Font::Caption);
+        code_entry(ui, c.x + 18, c.y + 70);
+        std::wstring note = widen(link_.pair_note);
+        if (!note.empty() && link_.code_tries_left > 0)
+            note += fmt(link_.code_tries_left == 1 ? L" %d try left." : L" %d tries left.", link_.code_tries_left);
+        g.text(note, {c.x + 18, c.bottom() - 52, c.w - 270, 34}, theme::orange, Font::Caption);
+        if (ui.button("pair:cancel", {c.right() - 18 - 96, c.bottom() - 50, 96, 32}, L"Cancel")) hub_.server.close_pairing();
+        if (ui.button("pair:go", {c.right() - 18 - 96 - 12 - 110, c.bottom() - 50, 110, 32}, L"Pair", ButtonKind::Primary,
+                      code_.size() == 12))
+            hub_.server.submit_code(code_);
+        y += c.h + gap;
+        break;
+    }
+    case Pair::Checking: {
+        Rect c{x, y, w, 64};
+        ui.card(c);
+        g.text(L"Checking the code with the Mac\x2026", c.inset(18, 0), theme::text_dim);
+        y += c.h + gap;
+        break;
+    }
+    default: {
+        bool done = link_.pair == Pair::Done, failed = link_.pair == Pair::Failed;
+        Rect c{x, y, w, 76};
+        ui.card(c);
+        std::wstring title = L"Add a Mac", detail = L"Takes a minute and only has to be done once for each Mac.";
+        Color tint = theme::accent;
+        const wchar_t* icon = glyph::link;
+        if (done) {
+            title = L"Paired with " + widen(link_.pair_mac);
+            detail = L"It connects by itself whenever both are on the same network.";
+            tint = theme::green;
+            icon = glyph::check;
+        } else if (failed) {
+            title = L"Pairing didn't finish";
+            detail = widen(link_.pair_note);
+            tint = theme::orange;
+            icon = glyph::info;
+        }
+        ui.tile({c.x + 18, c.y + 20, 36, 36}, icon, tint);
+        g.text(title, {c.x + 68, c.y + 17, c.w - 250, 22}, theme::text, Font::Strong);
+        g.text(detail, {c.x + 68, c.y + 39, c.w - 250, 20}, theme::text_dim, Font::Caption);
+        if (ui.button("pair:open", {c.right() - 18 - 140, c.y + 21, 140, 34}, done ? L"Pair another" : L"Pair a Mac",
+                      ButtonKind::Primary))
+            hub_.server.open_pairing();
+        y += c.h + gap;
+        break;
+    }
+    }
+
+    // ---- What a Mac can do
+    {
+        const wchar_t* text =
+            L"Everything between this PC and your Mac is encrypted, and only devices on your own network can "
+            L"connect. A paired Mac can read the figures on the System page and change volumes. It can't run "
+            L"programs, open files or control anything else.";
+        float text_h = g.text_height(text, Font::Caption, w - 86);
+        Rect c{x, y, w, std::max(68.0f, text_h + 34)};
+        ui.card(c);
+        ui.tile({c.x + 18, c.y + 16, 36, 36}, glyph::shield, theme::green);
+        g.text(text, {c.x + 68, c.y + 17, c.w - 86, text_h + 4}, theme::text_dim, Font::Caption, Align::Left, true);
+        y += c.h + gap;
+    }
+}
+
+// ---------------------------------------------------------------- settings
+
+void Pages::settings(Ui& ui, float x, float& y, float w) {
+    Canvas& g = ui.g;
+    auto setting = [&](const Rect& r, const char* id, const wchar_t* title, const wchar_t* detail, bool& value) {
+        g.text(title, {r.x + 18, r.y + 12, r.w - 100, 22}, theme::text, Font::Strong);
+        g.text(detail, {r.x + 18, r.y + 34, r.w - 100, 20}, theme::text_dim, Font::Caption);
+        return ui.toggle(id, {r.x, r.y, r.w - 18, r.h}, value);
+    };
+    section(ui, x, y, w, L"General");
+    Rect c{x, y, w, 132};
+    ui.card(c);
+    bool start = autostart_;
+    if (setting({x, y, w, 66}, "set:autostart", L"Start with Windows",
+                L"Opens quietly in the tray when you sign in, so your Mac can always connect.", start)) {
+        Hub::set_autostart(start);
+        autostart_ = Hub::autostart();
+    }
+    g.fill({x + 18, y + 66, w - 36, 1}, theme::divider);
+    bool keep = settings_.close_to_tray;
+    if (setting({x, y + 66, w, 66}, "set:tray", L"Keep running when the window is closed",
+                L"Closing the window leaves Halcyon Link in the tray. Turn off to quit instead.", keep)) {
+        settings_.close_to_tray = keep;
+        hub_.save_settings(settings_);
+    }
+    y += c.h + 24;
+
+    section(ui, x, y, w, L"About");
+    Rect about{x, y, w, 76};
+    ui.card(about);
+    ui.tile({about.x + 18, about.y + 20, 36, 36}, glyph::info, theme::accent);
+    g.text(L"Halcyon Link " + widen(HL_VERSION), {about.x + 68, about.y + 17, about.w - 240, 22}, theme::text,
+           Font::Strong);
+    g.text(L"The Windows side of Halcyon: a mixer, system figures and a private link to your Mac.",
+           {about.x + 68, about.y + 39, about.w - 230, 20}, theme::text_dim, Font::Caption);
+    if (ui.button("set:quit", {about.right() - 18 - 130, about.y + 22, 130, 32}, L"Quit Halcyon Link")) wants_quit = true;
+    y += about.h + 24;
+}
+
+// ---------------------------------------------------------------- windows
+
+void Pages::draw_main(Ui& ui, float width, float height) {
+    Canvas& g = ui.g;
+    const float side = 216;
+    g.fill({0, 0, side, height}, theme::sidebar);
+    g.fill({side - 1, 0, 1, height}, theme::divider);
+    g.text(L"Halcyon Link", {22, 20, side - 44, 26}, theme::text, Font::Title);
+    g.text(widen(hub_.stats.info().host), {22, 44, side - 44, 18}, theme::text_faint, Font::Caption);
+
+    struct Item {
+        Page page;
+        const wchar_t* icon;
+        const wchar_t* label;
+        const char* id;
+    };
+    static const Item items[] = {{Page::Mixer, glyph::equalizer, L"Mixer", "nav:mixer"},
+                                 {Page::System, glyph::chart, L"System", "nav:system"},
+                                 {Page::Link, glyph::link, L"Link", "nav:link"},
+                                 {Page::Settings, glyph::settings, L"Settings", "nav:settings"}};
+    float at = 88;
+    for (const Item& item : items) {
+        Rect r{12, at, side - 24, 38};
+        bool selected = page == item.page;
+        if (ui.click(item.id, r) && !selected) {
+            page = item.page;
+            slow_refresh_ = 0;
+            ui.again = true;
+        }
+        if (selected) g.fill(r, {1, 1, 1, 0.09f}, 8);
+        else if (ui.hovered(r)) g.fill(r, {1, 1, 1, 0.05f}, 8);
+        if (selected) g.fill({r.x, r.y + 11, 3, 16}, theme::accent, 1.5f);
+        g.text(item.icon, {r.x + 10, r.y, 28, r.h}, selected ? theme::accent : theme::text_dim, Font::Icon, Align::Center);
+        g.text(item.label, {r.x + 46, r.y, r.w - 52, r.h}, selected ? theme::text : theme::text_dim,
+               selected ? Font::Strong : Font::Body);
+        at += 42;
+    }
+
+    Rect foot{12, height - 66, side - 24, 54};
+    bool is_linked = linked();
+    if (ui.click("nav:foot", foot)) {
+        page = Page::Link;
+        ui.again = true;
+    }
+    g.fill(foot, {1, 1, 1, ui.hovered(foot) ? 0.07f : 0.04f}, 10);
+    g.dot(foot.x + 17, foot.y + 27, 4, is_linked ? theme::green : theme::text_faint);
+    g.text(is_linked ? L"Linked" : L"Not linked", {foot.x + 32, foot.y + 8, foot.w - 40, 20}, theme::text, Font::Strong);
+    g.text(is_linked ? mac_name(link_.sessions.front().fingerprint)
+                     : macs_.empty() ? std::wstring(L"No Mac paired") : std::wstring(L"Waiting for your Mac"),
+           {foot.x + 32, foot.y + 27, foot.w - 40, 18}, theme::text_dim, Font::Caption);
+
+    const float x = side + 32, w = std::min(width - side - 64, 960.0f);
+    const wchar_t* title = L"";
+    std::wstring subtitle;
+    switch (page) {
+    case Page::Mixer:
+        title = L"Mixer";
+        subtitle = is_linked ? L"Mirrored live on " + mac_name(link_.sessions.front().fingerprint) +
+                                   L". Changes made on either side show up on both."
+                             : std::wstring(L"The volume of every output and app on this PC.");
+        break;
+    case Page::System:
+        title = L"System";
+        subtitle = widen(hub_.stats.info().os);
+        if (stats_) {
+            uint64_t up = stats_->uptime;
+            subtitle += fmt(L"  \xB7  up %llu d %llu h", up / 86400, (up % 86400) / 3600);
+        }
+        break;
+    case Page::Link:
+        title = L"Link";
+        subtitle = L"The private connection between this PC and Halcyon on your Mac.";
+        break;
+    case Page::Settings: title = L"Settings"; break;
+    }
+    g.text(title, {x, 22, w, 38}, theme::text, Font::Header);
+    if (page == Page::Mixer && is_linked) g.dot(x + 5, 73, 4, theme::green);
+    g.text(subtitle, {x + (page == Page::Mixer && is_linked ? 16.0f : 0.0f), 62, w - 16, 22}, theme::text_dim,
+           Font::Body);
+
+    Rect view{side, 98, width - side, height - 98};
+    const char* scroll_ids[] = {"scroll:mixer", "scroll:system", "scroll:link", "scroll:settings"};
+    float offset = ui.begin_scroll(scroll_ids[static_cast<int>(page)], view);
+    float top = view.y + 8 - offset, y = top;
+    switch (page) {
+    case Page::Mixer: mixer(ui, x, y, w, false); break;
+    case Page::System: system(ui, x, y, w); break;
+    case Page::Link: link(ui, x, y, w); break;
+    case Page::Settings: settings(ui, x, y, w); break;
+    }
+    ui.end_scroll(y - top + 16);
+}
+
+float Pages::draw_flyout(Ui& ui, float width, float height) {
+    Canvas& g = ui.g;
+    g.text(L"Mixer", {18, 10, 120, 30}, theme::text, Font::Title);
+    g.text(status_line(), {110, 10, width - 110 - 54, 30}, linked() ? theme::green : theme::text_faint, Font::Caption,
+           Align::Right);
+    if (ui.icon_button("fly:open", {width - 44, 9, 32, 32}, L"\xE8A7", theme::text_dim)) wants_main_window = true;
+    Rect view{0, 50, width, height - 50};
+    float offset = ui.begin_scroll("scroll:flyout", view);
+    float top = view.y - offset, y = top;
+    mixer(ui, 10, y, width - 20, true);
+    ui.end_scroll(y - top);
+    return 50 + (y - top);
+}
+
+}  // namespace hl::ui

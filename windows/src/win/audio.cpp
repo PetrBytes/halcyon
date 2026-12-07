@@ -508,6 +508,7 @@ struct AudioEngine::Impl {
         CoCreateInstance(kWicFactory, nullptr, CLSCTX_INPROC_SERVER, __uuidof(IWICImagingFactory), wic.put_void());
 
         uint64_t next_devices = 0, next_sessions = 0, next_volumes = 0, next_levels = 0;
+        bool primed = false;  // one look at start, so the mixer has something to show when first opened
         while (!stopping) {
             std::vector<Command> batch;
             {
@@ -515,7 +516,7 @@ struct AudioEngine::Impl {
                 batch.swap(commands);
             }
             bool state = want_state, meters = want_levels;
-            if (!state && !meters && batch.empty()) {
+            if (!state && !meters && batch.empty() && primed) {
                 // Nobody is looking. Start from scratch when they come back.
                 next_devices = next_sessions = next_volumes = next_levels = 0;
                 WaitForSingleObject(wake, INFINITE);
@@ -540,6 +541,7 @@ struct AudioEngine::Impl {
             if (t >= next_volumes) {
                 read_volumes();
                 publish();
+                primed = true;
                 next_volumes = t + kVolumesEvery;
             }
             if (meters && t >= next_levels) {

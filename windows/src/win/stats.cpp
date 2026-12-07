@@ -530,6 +530,12 @@ void StatsEngine::run() {
     uint64_t next = 0, round = 0;
     while (!stopping_) {
         bool stats = want_stats_, procs = want_procs_;
+        if (!stats || !procs) {
+            // Old readings must not be mistaken for current ones when watching resumes.
+            std::lock_guard lock(mutex_);
+            if (!stats) stats_.reset();
+            if (!procs) procs_.reset();
+        }
         if (!stats && !procs) {
             active = false;
             WaitForSingleObject(impl_->wake, INFINITE);
