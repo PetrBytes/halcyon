@@ -359,12 +359,15 @@ public final class HUDController {
         let settings = store.settings
         let base = CGFloat(min(max(settings.opacity, 0.3), 1))
         let pointer = NSEvent.mouseLocation
+        // Widgets never cover the menu bar or the Dock, so a pointer there (using a menu, say)
+        // isn't reaching for anything under them: no fade.
+        let pointerOverWindows = NSScreen.screens.contains { NSMouseInRect(pointer, $0.visibleFrame, false) }
         var changes: [(WidgetPanel, CGFloat)] = []
         for panel in panels.values {
             var target = base
             if isEditing {
                 target = 1
-            } else if settings.fadeNearCursor {
+            } else if settings.fadeNearCursor, pointerOverWindows {
                 let d = HUDGeometry.distance(from: pointer, to: panel.frame)
                 let f = HUDGeometry.fadeFactor(distance: d, near: 2, far: CGFloat(settings.fadeDistance), floor: 0.05)
                 // 0.05 steps: no window server work for sub-visible changes.
