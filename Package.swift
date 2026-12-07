@@ -2,23 +2,30 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacFanControl",
-    platforms: [.macOS(.v13)],
+    name: "Halcyon",
+    // macOS 14 for the Observation framework (@Observable): views re-render only when a
+    // value they actually read changes, which keeps the live panels cheap.
+    platforms: [.macOS(.v14)],
     products: [
         .library(name: "FanControlCore", targets: ["FanControlCore"]),
         // Curves, profiles and the control loop logic. Pure Swift, no UI, unit tested.
         .library(name: "FanControlEngine", targets: ["FanControlEngine"]),
-        // The menu bar app (SwiftUI). Bundled into MacFanControl.app by scripts/.
-        .executable(name: "MacFanControl", targets: ["MacFanControl"]),
-        // Root daemon that performs SMC writes. Also a debug CLI (`macfancontrol-helper help`).
-        .executable(name: "macfancontrol-helper", targets: ["FanControlHelper"]),
+        // Demand-driven system monitors (CPU, GPU, memory, processes, disks, network, power).
+        // Shared by the menu bar panel, the settings window and the widget overlay.
+        .library(name: "SystemMetrics", targets: ["SystemMetrics"]),
+        // The menu bar app (SwiftUI). Bundled into Halcyon.app by scripts/.
+        .executable(name: "Halcyon", targets: ["Halcyon"]),
+        // Root daemon that performs SMC writes. Also a debug CLI (`halcyon-helper help`).
+        .executable(name: "halcyon-helper", targets: ["FanControlHelper"]),
     ],
     targets: [
         .target(name: "FanControlCore"),
         .target(name: "FanControlEngine"),
-        .executableTarget(name: "MacFanControl", dependencies: ["FanControlCore", "FanControlEngine"]),
+        .target(name: "SystemMetrics"),
+        .executableTarget(name: "Halcyon", dependencies: ["FanControlCore", "FanControlEngine", "SystemMetrics"]),
         .executableTarget(name: "FanControlHelper", dependencies: ["FanControlCore"]),
         .testTarget(name: "FanControlCoreTests", dependencies: ["FanControlCore"]),
         .testTarget(name: "FanControlEngineTests", dependencies: ["FanControlEngine"]),
+        .testTarget(name: "SystemMetricsTests", dependencies: ["SystemMetrics"]),
     ]
 )

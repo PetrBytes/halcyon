@@ -1,4 +1,4 @@
-// Draws the MacFanControl app icon (original artwork) at 1024x1024 and writes a PNG.
+// Draws the Halcyon app icon (original artwork) at 1024x1024 and writes a PNG.
 // Usage: swift scripts/make-icon.swift icon_1024.png  (then see scripts/make-icns.sh)
 import AppKit
 

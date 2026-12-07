@@ -1,8 +1,14 @@
-# Mac Fan Control (open source)
+# Halcyon
 
-A free, open-source fan control app for macOS, inspired by the way
-[FanControl](https://getfancontrol.com/) works on Windows: pick a temperature
-sensor, draw a curve, and let your fans follow it. No paid tier, no telemetry.
+A calm, lightweight control center for your Mac's fans and system, free and open source.
+Fan curves work the way [FanControl](https://getfancontrol.com/) does on Windows: pick a
+temperature sensor, draw a curve, and let your fans follow it. Live system monitoring lives
+in the menu bar. No paid tier, no telemetry.
+
+> In Greek myth the halcyon was a bird that could calm the wind and the sea.
+
+> **Renamed:** Halcyon used to be called MacFanControl. Your profiles and settings move
+> over on first launch, and the old fan helper is replaced the first time you install the new one.
 
 > **Status:** early development. Expect rough edges, and read the
 > [safety notes](#safety) before you change fan speeds.
@@ -27,13 +33,13 @@ sensor, draw a curve, and let your fans follow it. No paid tier, no telemetry.
 
 ## Download and install
 
-1. Go to the [Releases page](https://github.com/PetrBytes/mac-fan-control/releases/latest)
+1. Go to the [Releases page](https://github.com/PetrBytes/halcyon/releases/latest)
    and download the `.dmg` (or the `.zip`).
 2. Open the `.dmg` and drag the app into **Applications**.
 3. Clear the download's quarantine flag once, in Terminal:
 
    ```sh
-   xattr -dr com.apple.quarantine /Applications/MacFanControl.app
+   xattr -dr com.apple.quarantine /Applications/Halcyon.app
    ```
 
    The app is not signed with a paid Apple Developer ID, so without this step
@@ -70,7 +76,7 @@ shasum -a 256 ~/Downloads/*.dmg
 ### Installing the fan helper
 
 Reading sensors works for any user, but **writing** fan speeds to the SMC
-needs root. The app ships a small helper (`macfancontrol-helper`) for that one job.
+needs root. The app ships a small helper (`halcyon-helper`) for that one job.
 Because the app is not signed with a Developer ID, it cannot use Apple's
 "blessed helper" system, so it installs a plain launchd daemon instead:
 
@@ -83,12 +89,12 @@ Because the app is not signed with a Developer ID, it cannot use Apple's
 
 **Uninstalling:** set every fan back to **Auto**, use the app's uninstall
 option (it runs `uninstall-helper.sh`, bundled inside the app at
-`MacFanControl.app/Contents/Resources/`), then delete the app. To do it by hand:
+`Halcyon.app/Contents/Resources/`), then delete the app. To do it by hand:
 
 ```sh
-sudo launchctl bootout system/com.petrbytes.macfancontrol.helper
-sudo rm -f /Library/LaunchDaemons/com.petrbytes.macfancontrol.helper.plist \
-           /Library/PrivilegedHelperTools/com.petrbytes.macfancontrol.helper
+sudo launchctl bootout system/com.petrbytes.halcyon.helper
+sudo rm -f /Library/LaunchDaemons/com.petrbytes.halcyon.helper.plist \
+           /Library/PrivilegedHelperTools/com.petrbytes.halcyon.helper
 ```
 
 ## Safety
@@ -113,15 +119,15 @@ Changing fan speeds is low risk when done sensibly, but it is not risk free.
 
 ## Building from source
 
-Requirements: macOS 13 Ventura or newer to run; Xcode 15+ (Swift 5.9+) to build.
+Requirements: macOS 14 Sonoma or newer to run; Xcode 15+ (Swift 5.9+) to build.
 It's a Swift Package, so there is no Xcode project to open.
 
 ```sh
-git clone https://github.com/PetrBytes/mac-fan-control.git
-cd mac-fan-control
+git clone https://github.com/PetrBytes/halcyon.git
+cd halcyon
 swift build                    # debug build
 swift test                     # unit tests
-./scripts/build-release.sh     # universal, ad-hoc signed MacFanControl.app → dist/*.dmg, dist/*.zip
+./scripts/build-release.sh     # universal, ad-hoc signed Halcyon.app → dist/*.dmg, dist/*.zip
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.

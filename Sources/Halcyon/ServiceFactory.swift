@@ -3,7 +3,7 @@ import Foundation
 
 /// Chooses which FanService the app uses.
 ///
-/// Normally that's the real `SMCFanService`. Run with `--mock` (or env `MACFANCONTROL_MOCK=1`)
+/// Normally that's the real `SMCFanService`. Run with `--mock` (or env `HALCYON_MOCK=1`)
 /// to use fake fans and sensors instead, which is handy for trying the UI on any Mac without
 /// installing the helper. If the SMC can't be opened at all, the app also falls back to the mock
 /// and says so.
@@ -21,7 +21,7 @@ enum ServiceFactory {
 
     static var mockRequested: Bool {
         CommandLine.arguments.contains("--mock")
-            || ProcessInfo.processInfo.environment["MACFANCONTROL_MOCK"] == "1"
+            || ProcessInfo.processInfo.environment["HALCYON_MOCK"] == "1"
     }
 
     static func make() -> Made {

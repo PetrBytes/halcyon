@@ -40,7 +40,7 @@ final class AppModel: ObservableObject {
 
     private let controller = CurveController()
     private let store: ProfileStore
-    private let io = DispatchQueue(label: "MacFanControl.fan-io", qos: .userInitiated)
+    private let io = DispatchQueue(label: "Halcyon.fan-io", qos: .userInitiated)
     private var loopTask: Task<Void, Never>?
     private var saveTask: Task<Void, Never>?
     private var lastSent: [Int: (command: FanCommand, at: Date)] = [:]

@@ -1,21 +1,21 @@
-// macfancontrol-helper
+// halcyon-helper
 //
 // Two jobs in one binary:
-//   1. `macfancontrol-helper daemon`  run by launchd as root; serves the app.
+//   1. `halcyon-helper daemon`  run by launchd as root; serves the app.
 //   2. debug CLI: `list`, `dump`, `set`, `auto`, `status` for testing on real hardware.
 import Foundation
 import FanControlCore
 
 let usage = """
-macfancontrol-helper: SMC fan helper for MacFanControl
+halcyon-helper: SMC fan helper for Halcyon
 
 Usage:
-  macfancontrol-helper list               Show fans and temperature sensors
-  macfancontrol-helper dump               Show every SMC key, type and raw value (for bug reports)
-  macfancontrol-helper status             Ask the running daemon if it is alive
-  sudo macfancontrol-helper set <fan> <rpm>   Manual RPM directly (no watchdog! run `auto` after)
-  sudo macfancontrol-helper auto [fan]        Return fan(s) to automatic
-  macfancontrol-helper daemon             Run the root daemon (launchd does this)
+  halcyon-helper list               Show fans and temperature sensors
+  halcyon-helper dump               Show every SMC key, type and raw value (for bug reports)
+  halcyon-helper status             Ask the running daemon if it is alive
+  sudo halcyon-helper set <fan> <rpm>   Manual RPM directly (no watchdog! run `auto` after)
+  sudo halcyon-helper auto [fan]        Return fan(s) to automatic
+  halcyon-helper daemon             Run the root daemon (launchd does this)
 """
 
 func fail(_ msg: String) -> Never {
@@ -76,7 +76,7 @@ case "set":
     let fc = FanController(smc: openSMC())
     do {
         try fc.setManual(fan, rpm: rpm)
-        print("Fan \(fan) set to \(Int(rpm)) RPM (clamped to min/max). Run `sudo macfancontrol-helper auto` to undo.")
+        print("Fan \(fan) set to \(Int(rpm)) RPM (clamped to min/max). Run `sudo halcyon-helper auto` to undo.")
         print("Note: on M3+ macOS may take the fan back after a while; the daemon re-applies it, this CLI does not.")
     } catch { fail("Failed: \(error)") }
 

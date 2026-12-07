@@ -2,13 +2,14 @@ name: Build
 
 on:
   push:
-    branches: [main, master]
+    # Every branch, so work in progress gets checked without opening a pull request first.
+    branches: ["**", "!ci-results/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write   # needed to publish releases on tag pushes
+  contents: write   # publish releases on tag pushes, and the ci-results/<branch> summaries
 
 concurrency:
   group: build-${{ github.ref }}
@@ -17,6 +18,9 @@ concurrency:
 jobs:
   build:
     name: Build and test
+    # Branches in this repo are already built by their push event; build pull requests
+    # only when they come from a fork, so each commit costs one macOS run, not two.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -29,13 +33,19 @@ jobs:
           swift --version
 
       - name: Run tests
-        run: swift test
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee test.log
 
       - name: Build and package
         id: build
         env:
           VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
-        run: ./scripts/build-release.sh
+          # Universal for main and releases; Apple Silicon only for work branches (half the time).
+          ARCHS: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'arm64 x86_64' || 'arm64' }}
+        run: |
+          set -o pipefail
+          ./scripts/build-release.sh 2>&1 | tee build.log
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -58,7 +68,7 @@ jobs:
           1. Download the `.dmg`, open it and drag the app into **Applications**.
           2. The app is not notarized by Apple, so the first launch is blocked.
              Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**,
-             or run: `xattr -dr com.apple.quarantine "/Applications/MacFanControl.app"`
+             or run: `xattr -dr com.apple.quarantine "/Applications/Halcyon.app"`
           3. The first time you change a fan speed, enter your admin password to install the fan helper.
 
           See the README for details and safety notes. `SHA256SUMS.txt` lists checksums.
@@ -68,3 +78,34 @@ jobs:
           else
             gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --generate-notes $PRERELEASE
           fi
+
+      # A one-commit branch, ci-results/<branch>, with the outcome and the compiler's errors,
+      # so results can be read with plain `git fetch` (no GitHub CLI or browser needed).
+      - name: Publish result summary
+        if: always() && github.event_name == 'push' && github.ref_type == 'branch'
+        env:
+          STATUS: ${{ job.status }}
+          BRANCH: ${{ github.ref_name }}
+          TOKEN: ${{ github.token }}
+        run: |
+          OUT="$RUNNER_TEMP/ci-results"
+          rm -rf "$OUT" && mkdir -p "$OUT" && cd "$OUT"
+          {
+            echo "status: $STATUS"
+            echo "branch: $BRANCH"
+            echo "commit: $GITHUB_SHA"
+            echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > summary.txt
+          for name in test build; do
+            log="$GITHUB_WORKSPACE/$name.log"
+            [ -f "$log" ] || continue
+            grep -nE "error:|failed|FAILED|fatal|Fatal" "$log" | head -n 400 > "$name-errors.txt" || true
+            grep -nE "warning:" "$log" | sort -u -t: -k2 | head -n 200 > "$name-warnings.txt" || true
+            tail -n 300 "$log" > "$name-tail.txt"
+          done
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "CI $STATUS: $BRANCH @ ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ci-results/$BRANCH"

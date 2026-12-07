@@ -32,7 +32,7 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "fanblades.fill").foregroundStyle(Color.accentColor)
-                Text("Mac Fan Control").font(.headline)
+                Text("Halcyon").font(.headline)
                 Spacer()
                 if model.isMock { Tag(text: "DEMO", tint: .orange) }
             }

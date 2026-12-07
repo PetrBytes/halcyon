@@ -77,8 +77,8 @@ struct MainWindow: View {
 @MainActor
 final class Navigator: ObservableObject {
     @Published var page: MainWindow.Page = MainWindow.Page.allCases.first {
-        // MACFANCONTROL_START_PAGE=curves opens a given page first (handy for screenshots).
-        $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["MACFANCONTROL_START_PAGE"]
+        // HALCYON_START_PAGE=curves opens a given page first (handy for screenshots).
+        $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["HALCYON_START_PAGE"]
     } ?? .fans
 
     /// Switches page without any animation.
@@ -154,7 +154,7 @@ struct UpdateBanner: View {
         switch updater.state {
         case .available(let r):
             HStack {
-                Label("Mac Fan Control \(r.version) is available (you have \(updater.currentVersion)).",
+                Label("Halcyon \(r.version) is available (you have \(updater.currentVersion)).",
                       systemImage: "arrow.down.circle")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Link("What's new", destination: r.pageURL)

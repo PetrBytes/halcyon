@@ -15,7 +15,7 @@ import Foundation
 /// No HTTP cache is kept (ephemeral URLSession) and leftover downloads are deleted at launch.
 @MainActor
 final class Updater: ObservableObject {
-    static let repo = "PetrBytes/mac-fan-control"
+    static let repo = "PetrBytes/halcyon"
     static let autoCheckKey = "checkForUpdatesAutomatically"
     static let lastCheckKey = "lastUpdateCheck"
 
@@ -44,13 +44,13 @@ final class Updater: ObservableObject {
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral   // nothing written to disk
         c.timeoutIntervalForRequest = 20
-        c.httpAdditionalHeaders = ["Accept": "application/vnd.github+json", "User-Agent": "MacFanControl-Updater"]
+        c.httpAdditionalHeaders = ["Accept": "application/vnd.github+json", "User-Agent": "Halcyon-Updater"]
         return URLSession(configuration: c)
     }()
 
     nonisolated static var updatesDirectory: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let id = Bundle.main.bundleIdentifier ?? "com.petrbytes.macfancontrol"
+        let id = Bundle.main.bundleIdentifier ?? "com.petrbytes.halcyon"
         return caches.appendingPathComponent(id).appendingPathComponent("Updates")
     }
 
@@ -61,7 +61,7 @@ final class Updater: ObservableObject {
     static func cleanUpCaches() {
         let fm = FileManager.default
         let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let id = Bundle.main.bundleIdentifier ?? "com.petrbytes.macfancontrol"
+        let id = Bundle.main.bundleIdentifier ?? "com.petrbytes.halcyon"
         // Our whole cache folder is disposable: update downloads, URLCache, WebKit leftovers.
         try? fm.removeItem(at: caches.appendingPathComponent(id))
         URLCache.shared.removeAllCachedResponses()
@@ -121,7 +121,7 @@ final class Updater: ObservableObject {
         guard code == 200 else { throw UpdateError("GitHub answered \(code)") }
         let r = try JSONDecoder().decode(APIRelease.self, from: data)
         guard !r.draft, !r.prerelease,
-              let zip = r.assets.first(where: { $0.name.hasPrefix("MacFanControl-") && $0.name.hasSuffix(".zip") })
+              let zip = r.assets.first(where: { $0.name.hasPrefix("Halcyon-") && $0.name.hasSuffix(".zip") })
         else { return nil }
         let sums = r.assets.first { $0.name == "SHA256SUMS.txt" }
         let version = r.tag_name.hasPrefix("v") ? String(r.tag_name.dropFirst()) : r.tag_name
@@ -182,7 +182,7 @@ final class Updater: ObservableObject {
         let unpacked = dir.appendingPathComponent("unpacked")
         try run("/usr/bin/ditto", ["-x", "-k", zip.path, unpacked.path])
         try? fm.removeItem(at: zip)
-        let app = unpacked.appendingPathComponent("MacFanControl.app")
+        let app = unpacked.appendingPathComponent("Halcyon.app")
         guard fm.fileExists(atPath: app.path) else { throw UpdateError("the download has no app inside") }
         // Files downloaded by the app itself aren't quarantined, but clear it to be sure.
         _ = try? run("/usr/bin/xattr", ["-cr", app.path])

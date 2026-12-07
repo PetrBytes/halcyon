@@ -92,7 +92,7 @@ struct SettingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button("Send Test") {
-                            TemperatureAlerts.post(title: "Mac Fan Control", body: "Temperature alerts are working.")
+                            TemperatureAlerts.post(title: "Halcyon", body: "Temperature alerts are working.")
                         }
                         .controlSize(.small)
                     }
@@ -129,7 +129,7 @@ struct SettingsView: View {
                     .disabled(!showMenuBarIcon)
                 Toggle("Hide from the Dock", isOn: $hideFromDock)
                 if !showMenuBarIcon && hideFromDock {
-                    Label("Mac Fan Control will keep running in the background with no icons. To get back here, open it again from Applications, Spotlight or Launchpad.",
+                    Label("Halcyon will keep running in the background with no icons. To get back here, open it again from Applications, Spotlight or Launchpad.",
                           systemImage: "info.circle")
                         .font(.caption).foregroundStyle(.orange)
                 } else {
@@ -159,7 +159,7 @@ struct SettingsView: View {
                             .disabled(model.helperBusy)
                     }
                 }
-                Text("Profiles are saved in ~/Library/Application Support/MacFanControl/profiles.json")
+                Text("Profiles are saved in ~/Library/Application Support/Halcyon/profiles.json")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
@@ -190,7 +190,7 @@ struct SettingsView: View {
 
     private func refreshLoginItemMessage() {
         if LaunchAtLogin.needsApproval {
-            loginItemMessage = "macOS needs you to allow Mac Fan Control in System Settings › Login Items."
+            loginItemMessage = "macOS needs you to allow Halcyon in System Settings › Login Items."
         } else if loginItemMessage?.hasPrefix("Couldn't") != true {
             loginItemMessage = nil
         }

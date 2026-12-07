@@ -1,6 +1,6 @@
 # Architecture
 
-MacFanControl is a Swift Package (no Xcode project needed). Build with
+Halcyon is a Swift Package (no Xcode project needed). Build with
 `swift build -c release`; the scripts in `scripts/` assemble the `.app`.
 
 ## Targets
@@ -8,8 +8,8 @@ MacFanControl is a Swift Package (no Xcode project needed). Build with
 | Target | Kind | What it is |
 |---|---|---|
 | `FanControlCore` | library | Models (`Sensor`, `Fan`), the `FanService` protocol, SMC access via IOKit, helper client, `MockFanService`. |
-| `MacFanControl` | executable | The SwiftUI menu bar app: fan list, curve editor, profiles. Talks only to `FanService`. |
-| `FanControlHelper` (product `macfancontrol-helper`) | executable | Runs as root under launchd and performs SMC **writes**. Doubles as a debug CLI. |
+| `Halcyon` | executable | The SwiftUI menu bar app: fan list, curve editor, profiles. Talks only to `FanService`. |
+| `FanControlHelper` (product `halcyon-helper`) | executable | Runs as root under launchd and performs SMC **writes**. Doubles as a debug CLI. |
 
 Think of `FanService` like a Java interface: the UI is written against it, and
 there are two implementations, the real one (`SMCFanService`) and a fake
@@ -24,11 +24,11 @@ use a plain launchd daemon:
 
 1. The app asks for the admin password once (standard macOS dialog) and runs an
    install script that copies the helper to
-   `/Library/PrivilegedHelperTools/com.petrbytes.macfancontrol.helper` and its
-   plist to `/Library/LaunchDaemons/com.petrbytes.macfancontrol.helper.plist`.
+   `/Library/PrivilegedHelperTools/com.petrbytes.halcyon.helper` and its
+   plist to `/Library/LaunchDaemons/com.petrbytes.halcyon.helper.plist`.
 2. launchd starts the helper as root at boot.
 3. The app connects to the helper over a Unix domain socket at
-   `/var/run/com.petrbytes.macfancontrol.helper.sock` and sends one JSON object
+   `/var/run/com.petrbytes.halcyon.helper.sock` and sends one JSON object
    per line (see `HelperProtocol.swift`).
 
 ## Safety rules in the helper
@@ -45,10 +45,10 @@ use a plain launchd daemon:
 ## App bundle layout (produced by scripts/)
 
 ```
-MacFanControl.app/Contents/
-  Info.plist                      (bundle id com.petrbytes.macfancontrol, LSUIElement = YES)
-  MacOS/MacFanControl             (app executable)
-  Resources/macfancontrol-helper  (helper executable, copied at install time)
-  Resources/com.petrbytes.macfancontrol.helper.plist (launchd plist template)
+Halcyon.app/Contents/
+  Info.plist                      (bundle id com.petrbytes.halcyon, LSUIElement = YES)
+  MacOS/Halcyon             (app executable)
+  Resources/halcyon-helper  (helper executable, copied at install time)
+  Resources/com.petrbytes.halcyon.helper.plist (launchd plist template)
   Resources/install-helper.sh, Resources/uninstall-helper.sh
 ```

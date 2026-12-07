@@ -6,12 +6,17 @@ import SwiftUI
 ///  - a menu bar item (can be hidden in Settings) with a compact status popover,
 ///  - the main window with the full fan / curve / sensor / settings UI.
 @main
-struct MacFanControlApp: App {
+struct HalcyonApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreferences.showMenuBarIconKey) private var showMenuBarIcon = true
 
+    init() {
+        // Before any view reads a preference: bring settings over from MacFanControl.
+        LegacyMigration.run()
+    }
+
     var body: some Scene {
-        Window("Mac Fan Control", id: MainWindow.sceneID) {
+        Window("Halcyon", id: MainWindow.sceneID) {
             MainWindow(nav: appDelegate.nav)
                 .environmentObject(appDelegate.model)
         }

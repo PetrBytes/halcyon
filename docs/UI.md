@@ -4,7 +4,7 @@
 
 - `FanControlEngine` (library, pure Swift, unit tested): curves, mixing, hysteresis,
   smoothing, profiles and the JSON store. It knows nothing about SwiftUI or the SMC.
-- `MacFanControl` (executable): the SwiftUI menu bar app. It reads hardware through
+- `Halcyon` (executable): the SwiftUI menu bar app. It reads hardware through
   `FanService` (from `FanControlCore`), runs `CurveController` once per update, and sends the
   resulting commands back to the service.
 
@@ -30,17 +30,17 @@ On quit the app calls `setAllAuto()`.
 
 ## Files
 
-- Profiles: `~/Library/Application Support/MacFanControl/profiles.json` (written 0.5 s after
+- Profiles: `~/Library/Application Support/Halcyon/profiles.json` (written 0.5 s after
   the last change). Single profiles can be exported/imported as JSON from Settings.
 - App preferences (show window at launch, RPM in menu bar): `UserDefaults`.
 - Open at login uses `SMAppService.mainApp` (macOS 13+).
 
 ## Trying the UI without hardware
 
-Run with `--mock` or `MACFANCONTROL_MOCK=1` to use `MockFanService`:
+Run with `--mock` or `HALCYON_MOCK=1` to use `MockFanService`:
 
 ```sh
-swift run MacFanControl --mock
+swift run Halcyon --mock
 ```
 
 ## Screenshots (demo mode)

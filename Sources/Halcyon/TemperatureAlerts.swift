@@ -36,7 +36,7 @@ final class TemperatureAlerts {
         let center = UNUserNotificationCenter.current()
         do {
             let ok = try await center.requestAuthorization(options: [.alert, .sound])
-            return ok ? nil : "Notifications are turned off for Mac Fan Control. Turn them on in System Settings › Notifications."
+            return ok ? nil : "Notifications are turned off for Halcyon. Turn them on in System Settings › Notifications."
         } catch {
             return "macOS didn't allow notifications: \(error.localizedDescription)"
         }
