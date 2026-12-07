@@ -844,8 +844,6 @@ void Pages::link(Ui& ui, float x, float& y, float w) {
     }
     default: {
         bool done = link_.pair == Pair::Done, failed = link_.pair == Pair::Failed;
-        Rect c{x, y, w, 76};
-        ui.card(c);
         std::wstring title = L"Add a Mac", detail = L"Takes a minute and only has to be done once for each Mac.";
         Color tint = theme::accent;
         const wchar_t* icon = glyph::link;
@@ -860,10 +858,15 @@ void Pages::link(Ui& ui, float x, float& y, float w) {
             tint = theme::orange;
             icon = glyph::info;
         }
-        ui.tile({c.x + 18, c.y + 20, 36, 36}, icon, tint);
-        g.text(title, {c.x + 68, c.y + 17, c.w - 250, 22}, theme::text, Font::Strong);
-        g.text(detail, {c.x + 68, c.y + 39, c.w - 250, 20}, theme::text_dim, Font::Caption);
-        if (ui.button("pair:open", {c.right() - 18 - 140, c.y + 21, 140, 34}, done ? L"Pair another" : L"Pair a Mac",
+        // The detail wraps in a narrow window (a failure note can be long), and the card grows.
+        const float text_w = w - 68 - 16 - 140 - 18;
+        const float detail_h = g.text_height(detail, Font::Caption, text_w);
+        Rect c{x, y, w, std::max(76.0f, 39 + detail_h + 17)};
+        ui.card(c);
+        ui.tile({c.x + 18, c.y + (c.h - 36) / 2, 36, 36}, icon, tint);
+        g.text(title, {c.x + 68, c.y + 17, text_w, 22}, theme::text, Font::Strong);
+        g.text(detail, {c.x + 68, c.y + 39, text_w, detail_h + 4}, theme::text_dim, Font::Caption, Align::Left, true);
+        if (ui.button("pair:open", {c.right() - 18 - 140, c.y + (c.h - 34) / 2, 140, 34}, done ? L"Pair another" : L"Pair a Mac",
                       ButtonKind::Primary))
             hub_.server.open_pairing();
         y += c.h + gap;
@@ -1070,7 +1073,9 @@ void Pages::draw_main(Ui& ui, float width, float height) {
                      : macs_.empty() ? std::wstring(L"No Mac paired") : std::wstring(L"Waiting for your Mac"),
            {foot.x + 32, foot.y + 27, foot.w - 40, 18}, theme::text_dim, Font::Caption);
 
-    const float x = side + 32, w = std::min(width - side - 64, 960.0f);
+    // One column up to 960 wide; on a wide screen it sits in the middle of the space.
+    const float w = std::min(width - side - 64, 960.0f);
+    const float x = side + 32 + std::max(0.0f, (width - side - 64 - w) / 2);
     const wchar_t* title = L"";
     std::wstring subtitle;
     switch (page) {
