@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 
 /// The app's small design system: one place for spacing, corner radii, card surfaces,
@@ -43,17 +44,37 @@ struct CardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(
-                // No drop shadow on purpose: blurred shadows are re-rasterized on the CPU every
-                // time live numbers animate. A fill + hairline border gives the same lift for free.
-                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                    .fill(hovering ? Theme.cardHoverFill : Theme.cardFill)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-                    .strokeBorder(hovering ? Color.accentColor.opacity(0.25) : Theme.border, lineWidth: 1)
-            )
+            // No drop shadow on purpose: blurred shadows are re-rasterized on the CPU every
+            // time live numbers change. A fill and a fine edge give the same lift for free.
+            .background(CardSurface(hovering: hovering))
             .onHover { h in withAnimation(Theme.hoverAnimation) { hovering = h } }
+    }
+}
+
+/// The fill and edge of a card. Under the Halcyon theme it is a faint sheet of glass with a lit
+/// top edge; otherwise the plain card fill and a hairline.
+struct CardSurface: View {
+    var cornerRadius: CGFloat = Theme.radius
+    var hovering = false
+    @Environment(\.branded) private var branded
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if branded {
+            shape
+                .fill(LinearGradient(colors: [Color.white.opacity(hovering ? 0.10 : 0.075),
+                                              Color.white.opacity(hovering ? 0.055 : 0.035)],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay(shape.strokeBorder(
+                    hovering ? AnyShapeStyle(Color.accentColor.opacity(0.5))
+                             : AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.17), Color.white.opacity(0.045)],
+                                                            startPoint: .top, endPoint: .bottom)),
+                    lineWidth: 1))
+        } else {
+            shape
+                .fill(hovering ? Theme.cardHoverFill : Theme.cardFill)
+                .overlay(shape.strokeBorder(hovering ? Color.accentColor.opacity(0.25) : Theme.border, lineWidth: 1))
+        }
     }
 }
 
@@ -102,15 +123,16 @@ struct PremiumButtonStyle: ButtonStyle {
         let kind: Kind
         @Environment(\.isEnabled) private var enabled
         @Environment(\.controlSize) private var controlSize
+        @Environment(\.branded) private var branded
         @State private var hovering = false
 
         var body: some View {
             let pressed = configuration.isPressed
             let role = configuration.role == .destructive ? Kind.destructive : kind
             configuration.label
-                .font(controlSize == .small ? .callout : .body)
-                .padding(.horizontal, role == .plain ? 6 : 12)
-                .padding(.vertical, controlSize == .small ? 3 : 5)
+                .font(controlSize == .small ? .callout : controlSize == .large ? .body.weight(.semibold) : .body)
+                .padding(.horizontal, role == .plain ? 6 : controlSize == .large ? 18 : 12)
+                .padding(.vertical, controlSize == .small ? 3 : controlSize == .large ? 9 : 5)
                 .foregroundStyle(foreground(role))
                 .background(
                     RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
@@ -118,7 +140,7 @@ struct PremiumButtonStyle: ButtonStyle {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
-                        .strokeBorder(role == .standard ? Theme.border : .clear, lineWidth: 1)
+                        .strokeBorder(edge(role), lineWidth: role == .prominent ? 0.5 : 1)
                 )
                 .scaleEffect(pressed ? 0.97 : 1)
                 .opacity(enabled ? 1 : 0.45)
@@ -135,16 +157,32 @@ struct PremiumButtonStyle: ButtonStyle {
             }
         }
 
-        private func fill(_ k: Kind, pressed: Bool) -> Color {
+        private func fill(_ k: Kind, pressed: Bool) -> AnyShapeStyle {
             switch k {
             case .prominent:
-                return Color.accentColor.opacity(pressed ? 0.75 : hovering ? 0.9 : 1)
+                // The Halcyon theme's call to action is the kingfisher's orange.
+                let opacity = pressed ? 0.75 : hovering ? 0.9 : 1
+                return branded
+                    ? AnyShapeStyle(LinearGradient(colors: [Brand.ember.opacity(opacity), Brand.flame.opacity(opacity)],
+                                                   startPoint: .top, endPoint: .bottom))
+                    : AnyShapeStyle(Color.accentColor.opacity(opacity))
             case .destructive:
-                return Color.red.opacity(pressed ? 0.2 : hovering ? 0.12 : 0.06)
+                return AnyShapeStyle(Color.red.opacity(pressed ? 0.2 : hovering ? 0.12 : 0.06))
             case .standard:
-                return pressed ? Theme.pressFill : hovering ? Theme.hoverFill.opacity(1.6) : Theme.hoverFill.opacity(0.6)
+                return AnyShapeStyle(pressed ? Theme.pressFill : hovering ? Theme.hoverFill.opacity(1.6) : Theme.hoverFill.opacity(0.6))
             case .plain:
-                return pressed ? Theme.pressFill : hovering ? Theme.hoverFill : .clear
+                return AnyShapeStyle(pressed ? Theme.pressFill : hovering ? Theme.hoverFill : .clear)
+            }
+        }
+
+        private func edge(_ k: Kind) -> AnyShapeStyle {
+            switch k {
+            case .standard: return AnyShapeStyle(Theme.border)
+            // A lit top edge makes the orange read as a raised button.
+            case .prominent where branded:
+                return AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0.05)],
+                                                    startPoint: .top, endPoint: .bottom))
+            default: return AnyShapeStyle(Color.clear)
             }
         }
     }
@@ -207,23 +245,25 @@ struct PillPicker<Value: Hashable>: View {
     }
 }
 
-/// A slim rounded meter with an accent gradient, used for fan speed.
+/// A slim rounded meter with an accent gradient, used for fan speed. Under the Halcyon theme
+/// an untinted meter runs from wing blue to cyan.
 struct MeterBar: View {
     var fraction: Double
-    var tint: Color = .accentColor
+    var tint: Color?
+    @Environment(\.branded) private var branded
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(0, min(1, fraction)) * geo.size.width)
-            }
-        }
-        .frame(height: 6)
+        Capsule().fill(Color.primary.opacity(0.08))
+            .overlay(MeterFill(fraction: fraction, minimumWidth: 0).fill(gradient))
+            .frame(height: 6)
         // No animation: values update every second, and a 0.4 s ease on each update kept
         // the window redrawing at display rate almost half the time.
+    }
+
+    private var gradient: LinearGradient {
+        if tint == nil, branded { return Brand.meterGradient }
+        let color = tint ?? .accentColor
+        return LinearGradient(colors: [color.opacity(0.75), color], startPoint: .leading, endPoint: .trailing)
     }
 }
 
@@ -241,15 +281,20 @@ struct Tag: View {
     }
 }
 
-/// Page header: big title plus an optional subtitle, used at the top of each page.
+/// Page header: the page's icon chip, a big title and an optional subtitle, at the top of each
+/// main window page. The icon comes from the page (`pageSymbol`).
 struct PageHeader: View {
     let title: String
     var subtitle: String?
+    @Environment(\.pageSymbol) private var symbol
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 22, weight: .semibold, design: .rounded))
-            if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
+        HStack(alignment: .center, spacing: 14) {
+            if let symbol { IconChip(symbol: symbol, size: 46) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 26, weight: .bold, design: .rounded))
+                if let subtitle { Text(subtitle).font(.callout).foregroundStyle(.secondary) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

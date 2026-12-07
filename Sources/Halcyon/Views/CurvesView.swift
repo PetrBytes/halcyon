@@ -23,6 +23,7 @@ struct CurvesView: View {
                     .hoverHighlight(inset: -4)
                     .tag(c.id)
                 }
+                .seeThroughUnderBrand()
                 Divider()
                 HStack {
                     Button { selected = model.addCurve() } label: { Image(systemName: "plus") }
@@ -43,10 +44,20 @@ struct CurvesView: View {
 
             if let id = selected, model.activeProfile.curves.contains(where: { $0.id == id }) {
                 CurveDetailView(curveID: id).id(id)
+            } else if model.activeProfile.curves.isEmpty {
+                ScrollView {
+                    HeroState(art: .symbol("chart.xyaxis.line"), title: "Shape your own fan curve",
+                              message: "Tell each fan how fast to spin at each temperature: quiet when the Mac is cool, full speed only when it needs it.") {
+                        Button("Create a Curve") { selected = model.addCurve() }
+                            .buttonStyle(.prominentPremium)
+                    }
+                    .padding(Theme.pagePadding)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 10) {
                     Image(systemName: "chart.xyaxis.line").font(.largeTitle).foregroundStyle(.secondary)
-                    Text("Select or add a curve").foregroundStyle(.secondary)
+                    Text("Select a curve").foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

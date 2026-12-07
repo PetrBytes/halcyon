@@ -71,6 +71,9 @@ final class DiscordTests: XCTestCase {
         XCTAssertEqual(Discord.statusLabel(in: #""StatusLabel"={ "label"="•" }"#), "•")
         XCTAssertNil(Discord.statusLabel(in: #""StatusLabel"={ "label"="" }"#))
         XCTAssertNil(Discord.statusLabel(in: ""))
+        XCTAssertEqual(Discord.statusLabel(in: #""StatusLabel" = { "label" = "11" }"#), "11")
+        XCTAssertEqual(Discord.asn(in: #"ASN:0x0-0x1d01d: "Discord""#), "ASN:0x0-0x1d01d:")
+        XCTAssertNil(Discord.asn(in: ""))
     }
 
     func testSplitsNotificationTitles() {

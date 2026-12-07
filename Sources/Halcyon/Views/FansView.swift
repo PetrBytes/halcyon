@@ -13,6 +13,7 @@ struct FansView: View {
                     PageHeader(title: "Fans", subtitle: subtitle)
                     BoostButton(compact: true)
                 }
+                FansTemperatureStrip()
                 if model.fans.isEmpty {
                     Text("No fans found on this Mac.").foregroundStyle(.secondary).padding(.top, 40)
                 }
@@ -29,6 +30,35 @@ struct FansView: View {
         let manual = model.fans.filter(\.isManual).count
         if model.fans.isEmpty { return "" }
         return manual == 0 ? "macOS is controlling every fan" : "\(manual) of \(model.fans.count) fans under your control"
+    }
+}
+
+/// The top of the Fans page: the temperatures the fans answer to, big enough to read from
+/// across the room.
+private struct FansTemperatureStrip: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            tile("CPU", symbol: "cpu", celsius: model.sensor(id: "virtual.cpu.max")?.celsius)
+            tile("GPU", symbol: "rectangle.3.group", celsius: model.sensor(id: "virtual.gpu.max")?.celsius)
+            tile("Hottest", symbol: "flame", celsius: model.sensor(id: "virtual.all.max")?.celsius)
+        }
+    }
+
+    private func tile(_ title: String, symbol: String, celsius: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: symbol)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(Format.temp(celsius))
+                .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(celsius.map(temperatureColor) ?? Color.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(CardSurface())
+        .accessibilityElement(children: .combine)
     }
 }
 

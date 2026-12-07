@@ -71,18 +71,27 @@ enum PanelTab: String, CaseIterable, Identifiable {
 /// with Settings and Quit at the bottom.
 ///
 /// Cost control: only the selected tab exists, and its monitors sample only while the panel
-/// is actually on screen (`panelActive`), so a closed panel uses no CPU at all.
+/// is open (`PanelPresence`), so a closed panel uses no CPU at all. It counts as open for
+/// `linger` after closing, so opening it again right away (or clicking the menu bar icon over
+/// and over) doesn't restart every monitor and redraw the tab from empty each time.
+///
+/// SwiftUI builds this view at launch, long before the panel first opens, keeps it after the
+/// panel closes, and doesn't update it while closed. So the open state comes from the window
+/// itself (`WindowVisibilityReader`) and goes straight to the model and the monitors.
 struct MenuBarPanel: View {
+    static let linger: Duration = .seconds(2)
+    /// The panel's window is on screen right now (no linger). For the debug scenarios.
+    @MainActor static private(set) var isOnScreen = false
+
     /// Not observed on purpose: the panel frame shouldn't re-render on every fan update.
     let model: AppModel
     @AppStorage(PanelTab.selectedKey) private var selectedRaw = PanelTab.fans.rawValue
     @AppStorage("panel.tab.system.shown") private var showSystemTab = true
     @AppStorage("panel.tab.disks.shown") private var showDisksTab = true
     @AppStorage("panel.tab.awake.shown") private var showAwakeTab = true
-    @State private var appeared = false
-    @State private var windowVisible = false
-    @State private var visibilityKnown = false
     @State private var contentHeight: CGFloat = 320
+    @Environment(\.branded) private var branded
+    @State private var closing: Task<Void, Never>?
 
     private var tabs: [PanelTab] {
         PanelTab.allCases.filter { tab in
@@ -99,9 +108,6 @@ struct MenuBarPanel: View {
         let tab = PanelTab(rawValue: selectedRaw) ?? .fans
         return tabs.contains(tab) ? tab : .fans
     }
-
-    /// On screen right now. Falls back to appear/disappear if window visibility can't be read.
-    private var active: Bool { appeared && (visibilityKnown ? windowVisible : true) }
 
     private var maxScrollHeight: CGFloat {
         max(280, (NSScreen.main?.visibleFrame.height ?? 900) - 200)
@@ -139,19 +145,30 @@ struct MenuBarPanel: View {
         }
         .padding(12)
         .frame(width: 344)
+        // The Halcyon theme's night sky, with the stars kept still: the panel opens and closes
+        // too often for anything in it to move.
+        .background { if branded { Backdrop(twinkle: false) } }
         .buttonStyle(.premium)
-        .environment(\.panelActive, active)
-        .background(WindowVisibilityReader { visible in
-            windowVisible = visible
-            if visible { visibilityKnown = true }
+        .background(WindowVisibilityReader(instant: true) { visible in
+            Self.isOnScreen = visible
+            DebugHooks.log("menu bar panel \(visible ? "on screen" : "off screen")")
+            closing?.cancel()
+            closing = nil
+            if visible {
+                setOpen(true)
+            } else if PanelPresence.isOpen {
+                closing = Task { @MainActor in
+                    try? await Task.sleep(for: Self.linger)
+                    guard !Task.isCancelled else { return }
+                    setOpen(false)
+                }
+            }
         })
-        .onAppear { appeared = true }
-        .onDisappear { appeared = false }
-        .onChange(of: active, initial: true) { _, isActive in
-            model.popoverVisible = isActive
-            if !isActive { AppIconCache.clear() }
-        }
-        .capturesOpenWindow()
+    }
+
+    private func setOpen(_ open: Bool) {
+        PanelPresence.set(open)
+        model.popoverVisible = open
     }
 }
 

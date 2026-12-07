@@ -149,29 +149,52 @@ enum Discord {
     }
 
     /// The app's Dock badge, read from LaunchServices with `lsappinfo` (no permission needed).
+    ///
+    /// `lsappinfo info` wants the app's ASN or its name, not a bundle id, so the ASN comes from
+    /// `lsappinfo find bundleid=…` first; the app's name is the fallback.
     static func badge(bundleID: String) -> String? {
+        var specifiers: [String] = []
+        if let asn = asn(in: run(["find", "bundleid=\(bundleID)"])) { specifiers.append(asn) }
+        if let name = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName {
+            specifiers.append(name)
+        }
+        specifiers.append(bundleID)
+        for specifier in specifiers {
+            let output = run(["info", "-only", "StatusLabel", specifier])
+            if output.contains("StatusLabel") { return statusLabel(in: output) }
+        }
+        return nil
+    }
+
+    private static func run(_ arguments: [String]) -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/lsappinfo")
-        process.arguments = ["info", "-only", "StatusLabel", bundleID]
+        process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
         } catch {
-            return nil
+            return ""
         }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return statusLabel(in: String(decoding: data, as: UTF8.self))
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// `ASN:0x0-0x1d01d:` → "ASN:0x0-0x1d01d:" (the first one `lsappinfo find` lists).
+    static func asn(in output: String) -> String? {
+        guard let start = output.range(of: "ASN:0x") else { return nil }
+        let rest = output[start.lowerBound...]
+        let token = rest.prefix { !$0.isWhitespace && $0 != "," && $0 != "\"" }
+        return token.count > 6 ? String(token) : nil
     }
 
     /// `"StatusLabel"={ "label"="3" }` → "3". Nil when there's no badge.
     static func statusLabel(in output: String) -> String? {
-        guard let key = output.range(of: "\"label\"=\"") else { return nil }
-        let rest = output[key.upperBound...]
-        guard let end = rest.firstIndex(of: "\"") else { return nil }
-        let label = rest[..<end].trimmingCharacters(in: .whitespaces)
+        guard let match = output.firstMatch(of: #/"label"\s*=\s*"([^"]*)"/#) else { return nil }
+        let label = String(match.1).trimmingCharacters(in: .whitespaces)
         return label.isEmpty ? nil : label
     }
 }

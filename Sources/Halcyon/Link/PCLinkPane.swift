@@ -1,3 +1,4 @@
+import AppKit
 import HalcyonLink
 import SwiftUI
 
@@ -10,6 +11,18 @@ struct PCLinkPane: View {
     var body: some View {
         SettingsPage(title: "PC Link",
                      subtitle: "Watch and control a Windows PC from your Mac: its temperatures, usage, processes and sound.") {
+            if link.pcs.isEmpty {
+                HeroState(art: .symbol("pc"), title: "Bring your PC along",
+                          message: "Pair a Windows PC running Halcyon Link to see its temperatures, usage and apps here and turn its volume up or down. End-to-end encrypted, and it never leaves your network.") {
+                    Button("Pair a PC…") { WindowRouter.open(RemotePCWindow.sceneID) }
+                        .buttonStyle(.prominentPremium)
+                    Button("How It Works") {
+                        if let url = URL(string: "https://github.com/PetrBytes/halcyon/blob/main/docs/PC_LINK.md") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+            }
             SettingsCard(title: "Windows PC",
                          footer: "Install Halcyon Link on the PC, then pair it from the Remote PC window with the code it shows. Everything between the two is end-to-end encrypted and stays on your network. Halcyon only connects while a PC view or widget is on screen.") {
                 SettingsRow(symbol: "pc", title: "Remote PC", subtitle: status) {

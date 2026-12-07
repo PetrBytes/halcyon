@@ -9,10 +9,15 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 - **Never copy other apps.** Vorssaint and Macs Fan Control were references for features and
   layout only. Don't copy their code, icons, images, strings or names.
 - **Stay light.** Nothing samples while nobody is looking: monitors run only while a view that
-  shows them is on screen (`.task { await X.shared.demand() }`, `PanelKit.sampling`, the
-  panel's `panelActive`). New features must cost nothing while off.
+  shows them is on screen (`.task { await X.shared.demand() }`, and in the menu bar panel
+  `.sampling(_:)`, which follows `PanelPresence`). New features must cost nothing while off.
+  Live numbers refresh on one shared heartbeat, every 2 s by default (`LivePace`, Settings ›
+  General); count a monitor's interval in heartbeats, and publish only changes the eye can see.
 - **Fail safe with fans.** Every path that can't control a fan hands it back to macOS (Auto).
   The helper does the same on its own (see docs/ARCHITECTURE.md).
+- **Keep the look.** The default Halcyon theme is the brand (docs/UI.md, "The look"): orange
+  only for a page's main action, wing blue for the rest. Anything that moves must be cheap,
+  stop when its window isn't in front, and respect Reduce Motion.
 - Plain, short UI text in sentence case. No telemetry.
 
 ## Building and testing
@@ -35,6 +40,13 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
     reopen and migration checks. They land in `ci-results/<branch>/shots/`.
   - `[ui]` runs `scripts/ui-snapshot.sh`: the app writes down its own view tree and
     accessibility tree (`ui-snapshot/`). Use it for layout bugs that screenshots can't explain.
+  - `[perf]` runs `scripts/ci-perf.sh`: a fixed timeline (idle, HUD shown, HUD toggled every
+    0.25 s, menu bar panel opened and closed every 0.3 s) with the CPU use of Halcyon, Control
+    Center and the WindowServer per phase (`perf/cpu.txt`), what the app thinks is on screen at
+    the end of each phase (`perf/app-cpu.log`), and a `sample` call graph of each phase played
+    in a launch of its own, with Halcyon's frames named (`perf/sample-*.txt`), and whether the
+    HUD's dropped panels really go (`perf/hud-panels.txt`). It ends with the main window in
+    front, stars twinkling and then still. Compare before and after a change.
 - Changes only under `docs/`, `windows/` or `*.md` don't start the macOS build.
 - Debug hooks for screenshots live in `Sources/Halcyon/DebugHooks.swift`
   (`HALCYON_DEBUG_*` environment variables), plus `HALCYON_MOCK=1` and `HALCYON_START_PAGE`.
@@ -73,9 +85,25 @@ and a row in Settings › Menu Bar. Adding a widget: implement `HUDWidget` and r
   any view can list them.
 - Two targets merged into one module can clash on type names (it happened with `Sparkline`).
   Prefix feature-specific views (`PCSparkline`).
-- A `MenuBarExtra` label shows one image and one text; extra views are dropped.
+- The menu bar icon shows one image and one text (`StatusItemController.updateButton`), and
+  changes them only when the shown text does.
 - macOS 26 puts icons that don't fill the standard squircle inside a grey frame. The icon
   keeps the 824 pt body on the 1024 canvas with no outside shadow.
+- **CPU when toggling (v0.2.1).** Icons from `NSWorkspace.icon(forFile:)` ask the icon
+  service for pixels, over a blocking round trip, every time SwiftUI draws them: in a list
+  that refreshes, draw them once with `NSImage.bitmap(points:)` (HUDKit). An implicit
+  `.animation` on a value that changes every second redraws the window at the display's
+  refresh rate; live numbers and meters don't animate. Every menu bar item change is work
+  for Control Center too, so `MenuBarState` changes the text only on real moves. The HUD keeps
+  its panels for two seconds after hiding and the menu bar panel stays active two seconds
+  after closing, so pressing a shortcut or clicking the icon over and over reuses them.
+  The menu bar icon and panel are plain AppKit (`Panel/StatusItemController.swift`), not
+  `MenuBarExtra`, which rebuilt and laid out its window on every click: the panel is made once
+  and only ordered in and out. Its views live on while it's closed, so state, environment
+  values and `onChange` in there can't stop anything on close. The panel's open state comes from its window (`WindowVisibilityReader`)
+  and goes straight to `AppModel.popoverVisible` and `PanelPresence`. When any of the model's
+  visibility flags is wrongly on, every view that reads the model (the hidden main window too)
+  redraws each second; `[perf]` runs log the flags at each phase.
 
 ## The icon
 

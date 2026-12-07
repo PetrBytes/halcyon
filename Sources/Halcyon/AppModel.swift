@@ -4,6 +4,7 @@ import Combine
 import FanControlEngine
 import Foundation
 import SwiftUI
+import SystemMetrics
 
 /// The app's single source of truth. Views read its @Published properties and call its methods.
 ///
@@ -184,7 +185,13 @@ final class AppModel: ObservableObject {
     /// True while the widget HUD is on screen (set by HUDSetup).
     var hudVisible = false { didSet { uiVisible = windowVisible || popoverVisible || hudVisible } }
     private(set) var uiVisible = true {
-        didSet { if uiVisible && !oldValue { publish(sensors: latestSensors, fans: latestFans, percents: latestPercents, force: true) } }
+        // Catch up on what changed while nothing showed it. Not forced: re-publishing equal
+        // values would redraw every view that reads the model each time a panel opens.
+        didSet {
+            guard uiVisible != oldValue else { return }
+            DebugHooks.log("model publishing \(uiVisible ? "on" : "off") (window \(windowVisible), panel \(popoverVisible), hud \(hudVisible))")
+            if uiVisible { publish(sensors: latestSensors, fans: latestFans, percents: latestPercents) }
+        }
     }
     /// Small separate object so the menu bar label doesn't re-render on every model change.
     let menuBar = MenuBarState()
@@ -193,32 +200,56 @@ final class AppModel: ObservableObject {
     private var latestFans: [Fan] = []
     private var latestPercents: [Int: Double] = [:]
 
+    /// When live values (temperatures, fan speeds, curve outputs) last went out to the views.
+    private var livePublishedAt: TimeInterval = 0
+
     private func publish(sensors newSensors: [Sensor], fans newFans: [Fan], percents: [Int: Double], force: Bool = false) {
         latestSensors = newSensors; latestFans = newFans; latestPercents = percents
         let headline = newSensors.first { $0.id == "virtual.cpu.max" }?.celsius
             ?? newSensors.first { $0.id == "virtual.all.max" }?.celsius
         menuBar.update(temperature: headline, rpm: newFans.first?.currentRPM)
         guard uiVisible || force else { return }
-        // Only publish what the UI would show differently (0.1 °C, 1 rpm, 0.1 %).
-        if force || !Self.sameForDisplay(sensors, newSensors) { sensors = newSensors }
-        if force || !Self.sameForDisplay(fans, newFans) { fans = newFans }
-        if force || !Self.close(commandedPercent, percents) { commandedPercent = percents }
-        if force || !Self.close(curveTemperatures, controller.curveTemperatures) { curveTemperatures = controller.curveTemperatures }
-        if force || !Self.close(curveOutputs, controller.curveOutputs) { curveOutputs = controller.curveOutputs }
+        // Only publish what the UI would show differently: a whole degree (as shown), 1 rpm,
+        // 0.1 %. Values that only drift go out at most once per `LivePace` (2 s by default),
+        // since each publish redraws every view that shows them; a change of mode, target or
+        // sensor list goes out at once, so a click shows its result straight away.
+        let now = ProcessInfo.processInfo.systemUptime
+        let live = force || now - livePublishedAt >= Double(LivePace.seconds) - 0.25
+        var published = false
+        if force || !Self.sameForDisplay(sensors, newSensors, values: live) { sensors = newSensors; published = true }
+        if force || !Self.sameForDisplay(fans, newFans, values: live) { fans = newFans; published = true }
+        if live {
+            if force || !Self.close(commandedPercent, percents) { commandedPercent = percents; published = true }
+            if force || !Self.close(curveTemperatures, controller.curveTemperatures) {
+                curveTemperatures = controller.curveTemperatures
+                published = true
+            }
+            if force || !Self.close(curveOutputs, controller.curveOutputs) { curveOutputs = controller.curveOutputs; published = true }
+        }
+        if live && published { livePublishedAt = now }
     }
 
-    private static func sameForDisplay(_ a: [Sensor], _ b: [Sensor]) -> Bool {
+    /// Same sensors, and (with `values`) the same temperatures to the whole degree shown.
+    private static func sameForDisplay(_ a: [Sensor], _ b: [Sensor], values: Bool = true) -> Bool {
         guard a.count == b.count else { return false }
-        for (x, y) in zip(a, b) where x.id != y.id || x.isReliable != y.isReliable || abs(x.celsius - y.celsius) >= 0.1 {
+        for (x, y) in zip(a, b) where x.id != y.id || x.isReliable != y.isReliable
+            || (values && shownDegrees(x.celsius) != shownDegrees(y.celsius)) {
             return false
         }
         return true
     }
 
-    private static func sameForDisplay(_ a: [Fan], _ b: [Fan]) -> Bool {
+    /// A temperature as the views show it: whole degrees in the user's unit.
+    private static func shownDegrees(_ celsius: Double) -> Int {
+        Int((Format.fahrenheit ? celsius * 9 / 5 + 32 : celsius).rounded())
+    }
+
+    /// Same fans in the same modes, and (with `values`) the same speeds.
+    private static func sameForDisplay(_ a: [Fan], _ b: [Fan], values: Bool = true) -> Bool {
         guard a.count == b.count else { return false }
-        for (x, y) in zip(a, b) where x.id != y.id || x.isManual != y.isManual || abs(x.currentRPM - y.currentRPM) >= 1
-            || abs((x.targetRPM ?? -1) - (y.targetRPM ?? -1)) >= 1 || x.minRPM != y.minRPM || x.maxRPM != y.maxRPM {
+        for (x, y) in zip(a, b) where x.id != y.id || x.isManual != y.isManual
+            || abs((x.targetRPM ?? -1) - (y.targetRPM ?? -1)) >= 1 || x.minRPM != y.minRPM || x.maxRPM != y.maxRPM
+            || (values && abs(x.currentRPM - y.currentRPM) >= 1) {
             return false
         }
         return true
@@ -440,15 +471,35 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// What the menu bar item shows. Publishes only when the rounded text would change.
+/// What the menu bar item shows. Publishes only when the shown text would change.
+///
+/// Each change redraws the menu bar item, which costs Control Center and the WindowServer as
+/// well as Halcyon, so the text follows real moves only: a reading must move most of a degree
+/// (or 30 rpm) away from the one shown, and the text changes at most every two seconds. Plain
+/// rounding redrew it every second while a reading hovered around a half degree.
 @MainActor
 final class MenuBarState: ObservableObject {
     @Published private(set) var temperature: Int?
     @Published private(set) var rpm: Int?
+    private var lastChange: TimeInterval = -.infinity
 
-    func update(temperature t: Double?, rpm r: Double?) {
-        let ti = t.map { Int($0.rounded()) }, ri = r.map { Int(($0 / 10).rounded()) * 10 }
+    static let minimumInterval: TimeInterval = 2
+
+    func update(temperature t: Double?, rpm r: Double?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard now - lastChange >= Self.minimumInterval else { return }
+        let ti = Self.shown(t, current: temperature, step: 1, margin: 0.8)
+        let ri = Self.shown(r, current: rpm, step: 10, margin: 30)
+        guard ti != temperature || ri != rpm else { return }
+        lastChange = now
         if ti != temperature { temperature = ti }
         if ri != rpm { rpm = ri }
+    }
+
+    /// The value to show: `current` while `value` stays within `margin` of it, otherwise
+    /// `value` rounded to `step`.
+    nonisolated static func shown(_ value: Double?, current: Int?, step: Double, margin: Double) -> Int? {
+        guard let value else { return nil }
+        if let current, abs(value - Double(current)) < margin { return current }
+        return Int((value / step).rounded() * step)
     }
 }

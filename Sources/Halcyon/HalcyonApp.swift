@@ -4,13 +4,13 @@ import HalcyonAudio
 import SwiftUI
 
 /// App entry point. Scenes:
-///  - a menu bar item (can be hidden in Settings) that opens the tabbed panel,
+///  - a menu bar item (can be hidden in Settings) that opens the tabbed panel
+///    (`StatusItemController`, outside the scenes),
 ///  - the main window: fan pages and every setting, in one searchable sidebar,
 ///  - the paired Windows PC's window and the Mac's own sound mixer (Halcyon Link).
 @main
 struct HalcyonApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @AppStorage(AppPreferences.showMenuBarIconKey) private var showMenuBarIcon = true
 
     init() {
         // Before any view reads a preference: bring settings over from MacFanControl.
@@ -56,15 +56,6 @@ struct HalcyonApp: App {
         }
         .defaultSize(width: 380, height: 480)
         .windowResizability(.contentMinSize)
-
-        MenuBarExtra(isInserted: $showMenuBarIcon) {
-            MenuBarPanel(model: appDelegate.model)
-                .environmentObject(appDelegate.model)
-                .themed(background: false)
-        } label: {
-            MenuBarLabel(state: appDelegate.model.menuBar)
-        }
-        .menuBarExtraStyle(.window)
     }
 }
 
@@ -88,6 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.cleanUpCaches()   // old update downloads, HTTP cache: nothing there is needed
         model.start()
         HUDSetup.start(model: model)
+        // The menu bar icon and its panel (AppKit: opening the panel only orders it in).
+        StatusItemController.start(model: model)
         // Keep Awake's shortcut, and Keep Awake itself if it's set to start with the app.
         KeepAwake.shared.setUp()
         // Re-apply saved per-app volumes (does nothing if every app is at 100%).
@@ -152,8 +145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// SwiftUI's openWindow action for the main window, set when the window or the menu bar
-    /// panel appears (see `capturesOpenWindow()`).
+    /// SwiftUI's openWindow action for the main window, set when the window appears
+    /// (see `capturesOpenWindow()`).
     @MainActor static var openMainWindowAction: (() -> Void)?
 
     /// Opens the main window on a given page.
@@ -179,6 +172,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hidden.makeKeyAndOrderFront(nil)
         } else if let reopen = openMainWindowAction {
             reopen()
+        } else if let open = WindowRouter.openWindow {
+            open(id: MainWindow.sceneID)
         } else if let any = windows.first {
             any.makeKeyAndOrderFront(nil)
         }

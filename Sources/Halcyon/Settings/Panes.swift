@@ -10,6 +10,7 @@ struct GeneralPane: View {
     @EnvironmentObject var model: AppModel
     @AppStorage(AppPreferences.showWindowAtLaunchKey) private var showWindowAtLaunch = true
     @AppStorage(Format.fahrenheitKey) private var fahrenheit = false
+    @AppStorage(LivePace.key) private var livePace = LivePace.defaultSeconds
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var loginItemMessage: String?
 
@@ -55,6 +56,19 @@ struct GeneralPane: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                }
+                SettingsDivider()
+                SettingsRow(symbol: "gauge.with.dots.needle.33percent", title: "Update live numbers",
+                            subtitle: "How often the widgets, the menu bar panel and this window refresh what they show. Less often uses less power.") {
+                    Picker("Update live numbers", selection: $livePace) {
+                        Text("Every second").tag(1)
+                        Text("Every 2 seconds").tag(2)
+                        Text("Every 3 seconds").tag(3)
+                        Text("Every 5 seconds").tag(5)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .onChange(of: livePace) { _, _ in LivePace.apply() }
                 }
             }
 
@@ -105,10 +119,12 @@ struct GeneralPane: View {
 
 struct AppearancePane: View {
     @AppStorage(ThemePreferences.appearanceKey) private var appearance = AppAppearance.system.rawValue
-    @AppStorage(ThemePreferences.themeKey) private var themeID = "system"
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
+    @AppStorage(StarfieldPreferences.twinkleKey) private var twinkle = true
 
     var body: some View {
-        let forcedDark = AppTheme.named(themeID).forcesDark
+        let theme = AppTheme.named(themeID)
+        let forcedDark = theme.forcesDark
         SettingsPage(title: "Appearance", subtitle: "Changes Halcyon's own window and panel, not the rest of your Mac.") {
             SettingsCard(title: "Mode") {
                 HStack(spacing: 14) {
@@ -120,12 +136,19 @@ struct AppearancePane: View {
                 }
                 .disabled(forcedDark)
                 if forcedDark {
-                    RowNote(text: "The Midnight theme is always dark.", symbol: "moon.fill").padding(.leading, -42)
+                    RowNote(text: "The \(theme.name) theme is always dark.", symbol: "moon.fill").padding(.leading, -42)
                         .padding(.top, 8)
                 }
             }
-            SettingsCard(title: "Theme", footer: "A theme sets the accent colour used for highlights, meters and charts.") {
+            SettingsCard(title: "Theme", footer: "A theme sets the accent colour used for highlights, meters and charts. Halcyon is the app's own look: a night sky, kingfisher blues and an orange for the main action.") {
                 ThemePicker()
+            }
+            if theme.branded {
+                SettingsCard(footer: "The stars twinkle only while Halcyon's window is in front, and never with Reduce Motion on. Off, they stay still.") {
+                    SettingsRow(symbol: "sparkles", title: "Twinkling stars") {
+                        RowSwitch(title: "Twinkling stars", isOn: $twinkle)
+                    }
+                }
             }
         }
     }

@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 import SystemMetrics
 import UniformTypeIdentifiers
@@ -7,44 +8,66 @@ import UniformTypeIdentifiers
 // meters and rows. Everything is flat fills and simple paths with no implicit animation, so
 // a panel full of live numbers redraws for next to nothing.
 
-// MARK: - Sampling only while visible
+// MARK: - Sampling only while the panel is open
 
-private struct PanelActiveKey: EnvironmentKey {
-    static let defaultValue = true
-}
+/// Whether the menu bar panel is open (or closed less than `MenuBarPanel.linger` ago).
+///
+/// Kept outside SwiftUI on purpose. SwiftUI keeps a closed panel's views but doesn't update
+/// them until the panel opens again, so state, environment values and `onChange` in there
+/// can't stop anything when it closes: the app went on redrawing and sampling for a panel
+/// nobody could see. `MenuBarPanel` sets this straight from its window's notifications.
+@MainActor
+enum PanelPresence {
+    private(set) static var isOpen = false
+    private static let changed = Notification.Name("HalcyonPanelPresenceChanged")
 
-extension EnvironmentValues {
-    /// False while the panel (or window) showing this view is closed or hidden.
-    var panelActive: Bool {
-        get { self[PanelActiveKey.self] }
-        set { self[PanelActiveKey.self] = newValue }
+    static func set(_ open: Bool) {
+        guard open != isOpen else { return }
+        isOpen = open
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    /// Returns at the next open or close, or when the task is cancelled.
+    static func nextChange() async {
+        for await _ in NotificationCenter.default.notifications(named: changed) { return }
     }
 }
 
 private struct SamplingModifier<M: Monitor>: ViewModifier {
     let monitor: M
-    @Environment(\.panelActive) private var active
 
     func body(content: Content) -> some View {
-        content.task(id: active) {
-            guard active else { return }
-            await monitor.demand()
+        content.task {
+            // Runs for as long as the view exists; samples only while the panel is open.
+            while !Task.isCancelled {
+                if PanelPresence.isOpen {
+                    let sampling = Task { await monitor.demand() }
+                    await PanelPresence.nextChange()
+                    sampling.cancel()
+                } else {
+                    await PanelPresence.nextChange()
+                }
+            }
         }
     }
 }
 
 extension View {
-    /// Keeps `monitor` sampling while this view is on screen in an open panel or window.
+    /// Keeps `monitor` sampling while this view is in the open menu bar panel.
     func sampling<M: Monitor>(_ monitor: M) -> some View { modifier(SamplingModifier(monitor: monitor)) }
 }
 
 /// Reports whether the hosting window is actually on screen. A MenuBarExtra panel keeps its
 /// SwiftUI views alive after it closes, so this, not onDisappear, is what stops sampling.
 struct WindowVisibilityReader: NSViewRepresentable {
+    /// Show and hide the window at once, without AppKit's zoom-and-fade: opening and closing
+    /// the menu bar panel quickly then costs a fraction of the work (and it feels like a menu).
+    var instant = false
     let onChange: @MainActor (Bool) -> Void
 
     func makeNSView(context: Context) -> ReaderView {
         let view = ReaderView()
+        view.instant = instant
         view.onChange = onChange
         return view
     }
@@ -52,6 +75,7 @@ struct WindowVisibilityReader: NSViewRepresentable {
     func updateNSView(_ view: ReaderView, context: Context) { view.onChange = onChange }
 
     final class ReaderView: NSView {
+        var instant = false
         var onChange: (@MainActor (Bool) -> Void)?
         private var observers: [NSObjectProtocol] = []
         private var last: Bool?
@@ -61,6 +85,7 @@ struct WindowVisibilityReader: NSViewRepresentable {
             for o in observers { NotificationCenter.default.removeObserver(o) }
             observers.removeAll()
             guard let window else { report(false); return }
+            if instant, window.animationBehavior != .none { window.animationBehavior = .none }
             let names: [Notification.Name] = [NSWindow.didChangeOcclusionStateNotification,
                                               NSWindow.willCloseNotification,
                                               NSWindow.didBecomeKeyNotification]
@@ -97,6 +122,7 @@ struct PanelModule<Content: View, Accessory: View>: View {
     var symbol: String?
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
+    @Environment(\.branded) private var branded
 
     init(_ title: String, symbol: String? = nil,
          @ViewBuilder content: () -> Content,
@@ -121,8 +147,14 @@ struct PanelModule<Content: View, Accessory: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panelModuleFill))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+        .background {
+            if branded {
+                CardSurface(cornerRadius: 14)
+            } else {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panelModuleFill)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+            }
+        }
     }
 }
 
@@ -356,27 +388,20 @@ struct PanelOptionsMenu<Content: View>: View {
 
 // MARK: - App icons
 
-/// Icons for the process list, cached per app and dropped when the panel closes.
+/// App icons for process lists (the menu bar panel, the HUD, the Activity page), cached per app.
 @MainActor
 enum AppIconCache {
+    /// Icons are drawn once into 16 pt bitmaps (see `NSImage.bitmap(points:)`): a few KB each,
+    /// so they are kept while the app runs, up to a few hundred.
     private static var icons: [String: NSImage] = [:]
-    private static var executableIcon: NSImage?
+    private static let executableIcon = NSWorkspace.shared.icon(for: .unixExecutable).bitmap(points: 16)
 
     static func icon(for bundle: URL?) -> NSImage {
-        guard let bundle else {
-            if let cached = executableIcon { return cached }
-            let generic = NSWorkspace.shared.icon(for: .unixExecutable)
-            executableIcon = generic
-            return generic
-        }
+        guard let bundle else { return executableIcon }
         if let cached = icons[bundle.path] { return cached }
-        let image = NSWorkspace.shared.icon(forFile: bundle.path)
+        if icons.count >= 300 { icons.removeAll() }
+        let image = NSWorkspace.shared.icon(forFile: bundle.path).bitmap(points: 16)
         icons[bundle.path] = image
         return image
-    }
-
-    static func clear() {
-        icons.removeAll()
-        executableIcon = nil
     }
 }

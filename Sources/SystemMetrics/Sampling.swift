@@ -7,8 +7,9 @@ import Foundation
 // Ground rules, so the app stays close to 0% CPU:
 //  - A monitor samples only while something needs it. With every panel and widget closed,
 //    nothing is scheduled at all.
-//  - Every monitor runs off one shared one-second heartbeat, so the app wakes at most once a
-//    second however many monitors are live (macOS can also coalesce it with other timers).
+//  - Every monitor runs off one shared heartbeat (every 2 s by default, `LivePace`), so the
+//    app wakes once per beat however many monitors are live (macOS can also coalesce it with
+//    other timers).
 //  - Blocking system calls run on `MetricsQueue`, never on the main actor.
 //  - Published values are assigned only when they change, so SwiftUI redraws only the
 //    views that read them (monitors are `@Observable`).
@@ -58,7 +59,7 @@ extension Monitor {
 /// Counts who needs a monitor and calls `onTick` on the shared heartbeat while anyone does.
 @MainActor
 public final class SampleSchedule {
-    /// Heartbeats (seconds) between samples.
+    /// Heartbeats between samples (seconds at a one-second `LivePace`).
     public let everyTicks: Int
     public private(set) var subscribers = 0
     /// Takes a sample. Runs on the main actor; move blocking work to `MetricsQueue.run`.
@@ -157,6 +158,26 @@ public final class MetricsSubscription {
     }
 }
 
+/// How often live numbers refresh: the seconds between heartbeats. Every monitor's interval
+/// is counted in heartbeats, so at 2 s a one-beat monitor samples every 2 s and a two-beat
+/// one every 4 s. Each refresh redraws every view that shows a number that moved, so this is
+/// the biggest dial on what Halcyon costs while it shows something: 2 s takes about half the
+/// work of 1 s. Settings › General, "Update live numbers".
+public enum LivePace {
+    /// Int seconds in UserDefaults.
+    public static let key = "liveUpdateSeconds"
+    public static let choices = [1, 2, 3, 5]
+    public static let defaultSeconds = 2
+
+    public static var seconds: Int {
+        let value = UserDefaults.standard.integer(forKey: key)
+        return choices.contains(value) ? value : defaultSeconds
+    }
+
+    /// Call after the setting changed: a running heartbeat switches to it at once.
+    @MainActor public static func apply() { MetricsHeartbeat.shared.restartIfPaceChanged() }
+}
+
 /// The one timer behind every schedule. Runs only while at least one schedule is in demand.
 @MainActor
 final class MetricsHeartbeat {
@@ -164,20 +185,14 @@ final class MetricsHeartbeat {
 
     private var schedules: [ObjectIdentifier: SampleSchedule] = [:]
     private var timer: DispatchSourceTimer?
+    private var timerSeconds = 0
 
     var isRunning: Bool { timer != nil }
 
     func add(_ schedule: SampleSchedule) {
         schedules[ObjectIdentifier(schedule)] = schedule
         guard timer == nil else { return }
-        let t = DispatchSource.makeTimerSource(queue: .main)
-        // 10% leeway lets macOS line our wakeups up with other timers to save energy.
-        t.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(100))
-        t.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.beat() }
-        }
-        t.resume()
-        timer = t
+        startTimer()
     }
 
     func remove(_ schedule: SampleSchedule) {
@@ -186,6 +201,27 @@ final class MetricsHeartbeat {
             timer?.cancel()
             timer = nil
         }
+    }
+
+    func restartIfPaceChanged() {
+        guard timer != nil, timerSeconds != LivePace.seconds else { return }
+        timer?.cancel()
+        timer = nil
+        startTimer()
+    }
+
+    private func startTimer() {
+        let seconds = LivePace.seconds
+        timerSeconds = seconds
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        // 10% leeway lets macOS line our wakeups up with other timers to save energy.
+        t.schedule(deadline: .now() + .seconds(seconds), repeating: .seconds(seconds),
+                   leeway: .milliseconds(100 * seconds))
+        t.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.beat() }
+        }
+        t.resume()
+        timer = t
     }
 
     private func beat() {
