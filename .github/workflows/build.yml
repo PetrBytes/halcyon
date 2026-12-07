@@ -89,7 +89,13 @@ jobs:
         run: |
           PRERELEASE=""
           case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
-          cat > notes.md <<'NOTES'
+          # Notes written for this version (docs/releases/<tag>.md) open the release.
+          : > notes.md
+          if [ -f "docs/releases/$TAG.md" ]; then
+            cat "docs/releases/$TAG.md" >> notes.md
+            echo >> notes.md
+          fi
+          cat >> notes.md <<'NOTES'
           ## Install
 
           1. Download the `.dmg`, open it and drag the app into **Applications**.
@@ -103,7 +109,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --generate-notes $PRERELEASE
+            gh release create "$TAG" dist/* --title "Halcyon ${TAG#v}" --notes-file notes.md --generate-notes $PRERELEASE
           fi
 
       # A one-commit branch, ci-results/<branch>, with the outcome and the compiler's errors,

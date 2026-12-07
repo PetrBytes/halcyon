@@ -17,6 +17,17 @@ nothing runs that you can't see.
 > **Status:** early development. Expect rough edges, and read the
 > [safety notes](#safety) before you change fan speeds.
 
+<p align="center">
+  <img src="docs/screenshots/fans.jpg" width="500" alt="The Halcyon window on the Fans page">
+  <img src="docs/screenshots/panel.jpg" width="205" alt="The menu bar panel: temperatures, fans and profile">
+</p>
+<p align="center">
+  <img src="docs/screenshots/widgets.jpg" width="484" alt="Floating widgets over the desktop: a note, system, fans and top processes">
+  <img src="docs/screenshots/keep-awake.jpg" width="221" alt="The Keep Awake tab of the menu bar panel">
+</p>
+
+<p align="center"><sub>Demo mode on a GitHub Actions Mac. More in <a href="docs/UI.md#screenshots-demo-mode">docs/UI.md</a>.</sub></p>
+
 ## Features
 
 **Fans**

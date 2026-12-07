@@ -50,3 +50,11 @@ swift run Halcyon --mock
 | ![Fans](screenshots/fans.jpg) | ![Curves](screenshots/curves.jpg) |
 | **Sensors** | **Settings** |
 | ![Sensors](screenshots/sensors.jpg) | ![Settings](screenshots/settings.jpg) |
+| **Activity** | **Widgets** |
+| ![Activity](screenshots/activity.jpg) | ![Widgets](screenshots/widgets.jpg) |
+
+| Menu bar panel | Disks tab | Keep Awake tab |
+|---|---|---|
+| ![Panel](screenshots/panel.jpg) | ![Disks](screenshots/panel-disks.jpg) | ![Keep Awake](screenshots/keep-awake.jpg) |
+
+CI takes these on every push with `[shots]` in the commit message (`scripts/ci-screenshots.sh`).
