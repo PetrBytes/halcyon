@@ -145,7 +145,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// SwiftUI's openWindow action for the main window, set when the window appears (see `capturesOpenWindow()`).
+    /// SwiftUI's openWindow action for the main window, set when the window appears
+    /// (see `capturesOpenWindow()`).
     @MainActor static var openMainWindowAction: (() -> Void)?
 
     /// Opens the main window on a given page.
