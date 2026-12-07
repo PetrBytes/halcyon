@@ -38,8 +38,9 @@ cpu_seconds() {
 }
 rss_mb() { ps -o rss= -p "$1" 2>/dev/null | awk '{ printf "%.0f", $1 / 1024 }'; }
 
-launch() {   # launch LOG-NAME [PHASE]
+launch() {   # launch LOG-NAME [PHASE] [SECONDS-BETWEEN-REFRESHES]
   reset_prefs
+  [[ -n "${3:-}" ]] && defaults write "$DOMAIN" liveUpdateSeconds -int "$3"
   HALCYON_MOCK=1 HALCYON_DEBUG_PERF=1 HALCYON_DEBUG_PERF_PHASE="${2:-}" "$EXE" >"$OUT/app-$1.log" 2>&1 &
   APP_PID=$!
   START=$(now)
@@ -91,6 +92,23 @@ launch cpu
   done
 } > "$OUT/cpu.txt" 2>&1
 stop_app
+
+# --- Run 1b: the widgets at each refresh setting -----------------------------------------
+# The same HUD, 2 s after it appears, for 8 s, with live numbers refreshed every 1, 2 and 5 s
+# (Settings › General; 2 s is the default the timeline above runs with).
+for pace in 1 2 5; do
+  launch "cpu-pace$pace" hud-shown "$pace"
+  at 4
+  t0=$(now); h0=$(cpu_seconds "$APP_PID"); w0=$([[ -n "$WS_PID" ]] && cpu_seconds "$WS_PID" || echo 0)
+  at 12
+  t1=$(now); h1=$(cpu_seconds "$APP_PID"); w1=$([[ -n "$WS_PID" ]] && cpu_seconds "$WS_PID" || echo 0)
+  awk -v name="hud shown, refresh every $pace s" -v t0="$t0" -v t1="$t1" -v h0="$h0" -v h1="$h1" \
+      -v w0="$w0" -v w1="$w1" -v mb="$(rss_mb "$APP_PID")" 'BEGIN {
+    d = t1 - t0; if (d <= 0) d = 1
+    printf "%-38s %7.1f %9.1f %14s %14.1f %11s\n", name, d, 100 * (h1 - h0) / d, "-", 100 * (w1 - w0) / d, mb
+  }' >> "$OUT/cpu.txt"
+  stop_app
+done
 cat "$OUT/cpu.txt"
 
 # --- Run 2: where the time goes ---------------------------------------------------------

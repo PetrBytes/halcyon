@@ -145,7 +145,7 @@ struct MenuBarPanel: View {
         .padding(12)
         .frame(width: 344)
         .buttonStyle(.premium)
-        .background(WindowVisibilityReader { visible in
+        .background(WindowVisibilityReader(instant: true) { visible in
             Self.isOnScreen = visible
             DebugHooks.log("menu bar panel \(visible ? "on screen" : "off screen")")
             closing?.cancel()

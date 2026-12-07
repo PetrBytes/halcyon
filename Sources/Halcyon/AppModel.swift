@@ -4,6 +4,7 @@ import Combine
 import FanControlEngine
 import Foundation
 import SwiftUI
+import SystemMetrics
 
 /// The app's single source of truth. Views read its @Published properties and call its methods.
 ///
@@ -199,32 +200,56 @@ final class AppModel: ObservableObject {
     private var latestFans: [Fan] = []
     private var latestPercents: [Int: Double] = [:]
 
+    /// When live values (temperatures, fan speeds, curve outputs) last went out to the views.
+    private var livePublishedAt: TimeInterval = 0
+
     private func publish(sensors newSensors: [Sensor], fans newFans: [Fan], percents: [Int: Double], force: Bool = false) {
         latestSensors = newSensors; latestFans = newFans; latestPercents = percents
         let headline = newSensors.first { $0.id == "virtual.cpu.max" }?.celsius
             ?? newSensors.first { $0.id == "virtual.all.max" }?.celsius
         menuBar.update(temperature: headline, rpm: newFans.first?.currentRPM)
         guard uiVisible || force else { return }
-        // Only publish what the UI would show differently (0.1 °C, 1 rpm, 0.1 %).
-        if force || !Self.sameForDisplay(sensors, newSensors) { sensors = newSensors }
-        if force || !Self.sameForDisplay(fans, newFans) { fans = newFans }
-        if force || !Self.close(commandedPercent, percents) { commandedPercent = percents }
-        if force || !Self.close(curveTemperatures, controller.curveTemperatures) { curveTemperatures = controller.curveTemperatures }
-        if force || !Self.close(curveOutputs, controller.curveOutputs) { curveOutputs = controller.curveOutputs }
+        // Only publish what the UI would show differently: a whole degree (as shown), 1 rpm,
+        // 0.1 %. Values that only drift go out at most once per `LivePace` (2 s by default),
+        // since each publish redraws every view that shows them; a change of mode, target or
+        // sensor list goes out at once, so a click shows its result straight away.
+        let now = ProcessInfo.processInfo.systemUptime
+        let live = force || now - livePublishedAt >= Double(LivePace.seconds) - 0.25
+        var published = false
+        if force || !Self.sameForDisplay(sensors, newSensors, values: live) { sensors = newSensors; published = true }
+        if force || !Self.sameForDisplay(fans, newFans, values: live) { fans = newFans; published = true }
+        if live {
+            if force || !Self.close(commandedPercent, percents) { commandedPercent = percents; published = true }
+            if force || !Self.close(curveTemperatures, controller.curveTemperatures) {
+                curveTemperatures = controller.curveTemperatures
+                published = true
+            }
+            if force || !Self.close(curveOutputs, controller.curveOutputs) { curveOutputs = controller.curveOutputs; published = true }
+        }
+        if live && published { livePublishedAt = now }
     }
 
-    private static func sameForDisplay(_ a: [Sensor], _ b: [Sensor]) -> Bool {
+    /// Same sensors, and (with `values`) the same temperatures to the whole degree shown.
+    private static func sameForDisplay(_ a: [Sensor], _ b: [Sensor], values: Bool = true) -> Bool {
         guard a.count == b.count else { return false }
-        for (x, y) in zip(a, b) where x.id != y.id || x.isReliable != y.isReliable || abs(x.celsius - y.celsius) >= 0.1 {
+        for (x, y) in zip(a, b) where x.id != y.id || x.isReliable != y.isReliable
+            || (values && shownDegrees(x.celsius) != shownDegrees(y.celsius)) {
             return false
         }
         return true
     }
 
-    private static func sameForDisplay(_ a: [Fan], _ b: [Fan]) -> Bool {
+    /// A temperature as the views show it: whole degrees in the user's unit.
+    private static func shownDegrees(_ celsius: Double) -> Int {
+        Int((Format.fahrenheit ? celsius * 9 / 5 + 32 : celsius).rounded())
+    }
+
+    /// Same fans in the same modes, and (with `values`) the same speeds.
+    private static func sameForDisplay(_ a: [Fan], _ b: [Fan], values: Bool = true) -> Bool {
         guard a.count == b.count else { return false }
-        for (x, y) in zip(a, b) where x.id != y.id || x.isManual != y.isManual || abs(x.currentRPM - y.currentRPM) >= 1
-            || abs((x.targetRPM ?? -1) - (y.targetRPM ?? -1)) >= 1 || x.minRPM != y.minRPM || x.maxRPM != y.maxRPM {
+        for (x, y) in zip(a, b) where x.id != y.id || x.isManual != y.isManual
+            || abs((x.targetRPM ?? -1) - (y.targetRPM ?? -1)) >= 1 || x.minRPM != y.minRPM || x.maxRPM != y.maxRPM
+            || (values && abs(x.currentRPM - y.currentRPM) >= 1) {
             return false
         }
         return true

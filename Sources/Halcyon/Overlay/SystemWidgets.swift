@@ -119,14 +119,9 @@ private struct CoreBars: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(cores) { core in
-                GeometryReader { geo in
-                    ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 1.5).fill(Color.primary.opacity(0.10))
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(core.kind == .efficiency ? Color.mint.opacity(0.8) : Color.cyan)
-                            .frame(height: max(1.5, geo.size.height * min(max(core.usage, 0), 1)))
-                    }
-                }
+                RoundedRectangle(cornerRadius: 1.5).fill(Color.primary.opacity(0.10))
+                    .overlay(BarFill(fraction: core.usage)
+                        .fill(core.kind == .efficiency ? Color.mint.opacity(0.8) : Color.cyan))
             }
         }
         .frame(height: 18)   // not animated: see HUDMeter

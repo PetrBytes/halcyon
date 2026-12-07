@@ -60,10 +60,14 @@ extension View {
 /// Reports whether the hosting window is actually on screen. A MenuBarExtra panel keeps its
 /// SwiftUI views alive after it closes, so this, not onDisappear, is what stops sampling.
 struct WindowVisibilityReader: NSViewRepresentable {
+    /// Show and hide the window at once, without AppKit's zoom-and-fade: opening and closing
+    /// the menu bar panel quickly then costs a fraction of the work (and it feels like a menu).
+    var instant = false
     let onChange: @MainActor (Bool) -> Void
 
     func makeNSView(context: Context) -> ReaderView {
         let view = ReaderView()
+        view.instant = instant
         view.onChange = onChange
         return view
     }
@@ -71,6 +75,7 @@ struct WindowVisibilityReader: NSViewRepresentable {
     func updateNSView(_ view: ReaderView, context: Context) { view.onChange = onChange }
 
     final class ReaderView: NSView {
+        var instant = false
         var onChange: (@MainActor (Bool) -> Void)?
         private var observers: [NSObjectProtocol] = []
         private var last: Bool?
@@ -80,6 +85,7 @@ struct WindowVisibilityReader: NSViewRepresentable {
             for o in observers { NotificationCenter.default.removeObserver(o) }
             observers.removeAll()
             guard let window else { report(false); return }
+            if instant, window.animationBehavior != .none { window.animationBehavior = .none }
             let names: [Notification.Name] = [NSWindow.didChangeOcclusionStateNotification,
                                               NSWindow.willCloseNotification,
                                               NSWindow.didBecomeKeyNotification]

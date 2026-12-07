@@ -111,15 +111,46 @@ public struct HUDMeter: View {
     }
 
     public var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.12))
-                Capsule()
-                    .fill(tint.gradient)
-                    .frame(width: max(5, geo.size.width * min(max(value, 0), 1)))
-            }
-        }
-        .frame(height: 6)
+        // A shape that sizes its own fill: no GeometryReader, so a new value only redraws it.
+        Capsule().fill(Color.primary.opacity(0.12))
+            .overlay(MeterFill(fraction: value).fill(tint.gradient))
+            .frame(height: 6)
+    }
+}
+
+/// The filled part of a meter: a capsule from the leading edge. Sizes itself from the space
+/// it is given, so meters need no GeometryReader and a new value only redraws the shape.
+public struct MeterFill: Shape {
+    public var fraction: Double
+    /// The narrowest it gets; nil keeps a small dot (most of the bar's height) at zero.
+    public var minimumWidth: CGFloat?
+
+    public init(fraction: Double, minimumWidth: CGFloat? = nil) {
+        self.fraction = fraction
+        self.minimumWidth = minimumWidth
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let width = max(minimumWidth ?? rect.height * 0.8, rect.width * min(max(fraction, 0), 1))
+        guard width > 0 else { return Path() }
+        return Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height))
+    }
+}
+
+/// The filled part of a vertical bar, from the bottom (per-core CPU bars).
+public struct BarFill: Shape {
+    public var fraction: Double
+    public var cornerRadius: CGFloat
+
+    public init(fraction: Double, cornerRadius: CGFloat = 1.5) {
+        self.fraction = fraction
+        self.cornerRadius = cornerRadius
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let height = max(cornerRadius, rect.height * min(max(fraction, 0), 1))
+        return RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .path(in: CGRect(x: rect.minX, y: rect.maxY - height, width: rect.width, height: height))
     }
 }
 

@@ -11,6 +11,8 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 - **Stay light.** Nothing samples while nobody is looking: monitors run only while a view that
   shows them is on screen (`.task { await X.shared.demand() }`, and in the menu bar panel
   `.sampling(_:)`, which follows `PanelPresence`). New features must cost nothing while off.
+  Live numbers refresh on one shared heartbeat, every 2 s by default (`LivePace`, Settings ›
+  General); count a monitor's interval in heartbeats, and publish only changes the eye can see.
 - **Fail safe with fans.** Every path that can't control a fan hands it back to macOS (Auto).
   The helper does the same on its own (see docs/ARCHITECTURE.md).
 - Plain, short UI text in sentence case. No telemetry.

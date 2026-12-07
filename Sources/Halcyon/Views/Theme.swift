@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 
 /// The app's small design system: one place for spacing, corner radii, card surfaces,
@@ -213,15 +214,10 @@ struct MeterBar: View {
     var tint: Color = .accentColor
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.08))
-                Capsule()
-                    .fill(LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(0, min(1, fraction)) * geo.size.width)
-            }
-        }
-        .frame(height: 6)
+        Capsule().fill(Color.primary.opacity(0.08))
+            .overlay(MeterFill(fraction: fraction, minimumWidth: 0)
+                .fill(LinearGradient(colors: [tint.opacity(0.75), tint], startPoint: .leading, endPoint: .trailing)))
+            .frame(height: 6)
         // No animation: values update every second, and a 0.4 s ease on each update kept
         // the window redrawing at display rate almost half the time.
     }
