@@ -13,6 +13,8 @@ let package = Package(
         // Demand-driven system monitors (CPU, GPU, memory, processes, disks, network, power).
         // Shared by the menu bar panel, the settings window and the widget overlay.
         .library(name: "SystemMetrics", targets: ["SystemMetrics"]),
+        // The floating widget HUD and its widget API (no dependencies beyond SwiftUI/AppKit).
+        .library(name: "HUDKit", targets: ["HUDKit"]),
         // The menu bar app (SwiftUI). Bundled into Halcyon.app by scripts/.
         .executable(name: "Halcyon", targets: ["Halcyon"]),
         // Root daemon that performs SMC writes. Also a debug CLI (`halcyon-helper help`).
@@ -24,10 +26,12 @@ let package = Package(
         // NVMe SMART (drive health) through IOKit's C plug-in interface, which Swift can't call directly.
         .target(name: "CSMART", linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]),
         .target(name: "SystemMetrics", dependencies: ["CSMART"], linkerSettings: [.linkedFramework("IOKit")]),
-        .executableTarget(name: "Halcyon", dependencies: ["FanControlCore", "FanControlEngine", "SystemMetrics"]),
+        .target(name: "HUDKit"),
+        .executableTarget(name: "Halcyon", dependencies: ["FanControlCore", "FanControlEngine", "SystemMetrics", "HUDKit"]),
         .executableTarget(name: "FanControlHelper", dependencies: ["FanControlCore"]),
         .testTarget(name: "FanControlCoreTests", dependencies: ["FanControlCore"]),
         .testTarget(name: "FanControlEngineTests", dependencies: ["FanControlEngine"]),
         .testTarget(name: "SystemMetricsTests", dependencies: ["SystemMetrics"]),
+        .testTarget(name: "HUDKitTests", dependencies: ["HUDKit"]),
     ]
 )

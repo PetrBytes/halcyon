@@ -1,0 +1,264 @@
+import AppKit
+import SwiftUI
+
+/// Shared measurements, so every widget looks like it belongs to the same set.
+public enum HUDMetrics {
+    public static let cornerRadius: CGFloat = 16
+    public static let titleSize: CGFloat = 11
+    public static let bodySize: CGFloat = 13
+}
+
+/// Who draws a widget's background.
+public enum HUDChrome: Sendable {
+    /// The HUD panel draws the frosted glass behind the card.
+    case panel
+    /// The card draws its own material (app window, menu bar panel).
+    case standalone
+}
+
+private struct HUDChromeKey: EnvironmentKey {
+    static let defaultValue = HUDChrome.standalone
+}
+
+extension EnvironmentValues {
+    public var hudChrome: HUDChrome {
+        get { self[HUDChromeKey.self] }
+        set { self[HUDChromeKey.self] = newValue }
+    }
+}
+
+/// The standard widget card: an optional small-caps header with a trailing accessory, then
+/// your content. Use it for every widget so the HUD looks consistent.
+public struct HUDCard<Content: View, Accessory: View>: View {
+    private let title: String?
+    private let symbol: String?
+    private let tint: Color?
+    private let content: Content
+    private let accessory: Accessory
+    @Environment(\.hudChrome) private var chrome
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(_ title: String? = nil, symbol: String? = nil, tint: Color? = nil,
+                @ViewBuilder content: () -> Content, @ViewBuilder accessory: () -> Accessory) {
+        self.title = title
+        self.symbol = symbol
+        self.tint = tint
+        self.content = content()
+        self.accessory = accessory()
+    }
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: HUDMetrics.cornerRadius, style: .circular)
+        VStack(alignment: .leading, spacing: 9) {
+            if title != nil || symbol != nil {
+                HStack(spacing: 6) {
+                    if let symbol {
+                        Image(systemName: symbol).font(.system(size: HUDMetrics.titleSize, weight: .semibold))
+                    }
+                    if let title {
+                        Text(title.uppercased())
+                            .font(.system(size: HUDMetrics.titleSize, weight: .semibold))
+                            .tracking(0.7)
+                    }
+                    Spacer(minLength: 6)
+                    accessory.font(.system(size: HUDMetrics.titleSize, weight: .medium))
+                }
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            content
+        }
+        .font(.system(size: HUDMetrics.bodySize))
+        .padding(.horizontal, 14)
+        .padding(.top, 11)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                if chrome == .standalone { shape.fill(.regularMaterial) }
+                if let tint {
+                    shape.fill(tint.opacity(colorScheme == .dark ? 0.22 : 0.30))
+                } else if chrome == .panel {
+                    shape.fill(Color.black.opacity(colorScheme == .dark ? 0.12 : 0.02))
+                }
+                shape.strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.35), lineWidth: 1)
+            }
+        }
+        .clipShape(shape)
+        .shadow(color: .black.opacity(chrome == .standalone ? 0.18 : 0), radius: 10, y: 4)
+    }
+}
+
+extension HUDCard where Accessory == EmptyView {
+    public init(_ title: String? = nil, symbol: String? = nil, tint: Color? = nil,
+                @ViewBuilder content: () -> Content) {
+        self.init(title, symbol: symbol, tint: tint, content: content, accessory: { EmptyView() })
+    }
+}
+
+/// A slim capsule meter, 0...1.
+public struct HUDMeter: View {
+    private let value: Double
+    private let tint: Color
+
+    public init(_ value: Double, tint: Color = .cyan) {
+        self.value = value
+        self.tint = tint
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.12))
+                Capsule()
+                    .fill(tint.gradient)
+                    .frame(width: max(5, geo.size.width * min(max(value, 0), 1)))
+            }
+        }
+        .frame(height: 6)
+        .animation(.easeOut(duration: 0.5), value: value)
+    }
+}
+
+/// A filled line chart for recent values (oldest first), drawn in one Canvas pass.
+public struct HUDSparkline: View {
+    private let values: [Double]
+    private let maxValue: Double
+    private let tint: Color
+
+    public init(_ values: [Double], max maxValue: Double = 1, tint: Color = .cyan) {
+        self.values = values
+        self.maxValue = maxValue
+        self.tint = tint
+    }
+
+    public var body: some View {
+        Canvas { context, size in
+            guard values.count > 1, maxValue > 0 else { return }
+            let step = size.width / CGFloat(values.count - 1)
+            var line = Path()
+            for (i, v) in values.enumerated() {
+                let y = size.height - 1 - CGFloat(min(max(v / maxValue, 0), 1)) * (size.height - 2)
+                let point = CGPoint(x: CGFloat(i) * step, y: y)
+                if i == 0 { line.move(to: point) } else { line.addLine(to: point) }
+            }
+            var area = line
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.addLine(to: CGPoint(x: 0, y: size.height))
+            area.closeSubpath()
+            context.fill(area, with: .linearGradient(Gradient(colors: [tint.opacity(0.35), tint.opacity(0)]),
+                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            context.stroke(line, with: .color(tint), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+        }
+        .frame(height: 22)
+    }
+}
+
+/// A small labelled value tile, e.g. "CPU 58°".
+public struct HUDStat: View {
+    private let label: String
+    private let value: String
+    private let tint: Color?
+
+    public init(_ label: String, _ value: String, tint: Color? = nil) {
+        self.label = label
+        self.value = value
+        self.tint = tint
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(tint ?? .primary)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+    }
+}
+
+/// "Needs permission" / "needs setup" state. In the click-through HUD the button can't be
+/// pressed, so it is replaced by a hint to finish setup in the app.
+public struct HUDPlaceholder: View {
+    private let symbol: String
+    private let title: String
+    private let message: String
+    private let actionTitle: String?
+    private let action: (() -> Void)?
+    @Environment(\.hudChrome) private var chrome
+
+    public init(symbol: String = "lock", title: String, message: String,
+                actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.symbol = symbol
+        self.title = title
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(title, systemImage: symbol).font(.system(size: 13, weight: .semibold))
+            Text(message)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                if chrome == .panel {
+                    Text("Finish setting this up in Halcyon › Widgets.")
+                        .font(.system(size: 11)).foregroundStyle(.tertiary)
+                } else {
+                    Button(actionTitle, action: action).controlSize(.small).padding(.top, 2)
+                }
+            }
+        }
+    }
+}
+
+/// A button that records a new shortcut: click it, then press the keys. Esc cancels.
+public struct HotKeyRecorder: View {
+    @Binding private var combo: KeyCombo
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    public init(combo: Binding<KeyCombo>) {
+        _combo = combo
+    }
+
+    public var body: some View {
+        Button {
+            recording ? stop() : start()
+        } label: {
+            Text(recording ? "Press a shortcut…" : combo.display)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .frame(minWidth: 110)
+        }
+        .help("Click, then press the shortcut to use. It needs ⌘, ⌥ or ⌃, or a function key.")
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        GlobalHotKey.shared.suspend()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            MainActor.assumeIsolated {
+                if event.keyCode == 53 {   // Esc
+                    stop()
+                } else if let newCombo = KeyCombo(event: event) {
+                    combo = newCombo
+                    stop()
+                }
+            }
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording { GlobalHotKey.shared.resume() }
+        recording = false
+    }
+}

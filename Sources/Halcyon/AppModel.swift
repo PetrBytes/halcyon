@@ -179,8 +179,10 @@ final class AppModel: ObservableObject {
 
     /// True while the main window or the menu bar popover is on screen. When nothing is
     /// visible the loop keeps controlling the fans but only updates the menu bar text.
-    var windowVisible = true { didSet { uiVisible = windowVisible || popoverVisible } }
-    var popoverVisible = false { didSet { uiVisible = windowVisible || popoverVisible } }
+    var windowVisible = true { didSet { uiVisible = windowVisible || popoverVisible || hudVisible } }
+    var popoverVisible = false { didSet { uiVisible = windowVisible || popoverVisible || hudVisible } }
+    /// True while the widget HUD is on screen (set by HUDSetup).
+    var hudVisible = false { didSet { uiVisible = windowVisible || popoverVisible || hudVisible } }
     private(set) var uiVisible = true {
         didSet { if uiVisible && !oldValue { publish(sensors: latestSensors, fans: latestFans, percents: latestPercents, force: true) } }
     }
