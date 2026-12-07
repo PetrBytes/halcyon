@@ -253,7 +253,9 @@ void Peer::on_pair_hello(const json::Value& m, uint64_t now_ms) {
         return;
     }
     Bytes mac_key;
-    if (!decode_fixed(m, "id", crypto::kPublicKeySize, mac_key)) {
+    // Checked before the pairing window is asked about: a key that can't be one says nothing
+    // about whether the window is open, and uses up none of its exchanges.
+    if (!decode_fixed(m, "id", crypto::kPublicKeySize, mac_key) || !crypto::valid_public_key(mac_key)) {
         reject("bad-request", true);
         return;
     }
@@ -273,7 +275,7 @@ void Peer::on_pair_hello(const json::Value& m, uint64_t now_ms) {
     }
     pairing_active_ = true;
     const crypto::PrivateKey& identity = host_.identity();
-    if (!identity.valid() || !crypto::valid_public_key(mac_key_)) {
+    if (!identity.valid()) {
         reject("bad-request", true);
         return;
     }

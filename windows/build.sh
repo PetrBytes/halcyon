@@ -2,16 +2,20 @@
 # Builds Halcyon Link for Windows with MSYS2's UCRT64 g++ (the same compiler locally and in CI).
 #
 #   ./build.sh            the app (build/HalcyonLink.exe) and the tests
-#   ./build.sh test       build, then run the tests
+#   ./build.sh test       build, then run the unit tests, the fuzz tests and the end-to-end test
 #   VERSION=0.2.1 ./build.sh
+#
+# The end-to-end test (tools/mac_sim.py) plays the Mac in Python and needs the `cryptography`
+# package; it is skipped when no Python has it, unless REQUIRE_E2E=1.
 #
 # It runs at low priority on half the cores, so the PC stays usable while it builds.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-# On a PC with MSYS2 in the usual place, make sure its compiler comes first: Git Bash ships
-# older copies of the same DLLs and g++ fails silently when it finds those.
-if [ -d /c/msys64/ucrt64/bin ]; then export PATH=/c/msys64/ucrt64/bin:$PATH; fi
+# Run from Git Bash on a PC with MSYS2 in the usual place, put its compiler first: Git Bash
+# ships older copies of the same DLLs and g++ fails silently when it finds those. An MSYS2
+# UCRT64 shell (CI) already has the right one.
+if [ "${MSYSTEM:-}" != "UCRT64" ] && [ -d /c/msys64/ucrt64/bin ]; then export PATH=/c/msys64/ucrt64/bin:$PATH; fi
 
 VERSION=${VERSION:-0.0.0}
 NUMBERS=$(echo "$VERSION" | sed -E 's/^v//; s/[^0-9.].*$//' | awk -F. '{printf "%d,%d,%d,0", $1, $2, $3}')
@@ -73,15 +77,29 @@ $NICE g++ -municode -mwindows -o "$OUT/HalcyonLink.exe" $(objects $CORE $WIN $UI
 echo "  link tests"
 $NICE g++ -o "$OUT/core_tests.exe" $(objects $CORE tests/core_tests.cpp) $LINK -lbcrypt
 $NICE g++ -o "$OUT/probe.exe" $(objects $CORE $WIN tests/probe.cpp) $LINK $SYSTEM $COM
-if [ -f tests/link_host.cpp ]; then
-    $NICE g++ -o "$OUT/link_host.exe" $(objects $CORE $WIN tests/link_host.cpp) $LINK $SYSTEM $COM
-fi
-if [ -f tests/fuzz.cpp ]; then
-    $NICE g++ -o "$OUT/fuzz.exe" $(objects $CORE tests/fuzz.cpp) $LINK -lbcrypt
-fi
+$NICE g++ -o "$OUT/link_host.exe" $(objects $CORE $WIN tests/link_host.cpp) $LINK $SYSTEM $COM
+$NICE g++ -o "$OUT/fuzz.exe" $(objects $CORE tests/fuzz.cpp) $LINK -lbcrypt
 ls -l "$OUT"/*.exe | awk '{printf "  %8.0f KiB  %s\n", $5 / 1024, $9}'
 
 if [ "${1:-}" = "test" ]; then
-    "$OUT/core_tests.exe" | tail -n 1
-    if [ -f "$OUT/fuzz.exe" ]; then "$OUT/fuzz.exe" 200000; fi
+    echo "Unit tests"
+    "$OUT/core_tests.exe" | { grep -v '^ok ' || true; }
+    echo "Fuzz tests"
+    "$OUT/fuzz.exe" 200000
+    echo "End-to-end test"
+    PYTHON=""
+    for candidate in "py -3" python3 python; do
+        if $candidate -c "import cryptography" >/dev/null 2>&1; then
+            PYTHON=$candidate
+            break
+        fi
+    done
+    if [ -n "$PYTHON" ]; then
+        $PYTHON tools/mac_sim.py --host "$OUT/link_host.exe" | { grep -v '^ok ' || true; }
+    elif [ "${REQUIRE_E2E:-}" = "1" ]; then
+        echo "  no Python with the cryptography package was found" >&2
+        exit 1
+    else
+        echo "  skipped: no Python with the cryptography package was found"
+    fi
 fi

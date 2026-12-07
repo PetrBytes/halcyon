@@ -1228,8 +1228,8 @@ TEST(pairing_refuses_a_key_that_is_not_a_point) {
     wire.drain(peer);
     CHECK_EQ(field(wire.pop_json(), "code"), "bad-request");
     CHECK(peer.closed() && peer.auth_failed());
-    CHECK(host.ends.size() == 1 && host.ends[0] == PairEnd::Aborted);   // the slot is given back
-    CHECK(host.gate.holder() == nullptr);
+    CHECK(host.ends.empty());                    // it never got as far as the pairing window
+    CHECK(host.gate.holder() == nullptr && host.gate.exchanges_used() == 0);
     CHECK(host.paired.empty());
 }
 

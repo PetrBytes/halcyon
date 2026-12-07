@@ -1,8 +1,7 @@
 // The cryptography Halcyon Link needs, as a small interface.
 //
 // Nothing here is implemented by hand in the app: win/crypto_cng.cpp maps every call onto
-// Windows CNG (BCrypt). tests/crypto_fake.cpp is a second implementation used only to fuzz
-// the parser and state machine on machines without CNG; it is not secure and never ships.
+// Windows CNG (BCrypt).
 #pragma once
 
 #include <array>

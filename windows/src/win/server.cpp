@@ -306,7 +306,13 @@ struct Server::Impl final : PeerHost {
 
     void session_started(Peer& peer) override {
         for (auto& c : conns) {
-            if (c->peer.get() == &peer) limiter.auth_ok(c->address);
+            if (c->peer.get() == &peer) {
+                limiter.auth_ok(c->address);
+            } else if (c->peer->in_session() && ct_equal(c->peer->mac_key(), peer.mac_key())) {
+                // A Mac has one session, and a new one replaces it. The old one is usually a
+                // connection that died without this PC hearing of it yet.
+                c->peer->close();
+            }
         }
         keys.touch(peer.mac_key());
     }
