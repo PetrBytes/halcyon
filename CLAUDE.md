@@ -85,7 +85,8 @@ and a row in Settings › Menu Bar. Adding a widget: implement `HUDWidget` and r
   any view can list them.
 - Two targets merged into one module can clash on type names (it happened with `Sparkline`).
   Prefix feature-specific views (`PCSparkline`).
-- A `MenuBarExtra` label shows one image and one text; extra views are dropped.
+- The menu bar icon shows one image and one text (`StatusItemController.updateButton`), and
+  changes them only when the shown text does.
 - macOS 26 puts icons that don't fill the standard squircle inside a grey frame. The icon
   keeps the 824 pt body on the 1024 canvas with no outside shadow.
 - **CPU when toggling (v0.2.1).** Icons from `NSWorkspace.icon(forFile:)` ask the icon
@@ -96,9 +97,10 @@ and a row in Settings › Menu Bar. Adding a widget: implement `HUDWidget` and r
   for Control Center too, so `MenuBarState` changes the text only on real moves. The HUD keeps
   its panels for two seconds after hiding and the menu bar panel stays active two seconds
   after closing, so pressing a shortcut or clicking the icon over and over reuses them.
-  SwiftUI builds the menu bar panel's views at launch, keeps them after it closes, and doesn't
-  update them while it's closed: state, environment values and `onChange` in there can't stop
-  anything on close. The panel's open state comes from its window (`WindowVisibilityReader`)
+  The menu bar icon and panel are plain AppKit (`Panel/StatusItemController.swift`), not
+  `MenuBarExtra`, which rebuilt and laid out its window on every click: the panel is made once
+  and only ordered in and out. Its views live on while it's closed, so state, environment
+  values and `onChange` in there can't stop anything on close. The panel's open state comes from its window (`WindowVisibilityReader`)
   and goes straight to `AppModel.popoverVisible` and `PanelPresence`. When any of the model's
   visibility flags is wrongly on, every view that reads the model (the hidden main window too)
   redraws each second; `[perf]` runs log the flags at each phase.

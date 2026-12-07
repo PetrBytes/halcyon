@@ -19,6 +19,7 @@ final class StatusItemController: NSObject {
     private var cancellables: Set<AnyCancellable> = []
     private var defaultsObserver: NSObjectProtocol?
     private var resignObserver: NSObjectProtocol?
+    private var spaceObserver: NSObjectProtocol?
     private var outsideClickMonitor: Any?
     private var lastTitle: String?
     private var lastSun: Bool?
@@ -45,6 +46,11 @@ final class StatusItemController: NSObject {
             }
         }
         trackKeepAwake()
+        // Like a menu, the panel doesn't follow you to another Space.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close() }
+        }
     }
 
     // MARK: - The icon
