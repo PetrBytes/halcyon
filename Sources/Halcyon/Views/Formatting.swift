@@ -75,3 +75,52 @@ extension SensorGroup {
         }
     }
 }
+
+// MARK: - System monitor formatting
+
+extension Format {
+    /// "13.4 GB", "512 MB". `binary` divides by 1024 like Activity Monitor does for memory;
+    /// disks use 1000 like Finder.
+    static func bytes(_ value: Double, binary: Bool = false) -> String {
+        let base = binary ? 1024.0 : 1000.0
+        let units = ["B", "KB", "MB", "GB", "TB", "PB"]
+        var v = max(0, value)
+        var i = 0
+        while v >= base, i < units.count - 1 { v /= base; i += 1 }
+        let decimals = i == 0 ? 0 : v < 10 ? 2 : v < 100 ? 1 : 0
+        return String(format: "%.\(decimals)f %@", v, units[i])
+    }
+
+    static func bytes(_ value: UInt64, binary: Bool = false) -> String { bytes(Double(value), binary: binary) }
+
+    /// Transfer speed: "14 MB/s".
+    static func rate(_ bytesPerSecond: Double) -> String {
+        bytesPerSecond < 1 ? "0 KB/s" : bytes(bytesPerSecond) + "/s"
+    }
+
+    /// Load 0...1 as "42%".
+    static func load(_ fraction: Double) -> String { "\(Int((max(0, fraction) * 100).rounded()))%" }
+
+    /// A process's CPU (fraction of one core) as Activity Monitor shows it: "75.2%", "0.1%", "312%".
+    static func processCPU(_ fraction: Double) -> String {
+        let p = max(0, fraction * 100)
+        return p >= 100 ? "\(Int(p.rounded()))%" : String(format: "%.1f%%", p)
+    }
+
+    /// "78d 22h", "5h 12m", "14m".
+    static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int(max(0, seconds) / 60)
+        let days = minutes / 1440, hours = minutes / 60 % 24, mins = minutes % 60
+        if days > 0 { return "\(days)d \(hours)h" }
+        if hours > 0 { return "\(hours)h \(mins)m" }
+        return "\(mins)m"
+    }
+
+    /// Whole numbers with grouping: "2,504".
+    static func count(_ n: Int) -> String { n.formatted(.number) }
+}
+
+/// Accent for normal load, orange when busy, red when maxed out.
+func loadColor(_ fraction: Double) -> Color {
+    fraction >= 0.9 ? .red : fraction >= 0.7 ? .orange : .accentColor
+}
