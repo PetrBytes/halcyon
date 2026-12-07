@@ -21,5 +21,7 @@ enum HUDSetup {
             AppDelegate.show(.widgets)
         }
         hud.start()
+        // Writes down what the windows show when HALCYON_UI_DUMP is set (CI's UI snapshot).
+        UIDump.scheduleIfRequested()
     }
 }
