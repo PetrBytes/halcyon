@@ -15,6 +15,8 @@ let package = Package(
         .library(name: "SystemMetrics", targets: ["SystemMetrics"]),
         // The floating widget HUD and its widget API (no dependencies beyond SwiftUI/AppKit).
         .library(name: "HUDKit", targets: ["HUDKit"]),
+        // Widgets for other apps: Claude Code usage, downloads, dev tasks, Spotify, Discord.
+        .library(name: "Integrations", targets: ["Integrations"]),
         // The menu bar app (SwiftUI). Bundled into Halcyon.app by scripts/.
         .executable(name: "Halcyon", targets: ["Halcyon"]),
         // Root daemon that performs SMC writes. Also a debug CLI (`halcyon-helper help`).
@@ -27,11 +29,15 @@ let package = Package(
         .target(name: "CSMART", linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]),
         .target(name: "SystemMetrics", dependencies: ["CSMART"], linkerSettings: [.linkedFramework("IOKit")]),
         .target(name: "HUDKit"),
-        .executableTarget(name: "Halcyon", dependencies: ["FanControlCore", "FanControlEngine", "SystemMetrics", "HUDKit"]),
+        .target(name: "Integrations", dependencies: ["SystemMetrics", "HUDKit"],
+                // The system SQLite, to read Discord's notifications from macOS's notification database.
+                linkerSettings: [.linkedLibrary("sqlite3")]),
+        .executableTarget(name: "Halcyon", dependencies: ["FanControlCore", "FanControlEngine", "SystemMetrics", "HUDKit", "Integrations"]),
         .executableTarget(name: "FanControlHelper", dependencies: ["FanControlCore"]),
         .testTarget(name: "FanControlCoreTests", dependencies: ["FanControlCore"]),
         .testTarget(name: "FanControlEngineTests", dependencies: ["FanControlEngine"]),
         .testTarget(name: "SystemMetricsTests", dependencies: ["SystemMetrics"]),
         .testTarget(name: "HUDKitTests", dependencies: ["HUDKit"]),
+        .testTarget(name: "IntegrationsTests", dependencies: ["Integrations"]),
     ]
 )

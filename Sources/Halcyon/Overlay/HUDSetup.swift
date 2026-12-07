@@ -1,4 +1,5 @@
 import HUDKit
+import Integrations
 import SwiftUI
 
 /// Wires the widget HUD into the app: registers the built-in widgets and hands the HUD the
@@ -11,6 +12,7 @@ enum HUDSetup {
         registry.register(FansWidget.self)
         registry.register(ProcessesWidget.self)
         for n in 1...StickyNote.count { registry.register(StickyNote.kind(n)) }
+        registry.register(IntegrationWidgets.all)   // Claude, Dev Tasks, Downloads, …
 
         let hud = HUDController.shared
         hud.decorate = { AnyView($0.environmentObject(model)) }

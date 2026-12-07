@@ -1,0 +1,177 @@
+import AppKit
+import Foundation
+import Observation
+import SystemMetrics
+
+/// Discord's unread badge for the Discord widget.
+///
+/// Discord doesn't let other apps read your messages, and using your account from another app
+/// breaks its rules, so this only reads what macOS already shows: the badge on Discord's Dock
+/// icon. LaunchServices keeps that label for every app, and `lsappinfo` reads it without any
+/// permission. Samples every 4 seconds while a widget shows it, and not at all otherwise.
+@MainActor @Observable
+public final class DiscordMonitor: Monitor {
+    public static let shared = DiscordMonitor()
+
+    @ObservationIgnored public let schedule = SampleSchedule(every: .seconds(4))
+    public private(set) var isRunning = false
+    public private(set) var isInstalled = true
+    /// The Dock badge: "3", "•" (unread without a count), or nil when there's none.
+    public private(set) var badge: String?
+
+    /// The number on the badge, when it has one.
+    public var unreadCount: Int? { badge.flatMap { Int($0) } }
+
+    private init() {
+        schedule.onStart = { [weak self] in
+            self?.isInstalled = Discord.installedBundleID() != nil
+        }
+        schedule.onTick = { [weak self] in await self?.refresh() }
+    }
+
+    /// Opens Discord on your direct messages.
+    public func openDiscord() {
+        if let url = URL(string: "discord://-/channels/@me"), NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
+            NSWorkspace.shared.open(url)
+        } else if let id = Discord.installedBundleID(),
+                  let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+        }
+    }
+
+    private func refresh() async {
+        let running = Discord.runningBundleID()
+        if (running != nil) != isRunning { isRunning = running != nil }
+        guard let running else {
+            if badge != nil { badge = nil }
+            return
+        }
+        let label = await MetricsQueue.run { Discord.badge(bundleID: running) }
+        guard schedule.isActive else { return }
+        if label != badge { badge = label }
+    }
+}
+
+/// A Discord notification macOS delivered.
+public struct DiscordMessage: Identifiable, Equatable, Sendable {
+    /// Row id in macOS's notification database.
+    public let id: Int64
+    /// Who wrote it.
+    public var sender: String
+    /// "#general, Server" for server messages, the group's name for group DMs, nil for DMs.
+    public var place: String?
+    public var text: String
+    public var date: Date
+    /// A direct or group message rather than a server message.
+    public var isDirect: Bool
+}
+
+/// Whether Halcyon can read the notifications macOS delivered.
+public enum NotificationPreviewAccess: Sendable {
+    case unknown
+    case granted
+    /// macOS 15 and later keep notifications private unless the app has Full Disk Access.
+    case needsFullDiskAccess
+    case unavailable
+}
+
+/// Previews of new Discord messages, read from the notifications Discord already shows.
+///
+/// macOS keeps delivered notifications in a small database. Reading it needs Full Disk Access
+/// on macOS 15 and later. It only holds what Discord chose to notify about (DMs and mentions,
+/// by default), and only until the notification is cleared. The database is watched (no
+/// polling) while a widget shows previews, and left alone otherwise.
+@MainActor @Observable
+public final class DiscordNotificationsMonitor: Monitor {
+    public static let shared = DiscordNotificationsMonitor()
+
+    /// A slow fallback; changes to the database trigger a read straight away.
+    @ObservationIgnored public let schedule = SampleSchedule(every: .seconds(30))
+    /// Newest first.
+    public private(set) var messages: [DiscordMessage] = []
+    public private(set) var previewAccess = NotificationPreviewAccess.unknown
+
+    @ObservationIgnored private var watcher: FSEventsWatcher?
+    @ObservationIgnored private let watchQueue = DispatchQueue(label: "Halcyon.discord-notifications", qos: .utility)
+
+    private init() {
+        schedule.onTick = { [weak self] in await self?.refresh() }
+        schedule.onStop = { [weak self] in
+            self?.watcher?.stop()
+            self?.watcher = nil
+        }
+    }
+
+    public func openPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func refresh() async {
+        let result = await MetricsQueue.run { DiscordNotifications.read(limit: 40) }
+        guard schedule.isActive else { return }
+        switch result {
+        case .ok(let fresh):
+            if previewAccess != .granted { previewAccess = .granted }
+            if fresh != messages { messages = fresh }
+            startWatching()
+        case .denied:
+            if previewAccess != .needsFullDiskAccess { previewAccess = .needsFullDiskAccess }
+            if !messages.isEmpty { messages = [] }
+        case .unavailable:
+            if previewAccess != .unavailable { previewAccess = .unavailable }
+            if !messages.isEmpty { messages = [] }
+        }
+    }
+
+    private func startWatching() {
+        guard watcher == nil, let folder = DiscordNotifications.databaseURL?.deletingLastPathComponent() else { return }
+        watcher = FSEventsWatcher(paths: [folder.path], latency: 1, queue: watchQueue) { [weak self] _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.schedule.sampleNow() }
+            }
+        }
+    }
+}
+
+/// Discord's identifiers and the badge reader (unit tested).
+enum Discord {
+    /// Stable, PTB and Canary.
+    static let bundleIDs = ["com.hnc.Discord", "com.hnc.DiscordPTB", "com.hnc.DiscordCanary"]
+
+    static func runningBundleID() -> String? {
+        bundleIDs.first { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+    }
+
+    static func installedBundleID() -> String? {
+        bundleIDs.first { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+    }
+
+    /// The app's Dock badge, read from LaunchServices with `lsappinfo` (no permission needed).
+    static func badge(bundleID: String) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/lsappinfo")
+        process.arguments = ["info", "-only", "StatusLabel", bundleID]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return statusLabel(in: String(decoding: data, as: UTF8.self))
+    }
+
+    /// `"StatusLabel"={ "label"="3" }` → "3". Nil when there's no badge.
+    static func statusLabel(in output: String) -> String? {
+        guard let key = output.range(of: "\"label\"=\"") else { return nil }
+        let rest = output[key.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return nil }
+        let label = rest[..<end].trimmingCharacters(in: .whitespaces)
+        return label.isEmpty ? nil : label
+    }
+}
