@@ -169,10 +169,14 @@ enum PerfScenario {
             let seen = window.occlusionState.contains(.visible) ? "visible" : "occluded"
             return "\(type(of: window)) (\(id), \(seen))"
         }
+        // Every window object still alive, shown or not: hidden ones that linger can still work.
+        let alive = Dictionary(grouping: NSApp.windows, by: { "\(type(of: $0))" })
+            .map { "\($0.value.count) \($0.key)" }.sorted().joined(separator: ", ")
         DebugHooks.log("end of \(phase): window \(model.windowVisible), panel \(model.popoverVisible), "
                        + "hud \(model.hudVisible), ui \(model.uiVisible); HUD shown \(HUDController.shared.isVisible); "
                        + "panel open \(PanelPresence.isOpen); "
-                       + "windows on screen: \(windows.isEmpty ? "none" : windows.joined(separator: "; "))")
+                       + "windows on screen: \(windows.isEmpty ? "none" : windows.joined(separator: "; ")); "
+                       + "window objects: \(alive)")
     }
 
     /// Runs `action` every `interval` seconds until `stopRepeating()`.

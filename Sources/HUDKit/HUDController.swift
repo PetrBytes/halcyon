@@ -265,7 +265,7 @@ public final class HUDController {
         let enabled = registry.kinds.filter { store.isEnabled($0.id) }
         let ids = Set(enabled.map(\.id))
         for (id, panel) in panels where !ids.contains(id) {
-            panel.orderOut(nil)
+            panel.tearDown()
             panels[id] = nil
         }
         let settings = store.settings
@@ -300,8 +300,8 @@ public final class HUDController {
     }
 
     private func removeAllPanels() {
-        for panel in panels.values { panel.orderOut(nil) }
-        panels.removeAll()   // drops the view trees: their data sources stop sampling
+        for panel in panels.values { panel.tearDown() }
+        panels.removeAll()
     }
 
     private func area(of screen: NSScreen) -> CGRect {
@@ -558,6 +558,22 @@ final class WidgetPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    /// Ends the widget's view tree now, so its `.task`s, and the monitors they hold, stop.
+    ///
+    /// Taking the panel out of `panels` isn't enough: AppKit can keep a window that has been on
+    /// screen alive for a long while after, and its SwiftUI views kept sampling and redrawing
+    /// every second with nothing on screen.
+    func tearDown() {
+        orderOut(nil)
+        host.onResize = nil
+        host.rootView = AnyView(EmptyView())
+        host.removeFromSuperview()
+        onResize = nil
+        onDrag = nil
+        onDragEnd = nil
+        close()
+    }
 
     /// The content's size as it last measured itself; follows rows coming and going.
     var reportedSize: CGSize?
