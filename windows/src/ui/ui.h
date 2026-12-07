@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include "canvas.h"
 
@@ -88,6 +89,15 @@ public:
     /// Seconds since the frame before, for animation. Never more than a twentieth.
     float dt = 0;
 
+    /// Tests: when set, every control drawn in a frame is listed here, so a script can find
+    /// what to click without knowing the layout.
+    struct Spot {
+        std::string id;
+        Rect rect;
+        bool reachable;  // false when its middle is scrolled out of view
+    };
+    std::vector<Spot>* map = nullptr;
+
     void begin_frame(uint64_t now_ms);
     /// Forgets the one-shot parts of the input.
     void end_frame();
@@ -130,6 +140,7 @@ public:
 
 private:
     static uint64_t hash(std::string_view id);
+    void note(std::string_view id, const Rect& r);
 
     struct Held {
         float value = 0;

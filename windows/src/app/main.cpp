@@ -60,6 +60,7 @@ struct Options {
     bool solid = false;  // no system backdrop behind the windows
     bool flyout = false;  // open the tray mixer straight away
     bool bench = false;   // draw flat out for a few seconds and write the frame rate to bench.txt
+    bool ui_map = false;  // write where every control is to ui-main.txt and ui-flyout.txt
     ServerOptions server;
     std::wstring data_dir;
     std::wstring shots_dir;  // save a picture of every page here, then quit
@@ -76,6 +77,8 @@ struct View {
     double last_frame = 0;  // when the frame before this one was asked for
     bool tracking = false;
     UINT timer = 0;
+    std::vector<Ui::Spot> map;  // `--ui-map`
+    std::string map_written;
 };
 
 class App {
@@ -160,6 +163,7 @@ private:
         for (View* v : {&main_, &flyout_}) {
             v->scale = static_cast<float>(GetDpiForWindow(v->hwnd)) / 96.0f;
             v->ui.glass = v->glass;
+            if (options_.ui_map) v->ui.map = &v->map;
             v->canvas.set_scale(v->scale);
             v->canvas.attach_window(v->hwnd, v->glass);
         }
@@ -287,6 +291,7 @@ private:
         if (meters) again = true;
         if (options_.bench && bench(v)) again = true;
         if (again) next_frame(v);
+        if (options_.ui_map) write_map(v, is_flyout);
 
         if (pages_.wants_main_window) {
             pages_.wants_main_window = false;
@@ -299,6 +304,21 @@ private:
             return;
         }
         if (pages_.page != shown_page_ || pages_.pairing_open() != shown_pairing_) update_activity();
+    }
+
+    /// `--ui-map`: one line for each control in the frame, with its place in the window in
+    /// pixels, for scripts that drive the app. Written only when something moved.
+    void write_map(View& v, bool is_flyout) {
+        std::string text;
+        char line[160];
+        for (const Ui::Spot& spot : v.map) {
+            std::snprintf(line, sizeof line, " %.0f %.0f %.0f %.0f %d\n", spot.rect.x * v.scale, spot.rect.y * v.scale,
+                          spot.rect.w * v.scale, spot.rect.h * v.scale, spot.reachable ? 1 : 0);
+            text += spot.id + line;
+        }
+        if (text == v.map_written) return;
+        v.map_written = text;
+        write_file_atomic(data_dir() + (is_flyout ? L"\\ui-flyout.txt" : L"\\ui-main.txt"), text);
     }
 
     /// Asks for another frame while something is moving. Showing a frame waits for the display's
@@ -527,7 +547,8 @@ private:
             return 0;
         case WM_MOUSELEAVE:
             v->tracking = false;
-            if (!in.down) in.x = in.y = -1;
+            // A script's pointer is never really over the window: let it stay where it was put.
+            if (!in.down && !options_.ui_map) in.x = in.y = -1;
             redraw();
             return 0;
         case WM_LBUTTONDOWN:
@@ -663,6 +684,7 @@ Options parse_options() {
         else if (a == L"--solid") o.solid = true;
         else if (a == L"--flyout") o.flyout = true;
         else if (a == L"--bench") o.bench = true;
+        else if (a == L"--ui-map") o.ui_map = true;
         else if (a == L"--port") o.server.port = static_cast<uint16_t>(std::wcstoul(next().c_str(), nullptr, 10));
         else if (a == L"--data-dir") o.data_dir = next();
         else if (a == L"--shots") o.shots_dir = next();

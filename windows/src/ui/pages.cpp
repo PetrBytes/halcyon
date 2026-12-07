@@ -191,7 +191,9 @@ void Pages::refresh(uint64_t now) {
         rx_.push(static_cast<float>(stats_->net_rx));
         tx_.push(static_cast<float>(stats_->net_tx));
     }
-    if (link_.pair != Pair::EnterCode) code_.clear();
+    // A code that was refused is taken away, ready for the next try.
+    if (link_.pair != Pair::EnterCode || link_.code_tries_left < code_tries_) code_.clear();
+    code_tries_ = link_.code_tries_left;
     if (now >= removing_until_) removing_.clear();
 }
 
@@ -718,7 +720,8 @@ void Pages::link(Ui& ui, float x, float& y, float w) {
     case Pair::Waiting: {
         Rect c{x, y, w, 176};
         ui.card(c);
-        const wchar_t* steps[] = {L"On the Mac, open Halcyon and go to Remote PC.", L"Choose this PC from the list and click Pair.",
+        const wchar_t* steps[] = {L"On the Mac, open Halcyon, go to PC Link and click Pair a PC.",
+                                  L"Choose this PC from the list and click Pair.",
                                   L"Type the 12-digit code the Mac shows into this window."};
         for (int i = 0; i < 3; i++) {
             float at = c.y + 18 + 30 * static_cast<float>(i);

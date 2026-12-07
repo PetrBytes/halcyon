@@ -85,6 +85,7 @@ private:
     int proc_sort_ = 0;
 
     std::string code_;                 // the digits typed so far
+    int code_tries_ = 0;               // tries left when the code was last looked at
     Bytes removing_;                   // the Mac whose Remove button was pressed once
     uint64_t removing_until_ = 0;
 };

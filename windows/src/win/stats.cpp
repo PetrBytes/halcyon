@@ -85,7 +85,16 @@ public:
     void unload() {
         if (shutdown_ && ready_) shutdown_();
         if (dll_) FreeLibrary(dll_);
-        *this = Nvml();
+        dll_ = nullptr;
+        ready_ = false;
+        device_ = nullptr;
+        shutdown_ = nullptr;
+        utilization_ = nullptr;
+        temperature_ = nullptr;
+        memory_ = nullptr;
+        power_ = nullptr;
+        fan_ = nullptr;
+        clock_ = nullptr;
     }
 
     bool load() {

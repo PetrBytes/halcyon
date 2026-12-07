@@ -26,6 +26,7 @@ void Ui::begin_frame(uint64_t now_ms) {
     now = now_ms;
     again = false;
     hot_next_ = 0;
+    if (map) map->clear();
     // Animation runs on a precise clock: the frames of a 240 Hz display are 4 ms apart, and
     // the millisecond tick count moves in steps of 10 to 16.
     double precise = now_seconds();
@@ -67,8 +68,14 @@ float Ui::ease(std::string_view id, float target, float rate) { return ease(hash
 
 void Ui::jump(std::string_view id, float value) { eased_[hash(id)] = value; }
 
+void Ui::note(std::string_view id, const Rect& r) {
+    float x = r.x + r.w / 2, y = r.y + r.h / 2;
+    map->push_back({std::string(id), r, !clipped_ || scroll_view_.contains(x, y)});
+}
+
 bool Ui::click(std::string_view id, const Rect& r) {
     uint64_t h = hash(id);
+    if (map) note(id, r);
     bool over = hovered(r);
     if (over) hot_next_ = h;
     if (active_ == 0 && over && in.pressed) {
@@ -140,6 +147,7 @@ bool Ui::toggle(std::string_view id, const Rect& r, bool& on) {
 bool Ui::slider(std::string_view id, const Rect& r, float& value, float meter, bool muted, float lo, float hi,
                 float home) {
     uint64_t h = hash(id);
+    if (map) note(id, r);
     bool over = hovered(r);
     if (over) hot_next_ = h;
     bool reset = false;

@@ -15,8 +15,8 @@ tray, and samples only what a window or a connected Mac is looking at.
 - Click the tray icon for the mixer; right-click it for the menu. **Settings** has
   "Start with Windows".
 - To let a Mac connect: **Link › Pair a Mac**, then on the Mac open Halcyon's **PC Link**
-  page and choose this PC. The Mac shows a 12-digit code; type it into the PC. Windows
-  asks once to allow the app through the firewall on private networks.
+  page, click **Pair a PC** and choose this PC. The Mac shows a 12-digit code; type it
+  into the PC. Windows asks once to allow the app through the firewall on private networks.
 - **Link** lists the paired Macs. Removing one ends its session at once.
 
 The PC's own mixer is always the source of truth: a change made on the Mac is applied here
@@ -59,6 +59,7 @@ keeps the `.exe` as an artifact, and writes the outcome to the branch
 | Unit tests of the protocol, with the vectors shared with the Mac app | `tests/core_tests.cpp` |
 | Fuzzing of the frame decoder, the JSON reader, the parsers and the connection state machine | `tests/fuzz.cpp` (`build/fuzz.exe [rounds] [seed]`) |
 | End to end over TCP: a Python "Mac" pairs with the real server and key store, then tries what a paired Mac may do and what nobody may | `tools/mac_sim.py` with `tests/link_host.cpp` (needs Python's `cryptography` package) |
+| The real app on a real desktop: a script clicks through the pages, pairs by typing the code, checks what a Mac receives and drags a slider | `tools/app_check.py` (not run in CI) |
 | What the samplers see on this PC | `build/probe.exe` |
 
 ## Switches for testing
@@ -76,6 +77,7 @@ keeps the `.exe` as an artifact, and writes the outcome to the branch
 | `--solid` | no Mica or acrylic behind the windows |
 | `--shots <folder>` | save a picture of every page, then exit |
 | `--bench` | draw as fast as the display allows for four seconds and write the frame rate to `bench.txt` in the data folder |
+| `--ui-map` | keep `ui-main.txt` and `ui-flyout.txt` in the data folder: where every control is, for `tools/app_check.py` |
 
 ## Layout
 
