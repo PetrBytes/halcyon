@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 
 /// Light / Dark / follow the system, like System Settings › Appearance.
@@ -15,7 +16,8 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 }
 
 /// A colour theme: an accent colour (Apple's system palette) plus an optional soft wash
-/// behind the pages. Everything is a flat fill, so themes cost nothing at runtime.
+/// behind the pages. Everything is a flat fill, so themes cost nothing at runtime. The
+/// Halcyon theme (the default) is the app's own look: see `Brand` and `Backdrop`.
 struct AppTheme: Identifiable, Equatable {
     let id: String
     let name: String
@@ -26,8 +28,14 @@ struct AppTheme: Identifiable, Equatable {
     /// Midnight-style themes force Dark mode and use their own deep background.
     var forcesDark = false
     var background: Color?
+    /// Halcyon's own look: night sky backdrop, orange calls to action, gradient meters.
+    var branded = false
+
+    static let defaultID = "halcyon"
 
     static let all: [AppTheme] = [
+        AppTheme(id: "halcyon", name: "Halcyon", accent: Brand.accent, wash: 0, forcesDark: true,
+                 background: Brand.night, branded: true),
         AppTheme(id: "system", name: "System", accent: nil, wash: 0),
         AppTheme(id: "ocean", name: "Ocean", accent: .systemBlue, wash: 0.05),
         AppTheme(id: "lavender", name: "Lavender", accent: .systemPurple, wash: 0.05),
@@ -42,6 +50,9 @@ struct AppTheme: Identifiable, Equatable {
 
     static func named(_ id: String) -> AppTheme { all.first { $0.id == id } ?? all[0] }
 
+    /// The current theme, from the saved choice.
+    static var current: AppTheme { named(UserDefaults.standard.string(forKey: ThemePreferences.themeKey) ?? defaultID) }
+
     var accentColor: Color? { accent.map { Color(nsColor: $0) } }
     /// Swatch shown in Settings (the system accent for "System").
     var swatch: Color { accentColor ?? Color(nsColor: .controlAccentColor) }
@@ -53,7 +64,7 @@ enum ThemePreferences {
     static let themeKey = "theme"
     static let appearanceKey = "appearance"
 
-    static var theme: AppTheme { AppTheme.named(UserDefaults.standard.string(forKey: themeKey) ?? "system") }
+    static var theme: AppTheme { AppTheme.current }
     static var appearance: AppAppearance {
         AppAppearance(rawValue: UserDefaults.standard.string(forKey: appearanceKey) ?? "") ?? .system
     }
@@ -74,7 +85,7 @@ enum ThemePreferences {
 
 /// Applies the chosen theme's accent colour and background to a view tree.
 struct ThemedModifier: ViewModifier {
-    @AppStorage(ThemePreferences.themeKey) private var themeID = "system"
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
     @AppStorage(Format.fahrenheitKey) private var fahrenheit = false
     var showsBackground = true
 
@@ -85,9 +96,13 @@ struct ThemedModifier: ViewModifier {
         content
             .accentColor(theme.accentColor)   // drives Color.accentColor in our own views
             .tint(theme.accentColor)          // drives standard controls (toggles, sliders)
+            .environment(\.branded, theme.branded)
+            .environment(\.hudAppearance, theme.branded ? .halcyon : .plain)   // widget previews
             .background {
                 if showsBackground {
-                    if let bg = theme.background {
+                    if theme.branded {
+                        Backdrop()
+                    } else if let bg = theme.background {
                         bg.ignoresSafeArea()
                     } else if theme.wash > 0, let a = theme.accentColor {
                         a.opacity(theme.wash).ignoresSafeArea()
@@ -105,7 +120,7 @@ extension View {
 
 /// Row of round colour swatches with the theme name under the selected one.
 struct ThemePicker: View {
-    @AppStorage(ThemePreferences.themeKey) private var themeID = "system"
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
     @State private var hovered: String?
 
     var body: some View {
@@ -117,6 +132,11 @@ struct ThemePicker: View {
                         if t.id == "system" {
                             Circle().fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .blue, .purple, .pink, .red],
                                                           center: .center))
+                        } else if t.branded {
+                            // Night sky, wing blue, and a spark of the orange.
+                            Circle().fill(LinearGradient(colors: [Brand.night, Brand.deepBlue, Brand.cyan],
+                                                         startPoint: .bottomLeading, endPoint: .topTrailing))
+                            Circle().fill(Brand.ember).frame(width: 6, height: 6).offset(x: 5, y: 5)
                         } else if t.forcesDark {
                             Circle().fill(LinearGradient(colors: [Color(red: 0.06, green: 0.07, blue: 0.14), t.swatch],
                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -146,7 +166,7 @@ struct ThemePicker: View {
 /// Auto / Light / Dark tiles with a tiny window preview, like System Settings.
 struct AppearancePicker: View {
     @AppStorage(ThemePreferences.appearanceKey) private var appearance = AppAppearance.system.rawValue
-    @AppStorage(ThemePreferences.themeKey) private var themeID = "system"
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
 
     var body: some View {
         let forced = AppTheme.named(themeID).forcesDark
@@ -169,7 +189,7 @@ struct AppearancePicker: View {
         }
         .disabled(forced)
         .opacity(forced ? 0.45 : 1)
-        .help(forced ? "The Midnight theme is always dark." : "")
+        .help(forced ? "The \(AppTheme.named(themeID).name) theme is always dark." : "")
     }
 
     @ViewBuilder private func preview(_ a: AppAppearance) -> some View {

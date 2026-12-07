@@ -309,7 +309,7 @@ private struct DisksCard: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     MeterBar(fraction: d.total > 0 ? Double(d.used) / Double(d.total) : 0,
-                             tint: d.total > 0 && Double(d.used) / Double(d.total) > 0.9 ? .orange : .accentColor)
+                             tint: d.total > 0 && Double(d.used) / Double(d.total) > 0.9 ? Color.orange : Color.accentColor)
                 }
             }
         }

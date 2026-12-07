@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import HUDKit
 import Observation
 import SystemMetrics
 
@@ -86,8 +87,8 @@ public final class DownloadsMonitor: Monitor {
     public func icon(for url: URL) -> NSImage {
         let key = url.path as NSString
         if let cached = icons.object(forKey: key) { return cached }
-        let image = NSWorkspace.shared.icon(forFile: url.path)
-        image.size = NSSize(width: 32, height: 32)
+        // A bitmap: the system's icon asks the icon service for pixels on every redraw.
+        let image = NSWorkspace.shared.icon(forFile: url.path).bitmap(points: 32)
         icons.setObject(image, forKey: key)
         return image
     }

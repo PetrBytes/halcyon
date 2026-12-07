@@ -85,8 +85,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
-  <key>NSAppleEventsUsageDescription</key><string>Halcyon uses this to show what's playing in Spotify and to control playback from its widgets.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Halcyon uses this to show what's playing in Spotify, control playback, and count unread mail in its widgets.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Halcyon shows your recent and in-progress downloads in its widgets.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Halcyon shows your next events in its Calendar widget. They stay on your Mac.</string>
+  <key>NSCalendarsUsageDescription</key><string>Halcyon shows your next events in its Calendar widget. They stay on your Mac.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Halcyon connects to Halcyon Link on your Windows PC to show its stats and control its volume. The connection is end-to-end encrypted.</string>
   <key>NSBonjourServices</key><array><string>_halcyonlink._tcp</string></array>
   <key>NSAudioCaptureUsageDescription</key><string>Halcyon changes each app's volume by passing its sound through the mixer. Nothing is recorded or saved.</string>
@@ -98,6 +100,9 @@ plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 echo "==> Stripping debug symbols"
+# The unstripped copy names Halcyon's own frames in call graphs (scripts/ci-perf.sh). It stays
+# in build/, outside the app and the downloads.
+cp "$APP/Contents/MacOS/$APP_NAME" "$BUILD_DIR/$APP_NAME.unstripped"
 strip -x "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/Resources/$HELPER_NAME" 2>/dev/null
 
 echo "==> Ad-hoc signing"

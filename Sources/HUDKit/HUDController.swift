@@ -11,17 +11,28 @@ import SwiftUI
 /// edges and to each other.
 ///
 /// Cost when hidden: no panels, no views, no event monitors; only the Carbon shortcut stays
-/// registered.
+/// registered. The panels and their views live on for `keepAlive` seconds after the HUD hides,
+/// so pressing the shortcut again and again shows the same panels at once instead of building
+/// every window and view again and restarting the monitors behind them each time.
 @MainActor @Observable
 public final class HUDController {
     public static let shared = HUDController()
+
+    /// Seconds the hidden panels are kept before they are dropped and sampling stops.
+    public static let keepAlive: TimeInterval = 2
+    /// A show or hide this soon after the previous one skips the fade. With the shortcut
+    /// pressed over and over, fades back to back kept the window server blending every widget's
+    /// blur at the display's refresh rate.
+    static let quickToggle: TimeInterval = 0.6
 
     public private(set) var isVisible = false
     public private(set) var isEditing = false
 
     /// Wraps every widget view, e.g. to hand it the app's environment objects.
     @ObservationIgnored public var decorate: @MainActor (AnyView) -> AnyView = { $0 }
-    /// Told when the HUD appears or disappears.
+    /// Told true when the HUD is shown with fresh panels, false when they are dropped (`keepAlive`
+    /// seconds after it hides, unless it is shown again first). In between, the widgets'
+    /// data stays current, ready for the next show.
     @ObservationIgnored public var onVisibilityChange: (@MainActor (Bool) -> Void)?
     /// Opens the app's Widgets settings, scrolled to a widget when an id is given.
     @ObservationIgnored public var openSettings: (@MainActor (String?) -> Void)?
@@ -39,6 +50,10 @@ public final class HUDController {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var hideGeneration = 0
     @ObservationIgnored private var dragging: WidgetPanel?
+    /// Panels and views exist (shown, or hidden and kept for `keepAlive`).
+    @ObservationIgnored private var live = false
+    @ObservationIgnored private var dropPanels: DispatchWorkItem?
+    @ObservationIgnored private var lastShowOrHide: TimeInterval = -.infinity
 
     public init() {}
 
@@ -72,15 +87,22 @@ public final class HUDController {
         guard !isVisible, store.settings.isEnabled || isEditing else { return }
         isVisible = true
         hideGeneration += 1
+        dropPanels?.cancel()
+        dropPanels = nil
+        // Kept panels only need what changed (settings, or the display with the pointer).
         screen = targetScreen()
         syncPanels()
+        let quick = isQuickToggle()
         for panel in panels.values {
             if !panel.isVisible { panel.alphaValue = 0 }
             panel.orderFrontRegardless()
         }
-        updateFade(duration: 0.18)
+        updateFade(duration: quick ? 0.01 : 0.18)
         updateMouseTracking()
-        onVisibilityChange?(true)
+        if !live {
+            live = true
+            onVisibilityChange?(true)
+        }
     }
 
     public func hide() {
@@ -88,8 +110,10 @@ public final class HUDController {
         isVisible = false
         updateMouseTracking()
         let generation = hideGeneration
+        let quick = isQuickToggle()
         NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.14
+            // Not 0: a new animation replaces a fade still running, where setting the value wouldn't.
+            context.duration = quick ? 0.01 : 0.14
             for panel in panels.values {
                 // Recorded so a show() during this fade-out animates the panel back in.
                 panel.targetAlpha = 0
@@ -98,9 +122,34 @@ public final class HUDController {
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.isVisible, self.hideGeneration == generation else { return }
-                self.removeAllPanels()
+                for panel in self.panels.values { panel.orderOut(nil) }
             }
         })
+        let drop = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isVisible, self.hideGeneration == generation else { return }
+                self.dropAllPanels()
+            }
+        }
+        dropPanels?.cancel()
+        dropPanels = drop
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepAlive, execute: drop)
+    }
+
+    /// True when the previous show or hide was less than `quickToggle` ago.
+    private func isQuickToggle() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { lastShowOrHide = now }
+        return now - lastShowOrHide < Self.quickToggle
+    }
+
+    /// Drops the hidden panels and their views, which stops everything they were sampling.
+    private func dropAllPanels() {
+        dropPanels?.cancel()
+        dropPanels = nil
+        removeAllPanels()
+        guard live else { return }
+        live = false
         onVisibilityChange?(false)
     }
 
@@ -178,9 +227,10 @@ public final class HUDController {
         applySettings()
         if !store.settings.isEnabled && !isEditing {
             hide()
+            if !isVisible { dropAllPanels() }   // switched off: nothing to keep
             return
         }
-        guard isVisible else { return }
+        guard isVisible else { return }   // kept panels catch up in show()
         syncPanels()
         for panel in panels.values where !panel.isVisible {
             panel.alphaValue = 0
@@ -215,7 +265,7 @@ public final class HUDController {
         let enabled = registry.kinds.filter { store.isEnabled($0.id) }
         let ids = Set(enabled.map(\.id))
         for (id, panel) in panels where !ids.contains(id) {
-            panel.orderOut(nil)
+            panel.tearDown()
             panels[id] = nil
         }
         let settings = store.settings
@@ -250,8 +300,8 @@ public final class HUDController {
     }
 
     private func removeAllPanels() {
-        for panel in panels.values { panel.orderOut(nil) }
-        panels.removeAll()   // drops the view trees: their data sources stop sampling
+        for panel in panels.values { panel.tearDown() }
+        panels.removeAll()
     }
 
     private func area(of screen: NSScreen) -> CGRect {
@@ -509,6 +559,22 @@ final class WidgetPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// Ends the widget's view tree now, so its `.task`s, and the monitors they hold, stop.
+    ///
+    /// Taking the panel out of `panels` isn't enough: AppKit can keep a window that has been on
+    /// screen alive for a long while after, and its SwiftUI views kept sampling and redrawing
+    /// every second with nothing on screen.
+    func tearDown() {
+        orderOut(nil)
+        host.onResize = nil
+        host.rootView = AnyView(EmptyView())
+        host.removeFromSuperview()
+        onResize = nil
+        onDrag = nil
+        onDragEnd = nil
+        close()
+    }
+
     /// The content's size as it last measured itself; follows rows coming and going.
     var reportedSize: CGSize?
 
@@ -517,23 +583,24 @@ final class WidgetPanel: NSPanel {
         return CGSize(width: max(40, size.width.rounded(.up)), height: max(30, size.height.rounded(.up)))
     }
 
+    /// Runs on every show: sets only what differs, since setting a window's appearance, even
+    /// to the same one, makes every view in it draw again.
     func apply(_ settings: HUDSettings) {
+        let name: NSAppearance.Name?
+        let material: NSVisualEffectView.Material
         switch settings.appearance {
-        case .dark:
-            appearance = NSAppearance(named: .darkAqua)
-            effect.material = .hudWindow
-        case .light:
-            appearance = NSAppearance(named: .aqua)
-            effect.material = .popover
-        case .system:
-            appearance = nil
-            effect.material = .popover
+        case .dark: (name, material) = (.darkAqua, .hudWindow)
+        case .light: (name, material) = (.aqua, .popover)
+        case .system: (name, material) = (nil, .popover)
         }
-        sharingType = settings.hideFromScreenCapture ? .none : .readOnly
+        if appearance?.name != name { appearance = name.flatMap { NSAppearance(named: $0) } }
+        if effect.material != material { effect.material = material }
+        let sharing: NSWindow.SharingType = settings.hideFromScreenCapture ? .none : .readOnly
+        if sharingType != sharing { sharingType = sharing }
     }
 
     func setEditing(_ editing: Bool) {
-        ignoresMouseEvents = !editing
+        if ignoresMouseEvents == editing { ignoresMouseEvents = !editing }
         if editing, dragView == nil {
             let surface = DragSurface(frame: effect.bounds)
             surface.autoresizingMask = [.width, .height]

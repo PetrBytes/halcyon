@@ -18,6 +18,12 @@ enum HUDSetup {
         registry.register(IntegrationWidgets.all)   // Claude, Dev Tasks, Downloads, …
         // The paired Windows PC isn't a widget any more: it's a full-screen session
         // (Window › Join PC Session), see Link/Session.
+        registry.register(NetworkWidget.self)
+        registry.register(PowerWidget.self)
+        registry.register(ClipboardWidget.self)
+        registry.register(FocusWidget.self)
+        registry.register(MailWidget.self)
+        registry.register(CalendarWidget.self)
     }
 
     /// Called once from AppDelegate at launch.
@@ -26,7 +32,7 @@ enum HUDSetup {
         // The paired PC's Claude usage, added to the Claude widget's while it's on screen.
         ClaudeRemoteBridge.start()
         let hud = HUDController.shared
-        hud.decorate = { AnyView($0.environmentObject(model)) }
+        hud.decorate = { AnyView(HUDThemed(content: AnyView($0.environmentObject(model)))) }
         // Fan data is only published while some UI shows it; the HUD counts as UI.
         hud.onVisibilityChange = { [weak model] visible in model?.hudVisible = visible }
         hud.openSettings = { id in
@@ -36,5 +42,15 @@ enum HUDSetup {
         hud.start()
         // Writes down what the windows show when HALCYON_UI_DUMP is set (CI's UI snapshot).
         UIDump.scheduleIfRequested()
+    }
+}
+
+/// Gives the widgets the theme's colours, and follows a change of theme at once.
+private struct HUDThemed: View {
+    let content: AnyView
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
+
+    var body: some View {
+        content.environment(\.hudAppearance, AppTheme.named(themeID).branded ? .halcyon : .plain)
     }
 }

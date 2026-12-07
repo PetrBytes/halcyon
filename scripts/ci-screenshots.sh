@@ -71,7 +71,7 @@ MOCK=HALCYON_MOCK=1
 FRONT=HALCYON_DEBUG_ACTIVATE=1
 
 # Every page of the main window.
-for page in fans curves sensors activity widgets keepAwake pcLink general appearance menuBar profiles safety updates about; do
+for page in fans curves sensors activity widgets keepAwake clipboard quickMenu pcLink general appearance menuBar profiles safety updates about; do
   reset_prefs
   shot "window-$page" "6" $MOCK $FRONT "HALCYON_START_PAGE=$page"
 done
