@@ -21,6 +21,7 @@ enum HUDSetup {
         registry.register(PowerWidget.self)
         registry.register(ClipboardWidget.self)
         registry.register(FocusWidget.self)
+        registry.register(MailWidget.self)
     }
 
     /// Called once from AppDelegate at launch.

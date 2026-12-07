@@ -85,7 +85,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
-  <key>NSAppleEventsUsageDescription</key><string>Halcyon uses this to show what's playing in Spotify and to control playback from its widgets.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Halcyon uses this to show what's playing in Spotify, control playback, and count unread mail in its widgets.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>Halcyon shows your recent and in-progress downloads in its widgets.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Halcyon connects to Halcyon Link on your Windows PC to show its stats and control its volume. The connection is end-to-end encrypted.</string>
   <key>NSBonjourServices</key><array><string>_halcyonlink._tcp</string></array>
