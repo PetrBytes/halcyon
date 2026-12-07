@@ -10,6 +10,7 @@ struct MainWindow: View {
         case fans = "Fans"
         case curves = "Curves"
         case sensors = "Sensors"
+        case widgets = "Widgets"
         case settings = "Settings"
         var id: String { rawValue }
         var symbol: String {
@@ -17,6 +18,7 @@ struct MainWindow: View {
             case .fans: return "fanblades"
             case .curves: return "chart.xyaxis.line"
             case .sensors: return "thermometer.medium"
+            case .widgets: return "square.grid.2x2"
             case .settings: return "gearshape"
             }
         }
@@ -44,6 +46,7 @@ struct MainWindow: View {
                 case .fans: FansView()
                 case .curves: CurvesView()
                 case .sensors: SensorsView()
+                case .widgets: WidgetsSettingsPane()
                 case .settings: SettingsView()
                 }
             }
