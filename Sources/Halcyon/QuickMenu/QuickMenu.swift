@@ -28,6 +28,7 @@ final class QuickMenu {
     let hotKey: GlobalHotKey
 
     @ObservationIgnored private var panel: FloatingPanel?
+    @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var leaveTimer: Timer?
     @ObservationIgnored private var outsideSince: Date?
     @ObservationIgnored private var keyMonitor: Any?
@@ -93,7 +94,8 @@ final class QuickMenu {
     // MARK: Control
 
     /// Once at launch.
-    func setUp() {
+    func setUp(model: AppModel) {
+        self.model = model
         hotKey.onPress = { QuickMenu.shared.toggle() }
         applySettings()
     }
@@ -111,7 +113,7 @@ final class QuickMenu {
 
     /// Opens in `corner` of the screen under the pointer, or next to the pointer.
     func open(at corner: ScreenCorner?) {
-        let panel = self.panel ?? makePanel()
+        guard let panel = self.panel ?? makePanel() else { return }
         self.panel = panel
         panel.fitToContent()
         let pointer = NSEvent.mouseLocation
@@ -136,8 +138,9 @@ final class QuickMenu {
         action()
     }
 
-    private func makePanel() -> FloatingPanel {
-        let panel = FloatingPanel(rootView: AnyView(QuickMenuView(menu: self).themed(background: false)),
+    private func makePanel() -> FloatingPanel? {
+        guard let model else { return nil }
+        let panel = FloatingPanel(rootView: AnyView(QuickMenuView(menu: self, model: model).themed(background: false)),
                                   cornerRadius: 16)
         panel.onResignKey = { [weak self] in
             // Closing while a question runs would hide the answer; keep it until it's seen.
