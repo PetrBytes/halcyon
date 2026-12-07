@@ -43,8 +43,24 @@ public final class LinkSession {
     public private(set) var levels: PCLevels?
     public private(set) var latency: Double?
     public private(set) var history = PCHistory()
+    /// The PC's Claude Code usage, while something asks for it and the PC shares it.
+    public private(set) var claude: PCClaudeUsage?
+    /// What the link carries from the PC, bytes per second (averaged over a few seconds).
+    public private(set) var bandwidth: Double?
+    /// Seconds between stats right now (the smallest any view asked for).
+    public var streamInterval: Int { wanted.every }
+    /// Showing made-up figures (no PC): CI screenshots and the session preview.
+    public private(set) var isDemo = false
+    /// Called whenever `claude` changes, for code outside SwiftUI (the Claude widget's totals).
+    @ObservationIgnored public var onClaudeUsage: (@MainActor (PCClaudeUsage?) -> Void)?
 
-    @ObservationIgnored private var counts = [0, 0, 0, 0]   // stats, procs, audio, levels
+    @ObservationIgnored private var counts = [0, 0, 0, 0, 0]   // stats, procs, audio, levels, claude
+    /// How many demands ask for each stats interval (seconds).
+    @ObservationIgnored private var intervals: [Int: Int] = [:]
+    @ObservationIgnored private var bytesSince = 0
+    @ObservationIgnored private var bytesWindowStart = Date()
+    @ObservationIgnored private var demoTimer: Timer?
+    @ObservationIgnored private var demoTick = 0
     @ObservationIgnored private var runTask: Task<Void, Never>?
     @ObservationIgnored private var pairTask: Task<Void, Never>?
     @ObservationIgnored private var idleDisconnect: DispatchWorkItem?
@@ -85,7 +101,9 @@ public final class LinkSession {
     }
 
     private var wanted: Subscription {
-        Subscription(stats: counts[0] > 0, procs: counts[1] > 0, audio: counts[2] > 0, levels: counts[3] > 0)
+        let every = intervals.filter { $0.value > 0 }.keys.min() ?? 1
+        return Subscription(stats: counts[0] > 0, procs: counts[1] > 0, audio: counts[2] > 0, levels: counts[3] > 0,
+                            claude: counts[4] > 0, every: every)
     }
 
     private func adjust(_ s: Subscription, by delta: Int) {
@@ -93,7 +111,14 @@ public final class LinkSession {
         if s.procs { counts[1] += delta }
         if s.audio { counts[2] += delta }
         if s.levels { counts[3] += delta }
+        if s.claude { counts[4] += delta }
+        if s.stats || s.procs { intervals[s.every, default: 0] += delta }
+        if s.claude, counts[4] == 0 { setClaude(nil) }
         loadPCsIfNeeded()
+        if isDemo {
+            if !wanted.isEmpty { phase = .connected }
+            return
+        }
         let w = wanted
         if w.isEmpty {
             // Keep the link a little while so switching views doesn't reconnect.
@@ -171,7 +196,7 @@ public final class LinkSession {
     // MARK: Connection loop
 
     private func ensureRunning() {
-        guard runTask == nil else { return }
+        guard runTask == nil, !isDemo else { return }
         runGeneration += 1
         let generation = runGeneration
         runTask = Task { await self.runLoop(generation) }
@@ -331,6 +356,7 @@ public final class LinkSession {
         let frame = try c.open(sealed)
         session.cipher = c
         let now = Date()
+        countBytes(sealed.count + 4, now: now)
         switch try Wire.type(of: frame) {
         case "info":
             let i = try Wire.decode(PCInfo.self, frame)
@@ -360,6 +386,8 @@ public final class LinkSession {
             if a != audio { audio = a }
         case "levels":
             levels = try Wire.decode(PCLevels.self, frame)
+        case "claude":
+            setClaude(try Wire.decode(PCClaudeUsage.self, frame))
         case "pong":
             if let ts = try? JSONSerialization.jsonObject(with: frame) as? [String: Any],
                let sent = ts["ts"] as? Double {
@@ -368,6 +396,21 @@ public final class LinkSession {
         default:
             break   // newer PC versions may send more; ignore what we don't know
         }
+    }
+
+    private func setClaude(_ usage: PCClaudeUsage?) {
+        guard usage != claude else { return }
+        claude = usage
+        onClaudeUsage?(usage)
+    }
+
+    private func countBytes(_ n: Int, now: Date) {
+        bytesSince += n
+        let span = now.timeIntervalSince(bytesWindowStart)
+        guard span >= 3 else { return }
+        bandwidth = Double(bytesSince) / span
+        bytesSince = 0
+        bytesWindowStart = now
     }
 
     /// While the person drags a slider, the PC's echo of an older value mustn't yank it back.
@@ -435,6 +478,7 @@ public final class LinkSession {
         guard w != sentSubscription else { return }
         sentSubscription = w
         if !w.levels { levels = nil }
+        if !w.claude { setClaude(nil) }
         if let data = try? Wire.encode(w) { sendEncrypted(data) }
     }
 
@@ -674,6 +718,10 @@ public final class LinkSession {
         processes = []
         forgetMixerState()
         latency = nil
+        bandwidth = nil
+        bytesSince = 0
+        bytesWindowStart = Date()
+        setClaude(nil)
         history = PCHistory()
     }
 
@@ -682,15 +730,20 @@ public final class LinkSession {
     }
 }
 
-/// Sparkline histories for the PC window and widget (one sample per stats message).
+/// Sparkline histories for the PC window, the session and the widget (one sample per stats
+/// message: five minutes at one a second).
 public struct PCHistory: Equatable, Sendable {
-    public var cpu = MetricHistory(capacity: 90)
-    public var gpu = MetricHistory(capacity: 90)
-    public var memory = MetricHistory(capacity: 90)
-    public var netRx = MetricHistory(capacity: 90)
-    public var netTx = MetricHistory(capacity: 90)
-    public var cpuTemp = MetricHistory(capacity: 90)
-    public var gpuTemp = MetricHistory(capacity: 90)
+    public static let capacity = 300
+    public var cpu = MetricHistory(capacity: capacity)
+    public var gpu = MetricHistory(capacity: capacity)
+    public var memory = MetricHistory(capacity: capacity)
+    public var netRx = MetricHistory(capacity: capacity)
+    public var netTx = MetricHistory(capacity: capacity)
+    public var cpuTemp = MetricHistory(capacity: capacity)
+    public var gpuTemp = MetricHistory(capacity: capacity)
+    public var power = MetricHistory(capacity: capacity)
+    public var diskRead = MetricHistory(capacity: capacity)
+    public var diskWrite = MetricHistory(capacity: capacity)
 
     mutating func append(_ s: PCStats, info: PCInfo?) {
         if let v = s.cpu { cpu.append(v) }
@@ -700,7 +753,111 @@ public struct PCHistory: Equatable, Sendable {
         }
         netRx.append(s.netRx ?? 0)
         netTx.append(s.netTx ?? 0)
-        if let t = s.cpuTemp { cpuTemp.append(t) }
+        if let t = s.cpuTemp ?? s.sysTemp { cpuTemp.append(t) }
         if let t = s.gpuTemp { gpuTemp.append(t) }
+        if let w = s.totalPower { power.append(w) }
+        if let r = s.diskRead { diskRead.append(r) }
+        if let w = s.diskWrite { diskWrite.append(w) }
+    }
+}
+
+// MARK: - Demo
+
+extension LinkSession {
+    /// Shows a made-up PC instead of connecting: for CI screenshots, and to look around the
+    /// session before a PC is paired. Nothing goes on the network.
+    public func startDemo() {
+        guard !isDemo else { return }
+        stopLoop()
+        isDemo = true
+        loadedPCs = true
+        let pc = PairedPC(publicKey: Data([4] + Array(repeating: 7, count: 64)), name: "DESKTOP-HALCYON",
+                          lastHost: nil, lastPort: nil, pairedAt: Date())
+        pcs = [pc]
+        activePC = pc
+        phase = .connected
+        info = PCInfo(host: "DESKTOP-HALCYON", os: "Windows 11 Pro 24H2", cpu: "AMD Ryzen 7 7800X3D", cores: 16,
+                      gpu: "NVIDIA GeForce RTX 4080 SUPER", ram: 32 << 30, vram: 16 << 30)
+        latency = 3
+        audio = PCAudio(
+            devices: [PCAudioDevice(id: "d1", name: "Speakers (Realtek)", volume: 0.62, muted: false, isDefault: true),
+                      PCAudioDevice(id: "d2", name: "Arctis Nova Pro", volume: 0.8, muted: false, isDefault: false)],
+            sessions: [PCAudioSession(id: "s1", dev: "d1", name: "Spotify", pid: 4120, volume: 0.7, muted: false),
+                       PCAudioSession(id: "s2", dev: "d1", name: "Discord", pid: 8800, volume: 0.9, muted: false),
+                       PCAudioSession(id: "s3", dev: "d1", name: "Minecraft", pid: 15020, volume: 0.45, muted: false),
+                       PCAudioSession(id: "s4", dev: "d1", name: "System sounds", pid: nil, volume: 0.3, muted: true)],
+            sonar: nil)
+        let hour = Int(Date().timeIntervalSince1970 / 3600)
+        func bucket(day: Int? = nil, hour: Int? = nil, _ output: Int) -> PCClaudeUsage.Bucket {
+            PCClaudeUsage.Bucket(d: day, h: hour, m: "claude-opus-5-5", i: output / 20, o: output,
+                                 w5: output * 4, w1: nil, r: output * 60, n: output / 900)
+        }
+        setClaude(PCClaudeUsage(
+            shared: true, has: true, hook: true,
+            days: (0..<7).map { bucket(day: Self.dayNumber(Date().addingTimeInterval(-Double($0) * 86400)), [52_000, 31_000, 88_000, 12_000, 0, 64_000, 40_000][$0]) }
+                .filter { ($0.o ?? 0) > 0 },
+            hours: [bucket(hour: hour, 18_000), bucket(hour: hour - 1, 22_000)],
+            sessions: [PCClaudeUsage.Session(id: "demo-1", p: "robotics", m: "claude-opus-5-5",
+                                             s: Date().timeIntervalSince1970 - 3600, l: Date().timeIntervalSince1970 - 40,
+                                             w: false, i: 2_000, o: 40_000, w5: 160_000, w1: nil, r: 2_400_000, n: 44)],
+            limits: .init(five: .init(p: 38, r: Date().timeIntervalSince1970 + 2.2 * 3600),
+                          week: .init(p: 61, r: Date().timeIntervalSince1970 + 3.5 * 86400),
+                          at: Date().timeIntervalSince1970)))
+        for _ in 0..<120 { demoStep() }
+        demoTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated { LinkSession.shared.demoStep() }
+        }
+    }
+
+    nonisolated static func dayNumber(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+    }
+
+    private func demoStep() {
+        demoTick += 1
+        let t = Double(demoTick)
+        func wave(_ period: Double, _ phase: Double = 0) -> Double { (sin(t / period + phase) + 1) / 2 }
+        var s = PCStats()
+        let load = 0.28 + 0.38 * wave(9) + 0.08 * wave(2.3, 1)
+        s.cores = (0..<16).map { i in min(1, max(0.02, load + 0.25 * sin(t / 3 + Double(i)))) }
+        s.cpu = (s.cores ?? []).reduce(0, +) / 16
+        s.cpuMHz = 4_200 + 700 * wave(5)
+        s.cpuTemp = 58 + 18 * load
+        s.cpuPower = 38 + 70 * load
+        s.gpu = 0.55 + 0.35 * wave(7, 2)
+        s.gpuTemp = 61 + 12 * (s.gpu ?? 0)
+        s.gpuMHz = 2_550
+        s.gpuPower = 140 + 160 * (s.gpu ?? 0)
+        s.gpuFan = 0.42 + 0.2 * (s.gpu ?? 0)
+        s.vramUsed = UInt64(9.4 * 1_073_741_824)
+        s.vramTotal = 16 << 30
+        s.ramTotal = 32 << 30
+        s.ramUsed = UInt64((14.2 + 1.5 * wave(20)) * 1_073_741_824)
+        s.netRx = 2_400_000 * wave(4, 3) + 40_000
+        s.netTx = 300_000 * wave(6) + 12_000
+        s.diskRead = 18_000_000 * pow(wave(5, 1), 4)
+        s.diskWrite = 6_000_000 * pow(wave(8, 2), 3)
+        s.uptime = 3 * 86_400 + 4 * 3_600 + t
+        s.sysTemp = 41
+        s.onAC = true
+        s.drives = [PCDrive(name: "C:", used: 612 << 30, total: 1_000 << 30),
+                    PCDrive(name: "D:", used: 1_430 << 30, total: 2_000 << 30)]
+        stats = s
+        history.append(s, info: info)
+        bandwidth = 620 + 80 * wave(3)
+        if demoTick % 2 == 0 || processes.isEmpty {
+            let names = ["javaw.exe", "chrome.exe", "Discord.exe", "Spotify.exe", "explorer.exe", "dwm.exe",
+                         "Code.exe", "steamwebhelper.exe", "HalcyonLink.exe", "MsMpEng.exe"]
+            processes = names.enumerated().map { i, name in
+                PCProcess(pid: 1000 + i * 412, name: name,
+                          cpu: max(0.001, (0.22 / Double(i + 1)) * (0.6 + 0.8 * wave(3, Double(i)))),
+                          mem: UInt64((1_800 - i * 160) << 20), gpu: i == 0 ? 0.62 : (i == 1 ? 0.04 : nil))
+            }
+        }
+        if levels != nil || counts[3] > 0 {
+            levels = PCLevels(s: ["s1": 0.5 * wave(0.7), "s2": 0.2 * wave(1.1, 1), "s3": 0.6 * wave(0.5, 2)],
+                              d: ["d1": 0.6 * wave(0.6)])
+        }
     }
 }

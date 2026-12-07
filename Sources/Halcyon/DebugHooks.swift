@@ -1,4 +1,5 @@
 import AppKit
+import HalcyonLink
 import HUDKit
 
 /// Launch-time hooks for CI's UI screenshots (scripts/ci-screenshots.sh). Each one is switched
@@ -10,6 +11,8 @@ import HUDKit
 ///    again the way the menu bar, the Dock and Spotlight do. The window must come back whole.
 ///  - `HALCYON_DEBUG_HUD=1`: shows the widget overlay.
 ///  - `HALCYON_DEBUG_OPEN_WINDOW=<scene id>`: opens another window, e.g. `remote-pc` or `mixer`.
+///  - `HALCYON_DEBUG_PC_SESSION=demo`: joins the PC session with a made-up PC (no network).
+///    `customize` also opens the customise panel; `window` keeps it out of full screen.
 @MainActor
 enum DebugHooks {
     static func run() {
@@ -30,6 +33,14 @@ enum DebugHooks {
         }
         if env["HALCYON_DEBUG_HUD"] == "1" {
             after(2) { HUDController.shared.show() }
+        }
+        if let mode = env["HALCYON_DEBUG_PC_SESSION"], !mode.isEmpty {
+            after(2) {
+                LinkSession.shared.startDemo()
+                if mode.contains("window") { PCSessionStore.shared.settings.fullScreen = false }
+                PCSessionController.shared.join()
+                if mode.contains("customize") { after(2) { PCSessionStore.shared.customizing = true } }
+            }
         }
         if let scene = env["HALCYON_DEBUG_OPEN_WINDOW"], !scene.isEmpty {
             after(2) { WindowRouter.open(scene) }

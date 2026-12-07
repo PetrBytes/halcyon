@@ -28,8 +28,14 @@ Halcyon is a Swift Package (no Xcode project needed). Build with
   global shortcut (⌥` by default).
 - **Keep Awake** (`KeepAwake/`): an IOKit power assertion (like `caffeinate`), for a set
   time or until turned off, with its own shortcut. Nothing runs while it's off.
-- **PC windows** (`Link/`, `Mixer/`): the paired Windows PC's live stats and mixer, and the
-  Mac's own mixer.
+- **PC session** (`Link/Session/`): "Join session" opens the paired Windows PC's live
+  dashboard in its own full-screen window (`PCSessionController`). Tiles, sizes, order,
+  palette, backdrop and update rate are customisable and saved as one JSON value
+  (`pcSession.settings`). It subscribes only to what its visible tiles show, at 1, 2 or 5
+  second intervals. `LinkSession.startDemo()` fills it with a made-up PC for screenshots.
+- **PC windows** (`Link/`, `Mixer/`): pairing and the Remote PC window (processes, mixer),
+  and the Mac's own mixer. The PC's Claude Code usage reaches the Claude widget through
+  `Link/ClaudeRemoteBridge.swift` (opt-in on the PC, see docs/PC_LINK.md).
 
 Think of `FanService` like a Java interface: the UI is written against it, and
 there are two implementations, the real one (`SMCFanService`) and a fake

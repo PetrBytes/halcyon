@@ -1,7 +1,7 @@
 # Halcyon Link protocol (version 1)
 
 Halcyon Link is the small Windows tray app that lets Halcyon on a Mac show the PC's live
-stats and control its volume mixer over the local network. This document is the contract
+stats (the full-screen PC session) and control its volume mixer over the local network. This document is the contract
 between the two apps: `windows/` (C++) and `Sources/HalcyonLink` (Swift). The test vectors
 at the end are pinned by the tests on both sides.
 
@@ -22,7 +22,8 @@ packet on that network, and who can advertise fake services.
   typed into the PC. Both machines check the code themselves, so there is no "Allow" button
   to click by mistake, and the code can't be guessed offline.
 - **A paired Mac can do very little.** It can read stats and change volumes, mutes and the
-  default output device. There are no commands for files, programs, URLs, input or anything
+  default output device. It can read the PC's Claude Code token counts only if the PC's owner
+  turned that on. There are no commands for files, programs, URLs, input or anything
   else, and the PC ignores what it doesn't know.
 - **It never leaves the local network.** The PC only accepts peers on its own subnet and
   sends with a hop limit of 1, so the port is useless from the internet even if it gets
@@ -186,13 +187,34 @@ silent for 30. A second session from the same Mac replaces the first.
 | `procs` | about every 2 seconds while subscribed | `list`: up to 60 of `{pid, name, cpu, mem, gpu?}` |
 | `audio` | on subscribe, then whenever anything changes | `devices`, `sessions`, `sonar?` |
 | `levels` | about 20 a second while subscribed | `s`: session id → peak, `d`: device id → peak (0…1) |
+| `claude` | while subscribed, when it changes (checked every 10 s) | below |
 | `pong` | answers `ping` | `ts` echoed |
 
 `stats` fields, all optional (a missing field means "not available on this PC"):
 `cpu` (0…1), `cores` (array of 0…1), `cpuMHz`, `cpuTemp` (°C), `cpuPower` (W), `gpu` (0…1),
 `gpuTemp`, `gpuMHz`, `gpuPower`, `gpuFan` (0…1), `vramUsed`, `vramTotal`, `ramUsed`,
 `ramTotal` (bytes), `netRx`, `netTx`, `diskRead`, `diskWrite` (bytes per second), `uptime`
-(seconds), `drives` (array of `{name, used, total}`).
+(seconds), `drives` (array of `{name, used, total}`), `sysPower` (W, the whole system),
+`sysTemp` (°C, the hottest ACPI thermal zone), `battery` (0…1), `charging`, `batteryRate`
+(W, negative while discharging), `onAC`.
+
+Power and temperature are best effort and need no drivers: `cpuPower` and `sysPower` come
+from the Energy Meter counters (RAPL `_PKG` and `_PSYS`, milliwatts) where Windows has them,
+`sysPower` otherwise from the Power Meter counters, and `gpuPower` from NVML.
+
+`claude` (only for a Mac subscribed to it):
+
+- With sharing off on the PC (the default): `{"t":"claude","shared":false}`.
+- With it on (Halcyon Link › Settings › Claude Code): `shared: true`, `has` (Claude Code
+  has transcripts), `hook` (the status line is connected), `days` and `hours` (arrays of
+  `{d or h, m, i, o, w5?, w1?, r?, n}`: day as YYYYMMDD in the PC's local time or hours since
+  1970, model id, input, output, 5-minute and 1-hour cache writes, cache reads, responses),
+  `sessions` (up to 12 of the last week: `{id, p, m, s, l, w, i, o, w5?, w1?, r?, n}` with
+  `p` the project folder's name, `s`/`l` started and last active in Unix seconds and `w`
+  waiting for the person), and `limits` (`{five?, week?, at}` with `{p, r?}` = percent used
+  and reset time, from Claude Code's status line).
+- Only numbers, model ids, folder names and times. Never prompts, replies, file contents,
+  paths, or anything from the Claude login. The Mac prices the tokens itself.
 
 `procs`: `cpu` is 0…1 of the whole machine, `mem` is bytes, `gpu` is 0…1. Only the
 executable's name is sent, never paths, command lines or window titles.
@@ -216,7 +238,7 @@ never pushes saved values when it connects.
 
 | type | fields |
 | --- | --- |
-| `sub` | `stats`, `procs`, `audio`, `levels` booleans: what to stream from now on. The PC samples only what someone is watching. |
+| `sub` | `stats`, `procs`, `audio`, `levels`, `claude` booleans: what to stream from now on. The PC samples only what someone is watching. `every` (1…10, default 1): seconds between `stats` messages; `procs` come every `2 × every` seconds, at least 2. A Mac on a slow link asks for less. |
 | `ping` | `ts` (any number; echoed) |
 | `set` | `target` and the fields below |
 

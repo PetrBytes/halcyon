@@ -11,7 +11,13 @@ struct PCLinkPane: View {
         SettingsPage(title: "PC Link",
                      subtitle: "Watch and control a Windows PC from your Mac: its temperatures, usage, processes and sound.") {
             SettingsCard(title: "Windows PC",
-                         footer: "Install Halcyon Link on the PC, then pair it from the Remote PC window with the code it shows. Everything between the two is end-to-end encrypted and stays on your network. Halcyon only connects while a PC view or widget is on screen.") {
+                         footer: "Install Halcyon Link on the PC, then pair it from the Remote PC window with the code it shows. Everything between the two is end-to-end encrypted and stays on your network. Halcyon only connects while a session or the Remote PC window is open.") {
+                SettingsRow(symbol: "play.rectangle.fill", title: "PC session",
+                            subtitle: "The PC's live figures, mixer and Claude usage, full screen. Esc leaves.") {
+                    Button("Join Session") { PCSessionController.shared.join() }
+                        .buttonStyle(.prominentPremium)
+                }
+                SettingsDivider()
                 SettingsRow(symbol: "pc", title: "Remote PC", subtitle: status) {
                     Button(link.pcs.isEmpty ? "Pair a PC…" : "Open Remote PC") {
                         WindowRouter.open(RemotePCWindow.sceneID)
@@ -40,6 +46,8 @@ struct PCLinkPane: View {
             }
 
             SettingsCard(title: "Keyboard shortcuts") {
+                shortcut("⌥⌘J", "Join the PC session")
+                SettingsDivider()
                 shortcut("⌥⌘P", "Remote PC window")
                 SettingsDivider()
                 shortcut("⌥⌘M", "Mac Sound Mixer")

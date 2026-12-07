@@ -62,15 +62,22 @@ public struct Subscription: Codable, Equatable, Sendable {
     public var audio = false
     /// Live audio meters (~20 Hz). Only while a mixer is on screen.
     public var levels = false
+    /// Claude Code usage on the PC. The PC only sends it when its owner turned sharing on.
+    public var claude = false
+    /// Seconds between stats messages (1...10). Processes come half as often.
+    public var every = 1
 
-    public init(stats: Bool = false, procs: Bool = false, audio: Bool = false, levels: Bool = false) {
+    public init(stats: Bool = false, procs: Bool = false, audio: Bool = false, levels: Bool = false,
+                claude: Bool = false, every: Int = 1) {
         self.stats = stats
         self.procs = procs
         self.audio = audio
         self.levels = levels
+        self.claude = claude
+        self.every = min(max(every, 1), 10)
     }
 
-    var isEmpty: Bool { !stats && !procs && !audio && !levels }
+    var isEmpty: Bool { !stats && !procs && !audio && !levels && !claude }
 }
 
 public struct PCInfo: Codable, Equatable, Sendable {
@@ -106,6 +113,30 @@ public struct PCStats: Codable, Equatable, Sendable {
     public var diskWrite: Double?
     public var uptime: Double?
     public var drives: [PCDrive]?
+    /// Watts: the whole system (Energy Meter PSYS or Power Meter), where the PC reports it.
+    public var sysPower: Double?
+    /// °C: the hottest ACPI thermal zone (often the board, not the CPU die).
+    public var sysTemp: Double?
+    /// 0...1, only on PCs with a battery.
+    public var battery: Double?
+    public var charging: Bool?
+    /// Watts into (+) or out of (-) the battery.
+    public var batteryRate: Double?
+    public var onAC: Bool?
+
+    public init() {}
+
+    /// Everything the PC draws that it can measure: the whole system when it reports that,
+    /// else the CPU package plus the GPU board.
+    public var totalPower: Double? {
+        if let w = sysPower { return w }
+        switch (cpuPower, gpuPower) {
+        case let (c?, g?): return c + g
+        case let (c?, nil): return c
+        case let (nil, g?): return g
+        default: return nil
+        }
+    }
 }
 
 public struct PCDrive: Codable, Equatable, Sendable, Identifiable {
@@ -200,6 +231,74 @@ public struct PCAudio: Codable, Equatable, Sendable {
 public struct PCLevels: Codable, Equatable, Sendable {
     public var s: [String: Double]?
     public var d: [String: Double]?
+}
+
+/// The PC's Claude Code usage (docs/PC_LINK.md, `claude`). Token counts only: the PC never
+/// sends prompts, replies or paths.
+public struct PCClaudeUsage: Codable, Equatable, Sendable {
+    public struct Tokens: Codable, Equatable, Sendable {
+        public var i: Int?
+        public var o: Int?
+        public var w5: Int?
+        public var w1: Int?
+        public var r: Int?
+    }
+
+    /// Tokens of one model on one day (`d`, YYYYMMDD in the PC's time) or in one hour (`h`,
+    /// hours since 1970).
+    public struct Bucket: Codable, Equatable, Sendable {
+        public var d: Int?
+        public var h: Int?
+        public var m: String
+        public var i: Int?
+        public var o: Int?
+        public var w5: Int?
+        public var w1: Int?
+        public var r: Int?
+        public var n: Int?
+    }
+
+    public struct Session: Codable, Equatable, Sendable, Identifiable {
+        public var id: String
+        /// Project folder name.
+        public var p: String?
+        public var m: String?
+        /// Started and last active, Unix seconds.
+        public var s: Double?
+        public var l: Double?
+        /// The last reply finished: Claude is waiting for the person.
+        public var w: Bool?
+        public var i: Int?
+        public var o: Int?
+        public var w5: Int?
+        public var w1: Int?
+        public var r: Int?
+        public var n: Int?
+    }
+
+    public struct Window: Codable, Equatable, Sendable {
+        /// Percent used, 0...100.
+        public var p: Double
+        /// Resets at, Unix seconds.
+        public var r: Double?
+    }
+
+    public struct Limits: Codable, Equatable, Sendable {
+        public var five: Window?
+        public var week: Window?
+        public var at: Double?
+    }
+
+    /// False when the PC's owner hasn't turned sharing on in Halcyon Link.
+    public var shared: Bool
+    /// Claude Code has transcripts on the PC.
+    public var has: Bool?
+    /// The PC's status line is connected (plan limits).
+    public var hook: Bool?
+    public var days: [Bucket]?
+    public var hours: [Bucket]?
+    public var sessions: [Session]?
+    public var limits: Limits?
 }
 
 struct ProcessList: Codable {
