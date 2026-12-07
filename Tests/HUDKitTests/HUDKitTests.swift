@@ -41,6 +41,25 @@ final class HUDGeometryTests: XCTestCase {
         XCTAssertEqual(HUDGeometry.snap(offscreen, area: area, bounds: bounds, others: []).minX, bounds.minX)
     }
 
+    func testDefaultSpotsMoveClearOfOtherWidgets() {
+        let system = HUDGeometry.frame(for: .topRight, size: CGSize(width: 200, height: 191), in: area)
+        let fans = HUDGeometry.frame(for: HUDPosition(x: 1, y: 0.2), size: CGSize(width: 200, height: 124), in: area)
+        XCTAssert(fans.intersects(system))
+        let moved = HUDGeometry.clear(fans, of: [system], in: area, downward: true)
+        XCTAssertEqual(moved.maxY, system.minY - HUDGeometry.margin)
+        XCTAssertEqual(moved.minX, fans.minX)
+        // Moving up from the bottom edge works the same way.
+        let low = CGRect(x: fans.minX, y: area.minY, width: 200, height: 100)
+        let above = HUDGeometry.clear(CGRect(x: fans.minX, y: 60, width: 200, height: 80), of: [low],
+                                      in: area, downward: false)
+        XCTAssertEqual(above.minY, low.maxY + HUDGeometry.margin)
+        // Already clear, or no room to move: unchanged.
+        let left = HUDGeometry.frame(for: .topLeft, size: system.size, in: area)
+        XCTAssertEqual(HUDGeometry.clear(fans, of: [left], in: area, downward: true), fans)
+        let column = CGRect(x: fans.minX, y: area.minY, width: 200, height: area.height)
+        XCTAssertEqual(HUDGeometry.clear(fans, of: [column], in: area, downward: true), fans)
+    }
+
     func testSettingsKeepDefaultsForNewKeys() throws {
         var settings = HUDSettings()
         settings.opacity = 0.5

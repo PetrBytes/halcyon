@@ -84,6 +84,7 @@ struct ActivityView: View {
             }
         }
         .padding(22)
+        .navigationTitle("Activity")
         .task { await ProcessMonitor.shared.demand() }
         .task { await CPUMonitor.shared.demand() }
         .task { await MemoryMonitor.shared.demand() }

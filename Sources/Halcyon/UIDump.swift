@@ -27,12 +27,15 @@ enum UIDump {
         var views = "screens: " + NSScreen.screens
             .map { rect($0.frame) + " visible " + rect($0.visibleFrame) }
             .joined(separator: ", ") + "\n"
+        let pointer = NSEvent.mouseLocation
+        views += String(format: "pointer: (%.0f, %.0f)\n", pointer.x, pointer.y)
         var accessibility = ""
         for (index, window) in NSApp.windows.enumerated() {
             let header = "\nwindow \(index): \(name(window)) title=\(quote(window.title))"
                 + " id=\(window.identifier?.rawValue ?? "-") frame=\(rect(window.frame))"
                 + " content=\(rect(window.contentLayoutRect)) visible=\(window.isVisible)"
-                + " key=\(window.isKeyWindow) level=\(window.level.rawValue)\n"
+                + " key=\(window.isKeyWindow) level=\(window.level.rawValue)"
+                + String(format: " alpha=%.2f\n", window.alphaValue)
             views += header
             accessibility += header
             for item in window.toolbar?.items ?? [] {

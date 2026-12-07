@@ -8,6 +8,7 @@
 # Runs:
 #   real-fans         the real fan service, as on a Mac without the helper (the runner has no fans)
 #   mock-fans         simulated fans (HALCYON_MOCK=1)
+#   mock-activity     the Activity page (process list)
 #   mock-widgets-hud  the Widgets page with the widget HUD shown at launch
 # The HUD is shown through a launch argument (NSArgumentDomain), which isn't saved.
 set -uo pipefail
@@ -57,6 +58,7 @@ HUD_AT_LAUNCH="<$(printf '%s' '{"showAtLaunch":true}' | xxd -p | tr -d '\n')>"
 
 run real-fans fans 0
 run mock-fans fans 1
+run mock-activity activity 1
 run mock-widgets-hud widgets 1 -hud.settings "$HUD_AT_LAUNCH"
 defaults read com.petrbytes.halcyon > "$OUT/defaults.txt" 2>&1
 log show --last 5m --style compact --predicate 'process == "Halcyon"' > "$OUT/log.txt" 2>&1

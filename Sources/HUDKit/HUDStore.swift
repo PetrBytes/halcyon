@@ -175,6 +175,22 @@ public enum HUDGeometry {
         return HUDPosition(x: Double(min(max(fx, 0), 1)), y: Double(min(max(fy, 0), 1)))
     }
 
+    /// Slides `frame` up or down, away from the screen edge it starts at, until it keeps a
+    /// `margin` gap from every frame in `others`. Returns `frame` unchanged when there's no room
+    /// for that inside `area`.
+    public static func clear(_ frame: CGRect, of others: [CGRect], in area: CGRect, downward: Bool) -> CGRect {
+        // A hair under the margin, so frames exactly a margin apart count as clear.
+        let gap = margin - 0.5
+        var moved = frame
+        for _ in 0...others.count {
+            guard let hit = others.first(where: { $0.insetBy(dx: -gap, dy: -gap).intersects(moved) })
+            else { return moved }
+            moved.origin.y = downward ? hit.minY - margin - moved.height : hit.maxY + margin
+            if moved.minY < area.minY || moved.maxY > area.maxY { return frame }
+        }
+        return frame
+    }
+
     /// Distance from a point to the nearest edge of a rectangle (0 inside it).
     public static func distance(from p: CGPoint, to r: CGRect) -> CGFloat {
         let dx = max(r.minX - p.x, 0, p.x - r.maxX)
