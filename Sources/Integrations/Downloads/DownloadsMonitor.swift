@@ -50,7 +50,7 @@ public final class DownloadsMonitor: Monitor {
     public private(set) var accessDenied = false
     @ObservationIgnored public let folder: URL
     /// How many recent files to list.
-    public var recentLimit = 5 {
+    @ObservationIgnored public var recentLimit = 5 {
         didSet { if recentLimit != oldValue { scheduleListing() } }
     }
 
@@ -113,7 +113,7 @@ public final class DownloadsMonitor: Monitor {
                 }
             }
         }
-        let fd = open(folder.path, O_EVTONLY)
+        let fd = Darwin.open(folder.path, O_EVTONLY)   // `open` alone would be the method above
         if fd >= 0 {
             let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd,
                                                                    eventMask: [.write, .rename, .delete, .link],
@@ -121,7 +121,7 @@ public final class DownloadsMonitor: Monitor {
             source.setEventHandler { [weak self] in
                 MainActor.assumeIsolated { self?.scheduleListing() }
             }
-            source.setCancelHandler { close(fd) }
+            source.setCancelHandler { Darwin.close(fd) }
             source.resume()
             watcher = source
         }

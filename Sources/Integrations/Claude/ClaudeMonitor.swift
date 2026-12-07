@@ -228,8 +228,9 @@ final class ClaudeUsageEngine: @unchecked Sendable {
                 snap.sessions[i].contextPercent = status.contextPercent
             }
         }
+        let result = snap
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { publish(snap) }
+            MainActor.assumeIsolated { publish(result) }
         }
     }
 }
