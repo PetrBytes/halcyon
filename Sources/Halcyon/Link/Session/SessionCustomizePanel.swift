@@ -128,7 +128,7 @@ struct SessionCustomizePanel: View {
         let s = store.settings
         let shown = Set(s.tiles.filter(\.visible).map(\.kind))
         var bytes = 700.0 / Double(s.every)                                    // stats
-        if shown.contains(.processes) { bytes += 2_600 / Double(max(2, s.every * 2)) }
+        if shown.contains(.processes) { bytes += 4_800 / Double(max(2, s.every * 2)) }
         if shown.contains(.mixer), s.liveMeters { bytes += 20 * 120 }
         let rate = LinkFormat.rate(bytes)
         return "About \(rate) from the PC with these settings. Everything stays on your local network."

@@ -136,20 +136,11 @@ private struct SessionHeader: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 16)
-            status
-            if let ms = link.latency, link.phase == .connected {
-                SessionChip(symbol: "timer", text: String(format: "%.0f ms", ms), palette: palette)
-                    .help("Round trip to the PC")
-            }
-            if let rate = link.bandwidth {
-                SessionChip(symbol: "arrow.down.circle", text: LinkFormat.rate(rate), palette: palette)
-                    .help("What this session receives from the PC")
-            }
-            rateMenu
-            TimelineView(.everyMinute) { context in
-                Text(context.date.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 13, weight: .medium, design: .rounded).monospacedDigit())
-                    .foregroundStyle(palette.muted)
+            // Everything on a wide screen; on a narrow window the extras give way first.
+            ViewThatFits(in: .horizontal) {
+                chips(extras: true)
+                chips(extras: false)
+                status
             }
             HStack(spacing: 6) {
                 SessionIconButton(symbol: "slider.horizontal.3", help: "Customise", palette: palette,
@@ -161,6 +152,8 @@ private struct SessionHeader: View {
                 Button(action: onLeave) {
                     Label("Leave", systemImage: "xmark")
                         .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Capsule().fill(Color.white.opacity(0.10)))
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
@@ -171,9 +164,32 @@ private struct SessionHeader: View {
         }
         .padding(.leading, 26)
         .padding(.trailing, 20)
-        // Clear the traffic lights when windowed; in full screen they're hidden anyway.
-        .padding(.top, store.isFullScreen ? 16 : 34)
+        // Windowed, the title bar's height is already in the safe area.
+        .padding(.top, store.isFullScreen ? 16 : 4)
         .padding(.bottom, 14)
+    }
+
+    private func chips(extras: Bool) -> some View {
+        HStack(spacing: 8) {
+            status
+            if extras, let ms = link.latency, link.phase == .connected {
+                SessionChip(symbol: "timer", text: String(format: "%.0f ms", ms), palette: palette)
+                    .help("Round trip to the PC")
+            }
+            if extras, let rate = link.bandwidth {
+                SessionChip(symbol: "arrow.down.circle", text: LinkFormat.rate(rate), palette: palette)
+                    .help("What this session receives from the PC")
+            }
+            rateMenu
+            if extras {
+                TimelineView(.everyMinute) { context in
+                    Text(context.date.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 13, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(palette.muted)
+                }
+            }
+        }
+        .fixedSize()
     }
 
     private var subtitle: String {
