@@ -64,6 +64,8 @@ struct GeneralPane: View {
                 shortcut("⌘,", "Settings")
                 SettingsDivider()
                 shortcut("⇧⌘B", "Boost: every fan to full speed, press again to stop")
+                SettingsDivider()
+                shortcut("⌥⌘P  ⌥⌘M", "Remote PC window and Mac Sound Mixer")
             }
         }
         .onChange(of: launchAtLogin) { _, on in setLaunchAtLogin(on) }
@@ -215,6 +217,7 @@ struct MenuBarPane: View {
     @AppStorage(AppPreferences.hideFromDockKey) private var hideFromDock = false
     @AppStorage("panel.tab.system.shown") private var showSystemTab = true
     @AppStorage("panel.tab.disks.shown") private var showDisksTab = true
+    @AppStorage("panel.tab.awake.shown") private var showAwakeTab = true
 
     var body: some View {
         SettingsPage(title: "Menu Bar", subtitle: "The icon in the menu bar and the panel it opens.") {
@@ -255,6 +258,10 @@ struct MenuBarPane: View {
                 SettingsDivider()
                 SettingsRow(symbol: "internaldrive", title: "Disks", subtitle: "Disk space, live read and write speed, drive health, eject.") {
                     RowSwitch(title: "Disks", isOn: $showDisksTab)
+                }
+                SettingsDivider()
+                SettingsRow(symbol: "sun.max", title: "Keep Awake", subtitle: "Keep the Mac awake for a while or until you turn it off.") {
+                    RowSwitch(title: "Keep Awake", isOn: $showAwakeTab)
                 }
             }
         }

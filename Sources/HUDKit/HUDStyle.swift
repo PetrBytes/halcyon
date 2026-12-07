@@ -241,7 +241,7 @@ public struct HotKeyRecorder: View {
 
     private func start() {
         recording = true
-        GlobalHotKey.shared.suspend()
+        GlobalHotKey.suspendAll()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             MainActor.assumeIsolated {
                 if event.keyCode == 53 {   // Esc
@@ -258,7 +258,7 @@ public struct HotKeyRecorder: View {
     private func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        if recording { GlobalHotKey.shared.resume() }
+        if recording { GlobalHotKey.resumeAll() }
         recording = false
     }
 }

@@ -88,6 +88,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.cleanUpCaches()   // old update downloads, HTTP cache: nothing there is needed
         model.start()
         HUDSetup.start(model: model)
+        // Keep Awake's shortcut, and Keep Awake itself if it's set to start with the app.
+        KeepAwake.shared.setUp()
         // Re-apply saved per-app volumes (does nothing if every app is at 100%).
         AudioMixer.shared.start()
         // Update check now (if due) and then once a day while running.
@@ -108,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppDelegate.updateActivationPolicy()
                 ThemePreferences.apply()
                 Format.fahrenheit = UserDefaults.standard.bool(forKey: Format.fahrenheitKey)
+                KeepAwake.shared.applySettings()
             }
         })
         AppDelegate.updateActivationPolicy()
@@ -135,6 +138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.shutdown()
         // Remove audio taps so no app is left muted.
         AudioMixer.shared.shutdown()
+        // macOS would drop the power assertions anyway; release them right away.
+        KeepAwake.shared.turnOff()
     }
 
     /// Closing the window keeps the app running in the menu bar.

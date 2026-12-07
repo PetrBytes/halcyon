@@ -52,11 +52,18 @@ public struct KeyCombo: Codable, Hashable, Sendable {
     ]
 }
 
-/// One system-wide shortcut through Carbon's RegisterEventHotKey, which needs no Accessibility
+/// Marks Halcyon's own hot keys ('HALC'), so the shared handler leaves others alone.
+private let hotKeySignature = OSType(0x4841_4C43)
+
+/// A system-wide shortcut through Carbon's RegisterEventHotKey, which needs no Accessibility
 /// permission and reports key release as well as press (for hold-to-peek).
+///
+/// Each feature with a shortcut has its own instance and id: `shared` is the widget HUD's.
+/// All of them share one Carbon event handler, which hands each event to its own shortcut.
 @MainActor @Observable
 public final class GlobalHotKey {
-    public static let shared = GlobalHotKey()
+    /// The widget HUD's shortcut.
+    public static let shared = GlobalHotKey(id: 1)
 
     /// The shortcut macOS refused to register (usually because another app already uses it),
     /// so settings can say so. Nil while the shortcut works or none is set.
@@ -65,11 +72,21 @@ public final class GlobalHotKey {
     @ObservationIgnored public var onPress: (() -> Void)?
     @ObservationIgnored public var onRelease: (() -> Void)?
 
+    private let id: UInt32
     @ObservationIgnored private var hotKeyRef: EventHotKeyRef?
-    @ObservationIgnored private var handlerRef: EventHandlerRef?
     @ObservationIgnored private var combo: KeyCombo?
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var reportedRefusal: KeyCombo?
+
+    /// Every shortcut by id, and the one Carbon handler they share.
+    private static var all: [UInt32: GlobalHotKey] = [:]
+    private static var handlerRef: EventHandlerRef?
+
+    /// A new shortcut slot. `id` must be unique in the app (1 is the HUD's).
+    public init(id: UInt32) {
+        self.id = id
+        Self.all[id] = self
+    }
 
     /// Registers `combo` (replacing the previous one), or removes the shortcut when nil.
     /// Returns false if macOS refused it, usually because another app already uses it.
@@ -91,6 +108,11 @@ public final class GlobalHotKey {
         _ = apply()
     }
 
+    /// Pauses every shortcut while a recorder listens, so pressing one records it instead of
+    /// triggering it.
+    public static func suspendAll() { all.values.forEach { $0.suspend() } }
+    public static func resumeAll() { all.values.forEach { $0.resume() } }
+
     private func apply() -> Bool {
         if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
         hotKeyRef = nil
@@ -98,10 +120,10 @@ public final class GlobalHotKey {
             if self.combo == nil { report(nil) }
             return true
         }
-        installHandler()
-        let id = EventHotKeyID(signature: OSType(0x4841_4C43), id: 1)   // 'HALC'
+        Self.installHandler()
+        let hotKeyID = EventHotKeyID(signature: hotKeySignature, id: id)
         var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(combo.keyCode, combo.carbonModifiers, id,
+        let status = RegisterEventHotKey(combo.keyCode, combo.carbonModifiers, hotKeyID,
                                          GetApplicationEventTarget(), 0, &ref)
         hotKeyRef = status == noErr ? ref : nil
         report(status == noErr ? nil : combo)
@@ -116,19 +138,27 @@ public final class GlobalHotKey {
         refusedCombo = refused
     }
 
-    private func installHandler() {
+    private static func installHandler() {
         guard handlerRef == nil else { return }
         var types = [
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
         ]
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
-            let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed)
-            // Carbon delivers hot key events on the main thread.
-            MainActor.assumeIsolated {
-                if pressed { GlobalHotKey.shared.onPress?() } else { GlobalHotKey.shared.onRelease?() }
+            var hotKeyID = EventHotKeyID()
+            let status = GetEventParameter(event, UInt32(kEventParamDirectObject), UInt32(typeEventHotKeyID),
+                                           nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
+            guard status == noErr, hotKeyID.signature == hotKeySignature else {
+                return OSStatus(eventNotHandledErr)
             }
-            return noErr
+            let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+            let id = hotKeyID.id
+            // Carbon delivers hot key events on the main thread.
+            return MainActor.assumeIsolated {
+                guard let hotKey = GlobalHotKey.all[id] else { return OSStatus(eventNotHandledErr) }
+                if pressed { hotKey.onPress?() } else { hotKey.onRelease?() }
+                return noErr
+            }
         }, 2, &types, nil, &handlerRef)
     }
 }

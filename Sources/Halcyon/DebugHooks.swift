@@ -9,6 +9,7 @@ import HUDKit
 ///  - `HALCYON_DEBUG_REOPEN=1`: closes the main window like its close button, then opens it
 ///    again the way the menu bar, the Dock and Spotlight do. The window must come back whole.
 ///  - `HALCYON_DEBUG_HUD=1`: shows the widget overlay.
+///  - `HALCYON_DEBUG_OPEN_WINDOW=<scene id>`: opens another window, e.g. `remote-pc` or `mixer`.
 @MainActor
 enum DebugHooks {
     static func run() {
@@ -29,6 +30,9 @@ enum DebugHooks {
         }
         if env["HALCYON_DEBUG_HUD"] == "1" {
             after(2) { HUDController.shared.show() }
+        }
+        if let scene = env["HALCYON_DEBUG_OPEN_WINDOW"], !scene.isEmpty {
+            after(2) { WindowRouter.open(scene) }
         }
     }
 

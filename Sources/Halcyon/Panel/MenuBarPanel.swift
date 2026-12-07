@@ -2,16 +2,18 @@ import AppKit
 import SwiftUI
 import SystemMetrics
 
-/// The text/icon shown in the macOS menu bar.
+/// The text/icon shown in the macOS menu bar. While Keep Awake is on, a sun takes the icon's
+/// place (one image and one text: the menu bar shows no more than that).
 struct MenuBarLabel: View {
     @ObservedObject var state: MenuBarState
     @AppStorage(AppPreferences.menuBarShowsRPMKey) private var showRPM = false
     @AppStorage(Format.fahrenheitKey) private var fahrenheit = false
+    @AppStorage(KeepAwake.Keys.menuBarIndicator) private var awakeIndicator = true
 
     var body: some View {
         let _ = { Format.fahrenheit = fahrenheit }()
         HStack(spacing: 4) {
-            Image(systemName: "fanblades")
+            Image(systemName: awakeIndicator && KeepAwake.shared.isActive ? "sun.max.fill" : "fanblades")
             Text(labelText)
         }
     }
@@ -26,7 +28,7 @@ struct MenuBarLabel: View {
 /// The tabs across the top of the menu bar panel. Fans is always there; the others can be
 /// hidden in Settings › Menu Bar.
 enum PanelTab: String, CaseIterable, Identifiable {
-    case fans, system, disks
+    case fans, system, disks, awake
 
     static let selectedKey = "panel.tab"
 
@@ -37,6 +39,7 @@ enum PanelTab: String, CaseIterable, Identifiable {
         case .fans: return "Fans"
         case .system: return "System"
         case .disks: return "Disks"
+        case .awake: return "Keep Awake"
         }
     }
 
@@ -45,6 +48,7 @@ enum PanelTab: String, CaseIterable, Identifiable {
         case .fans: return "fanblades"
         case .system: return "cpu"
         case .disks: return "internaldrive"
+        case .awake: return "sun.max"
         }
     }
 
@@ -70,6 +74,7 @@ struct MenuBarPanel: View {
     @AppStorage(PanelTab.selectedKey) private var selectedRaw = PanelTab.fans.rawValue
     @AppStorage("panel.tab.system.shown") private var showSystemTab = true
     @AppStorage("panel.tab.disks.shown") private var showDisksTab = true
+    @AppStorage("panel.tab.awake.shown") private var showAwakeTab = true
     @State private var appeared = false
     @State private var windowVisible = false
     @State private var visibilityKnown = false
@@ -81,6 +86,7 @@ struct MenuBarPanel: View {
             case .fans: return true
             case .system: return showSystemTab
             case .disks: return showDisksTab
+            case .awake: return showAwakeTab
             }
         }
     }
@@ -117,6 +123,7 @@ struct MenuBarPanel: View {
                     case .fans: FansTab()
                     case .system: SystemTab()
                     case .disks: DisksTab()
+                    case .awake: AwakeTab()
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
@@ -196,6 +203,8 @@ struct PanelTabOptions: View {
     @AppStorage(PanelKeys.disksActivity) private var disksActivity = true
     @AppStorage(PanelKeys.disksHealth) private var disksHealth = true
     @AppStorage(PanelKeys.disksTools) private var disksTools = true
+    @AppStorage(KeepAwake.Keys.keepDisplayOn) private var keepDisplayOn = true
+    @AppStorage(KeepAwake.Keys.menuBarIndicator) private var awakeIndicator = true
 
     var body: some View {
         PanelOptionsMenu {
@@ -213,6 +222,9 @@ struct PanelTabOptions: View {
                 Toggle("Live activity", isOn: $disksActivity)
                 Toggle("Drive health (SMART)", isOn: $disksHealth)
                 Toggle("Tools", isOn: $disksTools)
+            case .awake:
+                Toggle("Keep the display on", isOn: $keepDisplayOn)
+                Toggle("Sun in the menu bar while on", isOn: $awakeIndicator)
             }
         }
     }

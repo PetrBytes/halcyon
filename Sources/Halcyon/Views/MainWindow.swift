@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Sidebar sections of the main window.
 enum PaneGroup: String, CaseIterable, Identifiable {
-    case fanControl, monitoring, essentials, safety, app
+    case fanControl, monitoring, tools, essentials, safety, app
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum PaneGroup: String, CaseIterable, Identifiable {
         switch self {
         case .fanControl: return "Fan Control"
         case .monitoring: return "Monitoring"
+        case .tools: return "Tools"
         case .essentials: return "Essentials"
         case .safety: return "Profiles and Safety"
         case .app: return "Halcyon"
@@ -23,6 +24,7 @@ enum PaneGroup: String, CaseIterable, Identifiable {
 enum SettingsPane: String, CaseIterable, Identifiable {
     case fans, curves, sensors
     case activity, widgets
+    case keepAwake, pcLink
     case general, appearance, menuBar
     case profiles, safety
     case updates, about
@@ -35,6 +37,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .curves: return "Curves"
         case .sensors: return "Sensors"
         case .activity: return "Activity"
+        case .keepAwake: return "Keep Awake"
+        case .pcLink: return "PC Link"
         case .general: return "General"
         case .appearance: return "Appearance"
         case .menuBar: return "Menu Bar"
@@ -52,6 +56,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .curves: return "chart.xyaxis.line"
         case .sensors: return "thermometer.medium"
         case .activity: return "list.bullet.rectangle"
+        case .keepAwake: return "sun.max"
+        case .pcLink: return "pc"
         case .general: return "gearshape"
         case .appearance: return "paintpalette"
         case .menuBar: return "menubar.rectangle"
@@ -67,6 +73,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .fans, .curves, .sensors: return .fanControl
         case .activity, .widgets: return .monitoring
+        case .keepAwake, .pcLink: return .tools
         case .general, .appearance, .menuBar: return .essentials
         case .profiles, .safety: return .safety
         case .updates, .about: return .app
@@ -84,6 +91,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: return ["theme", "dark", "light", "auto", "accent", "colour", "color", "mode", "midnight"]
         case .menuBar: return ["menu bar", "dock", "icon", "panel", "tabs", "rpm", "system", "disks"]
         case .widgets: return ["overlay", "hud", "hotkey", "widget", "sticky", "note"]
+        case .keepAwake: return ["awake", "sleep", "caffeinate", "caffeine", "insomnia", "display", "screen", "timer", "battery"]
+        case .pcLink: return ["pc", "windows", "remote", "link", "pair", "mixer", "volume", "sound", "audio"]
         case .profiles: return ["profile", "import", "export", "rename", "duplicate", "delete"]
         case .safety: return ["emergency", "alert", "notification", "overheat", "safety", "limit"]
         case .updates: return ["update", "version", "release", "download"]
@@ -114,30 +123,16 @@ struct MainWindow: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding<SettingsPane?>(get: { nav.pane }, set: { if let p = $0 { nav.go(p) } })) {
-                let panes = matchingPanes
-                ForEach(PaneGroup.allCases) { group in
-                    let members = panes.filter { $0.group == group }
-                    if !members.isEmpty {
-                        Section(isExpanded: expanded(group)) {
-                            ForEach(members) { pane in
-                                Label(pane.title, systemImage: pane.symbol).tag(pane)
-                            }
-                        } header: {
-                            Text(group.title)
-                        }
-                    }
-                }
-                if panes.isEmpty {
-                    Text("No pages match “\(search)”.").foregroundStyle(.secondary).font(.callout)
-                }
+            // The footer sits below the list, not over it: rows scrolled under a see-through
+            // footer showed through it.
+            VStack(spacing: 0) {
+                sidebarList
+                SidebarFooter().padding(10)
             }
-            .listStyle(.sidebar)
             .searchable(text: $search, placement: .sidebar, prompt: "Search settings")
             .onSubmit(of: .search) {
                 if let first = matchingPanes.first { nav.go(first) }
             }
-            .safeAreaInset(edge: .bottom) { SidebarFooter().padding(10) }
             .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } detail: {
             VStack(spacing: 0) {
@@ -156,12 +151,24 @@ struct MainWindow: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Picker("Profile", selection: Binding(
-                    get: { model.activeProfile.id },
-                    set: { model.selectProfile($0) })) {
-                    ForEach(model.library.profiles) { p in Text(p.name).tag(p.id) }
+                // A menu labelled with the active profile: a bare Picker here showed no text
+                // on macOS 27.
+                Menu {
+                    Picker("Profile", selection: Binding(
+                        get: { model.activeProfile.id },
+                        set: { model.selectProfile($0) })) {
+                        ForEach(model.library.profiles) { p in Text(p.name).tag(p.id) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    Divider()
+                    Button("Manage Profiles…") { nav.go(.profiles) }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "person.crop.rectangle.stack")
+                        Text(model.activeProfile.name)
+                    }
                 }
-                .frame(minWidth: 160)
                 .help("Active profile")
             }
         }
@@ -171,12 +178,36 @@ struct MainWindow: View {
         .capturesOpenWindow()
     }
 
+    private var sidebarList: some View {
+        List(selection: Binding<SettingsPane?>(get: { nav.pane }, set: { if let p = $0 { nav.go(p) } })) {
+            let panes = matchingPanes
+            ForEach(PaneGroup.allCases) { group in
+                let members = panes.filter { $0.group == group }
+                if !members.isEmpty {
+                    Section(isExpanded: expanded(group)) {
+                        ForEach(members) { pane in
+                            Label(pane.title, systemImage: pane.symbol).tag(pane)
+                        }
+                    } header: {
+                        Text(group.title)
+                    }
+                }
+            }
+            if panes.isEmpty {
+                Text("No pages match “\(search)”.").foregroundStyle(.secondary).font(.callout)
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
     @ViewBuilder private func page(_ pane: SettingsPane) -> some View {
         switch pane {
         case .fans: FansView()
         case .curves: CurvesView()
         case .sensors: SensorsView()
         case .activity: ActivityView()
+        case .keepAwake: KeepAwakePane()
+        case .pcLink: PCLinkPane()
         case .general: GeneralPane()
         case .appearance: AppearancePane()
         case .menuBar: MenuBarPane()

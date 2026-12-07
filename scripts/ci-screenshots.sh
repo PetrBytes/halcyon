@@ -66,7 +66,7 @@ MOCK=HALCYON_MOCK=1
 FRONT=HALCYON_DEBUG_ACTIVATE=1
 
 # Every page of the main window.
-for page in fans curves sensors activity widgets general appearance menuBar profiles safety updates about; do
+for page in fans curves sensors activity widgets keepAwake pcLink general appearance menuBar profiles safety updates about; do
   reset_prefs
   shot "window-$page" "6" $MOCK $FRONT "HALCYON_START_PAGE=$page"
 done
@@ -78,9 +78,24 @@ for page in fans activity; do
 done
 
 # The menu bar panel, one shot per tab, with the main window hidden at launch.
-for tab in fans system disks; do
+for tab in fans system disks awake; do
   reset_prefs; pref showWindowAtLaunch -bool false; pref panel.tab "$tab"
   shot "panel-$tab" "6" $MOCK HALCYON_DEBUG_OPEN_PANEL=1
+done
+
+# Keep Awake on (it starts with the app): the panel's switch, and the sun in the menu bar.
+reset_prefs; pref showWindowAtLaunch -bool false; pref panel.tab awake
+pref keepAwake.startAtLaunch -bool true; pref keepAwake.durationMinutes -int 60
+shot "panel-awake-on" "6" $MOCK HALCYON_DEBUG_OPEN_PANEL=1
+{
+  echo "== Power assertions while Keep Awake is on (look for Halcyon Keep Awake):"
+  pmset -g assertions 2>&1 | grep -i -E "halcyon|PreventUserIdle" | head -20
+} >> "$LOG"
+
+# The PC link's windows, unpaired: the Remote PC window shows pairing, and the Mac mixer.
+for scene in remote-pc mixer; do
+  reset_prefs; pref showWindowAtLaunch -bool false
+  shot "window-$scene" "6" $MOCK "HALCYON_DEBUG_OPEN_WINDOW=$scene"
 done
 
 # The widget overlay.
