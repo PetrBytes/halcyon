@@ -8,6 +8,7 @@
 #include <netioapi.h>
 #include <pdh.h>
 #include <pdhmsg.h>
+#include <powerbase.h>
 #include <winternl.h>
 
 #include <algorithm>
@@ -180,6 +181,8 @@ struct StatsEngine::Impl {
     PDH_HCOUNTER performance = nullptr, disk_read = nullptr, disk_write = nullptr;
     PDH_HQUERY gpu_query = nullptr;
     PDH_HCOUNTER gpu_engines = nullptr, gpu_memory = nullptr;
+    PDH_HQUERY power_query = nullptr;
+    PDH_HCOUNTER energy_meters = nullptr, power_meters = nullptr, thermal_zones = nullptr;
     std::vector<uint8_t> array_buffer;
     std::unordered_map<uint32_t, double> gpu_by_pid;
     double gpu_total = -1;
@@ -219,8 +222,10 @@ struct StatsEngine::Impl {
         opened = false;
         if (query) PdhCloseQuery(query);
         if (gpu_query) PdhCloseQuery(gpu_query);
-        query = gpu_query = nullptr;
+        if (power_query) PdhCloseQuery(power_query);
+        query = gpu_query = power_query = nullptr;
         performance = disk_read = disk_write = gpu_engines = gpu_memory = nullptr;
+        energy_meters = power_meters = thermal_zones = nullptr;
         nvml.unload();
         std::vector<uint8_t>().swap(process_buffer);
         std::vector<uint8_t>().swap(array_buffer);
@@ -240,6 +245,76 @@ struct StatsEngine::Impl {
             PdhAddEnglishCounterW(gpu_query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpu_engines);
             if (!nvml.present())
                 PdhAddEnglishCounterW(gpu_query, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &gpu_memory);
+        }
+        // Power and temperature. Not every PC has these counter sets; a failed add leaves the
+        // counter null and the figure is simply not sent.
+        if (PdhOpenQueryW(nullptr, 0, &power_query) == ERROR_SUCCESS) {
+            if (PdhAddEnglishCounterW(power_query, L"\\Energy Meter(*)\\Power", 0, &energy_meters) != ERROR_SUCCESS)
+                energy_meters = nullptr;
+            if (PdhAddEnglishCounterW(power_query, L"\\Power Meter(*)\\Power", 0, &power_meters) != ERROR_SUCCESS)
+                power_meters = nullptr;
+            if (PdhAddEnglishCounterW(power_query, L"\\Thermal Zone Information(*)\\Temperature", 0,
+                                      &thermal_zones) != ERROR_SUCCESS)
+                thermal_zones = nullptr;
+        }
+    }
+
+    /// Every instance of a wildcard counter, as (name, value).
+    std::vector<std::pair<std::wstring, double>> instances(PDH_HCOUNTER counter) {
+        std::vector<std::pair<std::wstring, double>> out;
+        if (!counter) return out;
+        DWORD bytes = 0, count = 0;
+        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &bytes, &count, nullptr) !=
+                static_cast<PDH_STATUS>(PDH_MORE_DATA) ||
+            bytes == 0)
+            return out;
+        std::vector<uint8_t> buffer(bytes);
+        auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
+        if (PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) return out;
+        for (DWORD i = 0; i < count; i++) {
+            const auto& item = items[i];
+            if (item.FmtValue.CStatus != PDH_CSTATUS_VALID_DATA && item.FmtValue.CStatus != PDH_CSTATUS_NEW_DATA)
+                continue;
+            out.emplace_back(item.szName ? lower(item.szName) : std::wstring(), item.FmtValue.doubleValue);
+        }
+        return out;
+    }
+
+    /// Meters report milliwatts. Anything outside 0.1 W ... 2 kW is a meter we don't understand.
+    static double watts(double milliwatts) {
+        double w = milliwatts / 1000.0;
+        return w >= 0.1 && w <= 2000 ? w : -1;
+    }
+
+    void sample_power(StatsSnapshot& s) {
+        if (power_query && PdhCollectQueryData(power_query) == ERROR_SUCCESS) {
+            for (const auto& [name, value] : instances(energy_meters)) {
+                // RAPL domains: _pkg is the processor package, _psys the whole platform.
+                if (name.find(L"_pkg") != std::wstring::npos) s.cpu_power = std::max(s.cpu_power, watts(value));
+                else if (name.find(L"_psys") != std::wstring::npos) s.sys_power = std::max(s.sys_power, watts(value));
+            }
+            if (s.sys_power < 0) {
+                for (const auto& [name, value] : instances(power_meters)) s.sys_power = std::max(s.sys_power, watts(value));
+            }
+            for (const auto& [name, kelvin] : instances(thermal_zones)) {
+                double c = kelvin - 273.15;
+                if (c > 5 && c < 125) s.sys_temp = std::max(s.sys_temp, c);
+            }
+        }
+        SYSTEM_POWER_STATUS status{};
+        if (GetSystemPowerStatus(&status)) {
+            s.on_ac = status.ACLineStatus != 0;
+            if (!(status.BatteryFlag & 128) && status.BatteryFlag != 255 && status.BatteryLifePercent <= 100) {
+                s.battery = status.BatteryLifePercent / 100.0;
+                s.charging = (status.BatteryFlag & 8) != 0;
+                SYSTEM_BATTERY_STATE battery{};
+                if (CallNtPowerInformation(SystemBatteryState, nullptr, 0, &battery, sizeof battery) == 0 &&
+                    battery.BatteryPresent) {
+                    // Rate is in milliwatts, negative (as a signed number) while discharging.
+                    double rate = static_cast<double>(static_cast<LONG>(battery.Rate)) / 1000.0;
+                    if (rate > -500 && rate < 500) s.battery_rate = rate;
+                }
+            }
         }
     }
 
@@ -332,6 +407,7 @@ struct StatsEngine::Impl {
         read_cpu(cpu_before, info.cores);
         if (query) PdhCollectQueryData(query);
         if (gpu_query) PdhCollectQueryData(gpu_query);
+        if (power_query) PdhCollectQueryData(power_query);
         read_network(rx_before, tx_before);
         net_time = now_ms();
         seen.clear();
@@ -393,6 +469,7 @@ struct StatsEngine::Impl {
         net_time = t;
 
         s->uptime = GetTickCount64() / 1000;
+        sample_power(*s);
 
         DWORD drives = GetLogicalDrives();
         for (int i = 0; i < 26; i++) {

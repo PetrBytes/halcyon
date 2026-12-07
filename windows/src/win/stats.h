@@ -38,6 +38,13 @@ struct StatsSnapshot {
     double disk_read = -1, disk_write = -1;
     uint64_t uptime = 0;
     std::vector<Drive> drives;
+    // Power and temperature, where Windows exposes them (best effort, no drivers needed).
+    double cpu_power = -1;   // W, the processor package (Energy Meter, RAPL)
+    double sys_power = -1;   // W, the whole system (Energy Meter PSYS or Power Meter)
+    double sys_temp = -1;    // °C, the hottest ACPI thermal zone
+    double battery = -1;     // 0...1, -1 without a battery
+    bool charging = false, on_ac = true;
+    double battery_rate = 0; // W, negative while discharging
 };
 
 /// One row per program: every process with the same executable name is added together.

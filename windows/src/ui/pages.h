@@ -87,6 +87,8 @@ private:
     bool recording_ = false;
     bool shortcut_refused_ = false;  // the last keys pressed while recording can't be a shortcut
     bool autostart_ = false;
+    bool claude_hook_ = false;         // Claude Code's status line is connected
+    std::string claude_error_;         // why connecting it failed
 
     struct Meter {
         float peak = 0, shown = 0;  // the newest level, falling; and what is drawn, chasing it

@@ -41,6 +41,11 @@ public:
                                       std::vector<std::string>& listed) = 0;
     /// False when there is nothing worth sending.
     virtual bool levels_message(std::string& out) = 0;
+    /// The `claude` message, like `stats_message`. A PC that doesn't share sends nothing.
+    virtual uint64_t claude_message(uint64_t seen, std::string& out) {
+        (void)out;
+        return seen;
+    }
 };
 
 struct LinkStatus {

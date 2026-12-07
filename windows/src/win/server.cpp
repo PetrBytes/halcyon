@@ -207,7 +207,8 @@ struct Conn {
     SOCKET socket = INVALID_SOCKET;
     std::string address;
     std::unique_ptr<Peer> peer;
-    uint64_t stats_rev = 0, procs_rev = 0, last_levels = 0;
+    uint64_t stats_rev = 0, procs_rev = 0, claude_rev = 0, last_levels = 0;
+    uint64_t last_stats = 0, last_procs = 0;  // when each was last sent (the Mac's `every`)
     uint64_t closing_since = 0;
     bool shut = false;  // our side is finished sending
     bool dead = false;  // the socket is gone
@@ -494,17 +495,29 @@ struct Server::Impl final : PeerHost {
             Peer& p = *c.peer;
             if (c.dead || !p.in_session() || p.outbox().size() > kBackedUp) continue;
             const proto::Subscriptions subs = p.subscriptions();
-            if (subs.stats) {
+            // A Mac on a slow link asks for stats every few seconds instead of every second.
+            // Readings in between are skipped, not queued, so what arrives is always current.
+            const uint64_t stats_gap = static_cast<uint64_t>(subs.every) * 1000 - 150;
+            const uint64_t procs_gap = static_cast<uint64_t>(std::max(2, subs.every * 2)) * 1000 - 150;
+            if (subs.stats && (subs.every <= 1 || now - c.last_stats >= stats_gap)) {
                 text.clear();
                 uint64_t rev = source.stats_message(c.stats_rev, text);
-                if (rev != c.stats_rev && !text.empty()) p.send(text);
+                if (rev != c.stats_rev && !text.empty() && p.send(text)) c.last_stats = now;
                 c.stats_rev = rev;
             }
-            if (subs.procs) {
+            if (subs.procs && (subs.every <= 1 || now - c.last_procs >= procs_gap)) {
                 text.clear();
                 uint64_t rev = source.procs_message(c.procs_rev, text);
-                if (rev != c.procs_rev && !text.empty()) p.send(text);
+                if (rev != c.procs_rev && !text.empty() && p.send(text)) c.last_procs = now;
                 c.procs_rev = rev;
+            }
+            if (subs.claude) {
+                text.clear();
+                uint64_t rev = source.claude_message(c.claude_rev, text);
+                if (rev != c.claude_rev && !text.empty()) p.send(text);
+                c.claude_rev = rev;
+            } else {
+                c.claude_rev = 0;  // the whole picture again when the Mac next asks
             }
             if (subs.audio && (p.audio_revision_sent != mixer_rev || p.audio_owed)) {
                 bool more = false;
@@ -611,6 +624,7 @@ struct Server::Impl final : PeerHost {
             any.procs |= s.procs;
             any.audio |= s.audio;
             any.levels |= s.levels;
+            any.claude |= s.claude;
             next.sessions.push_back({proto::fingerprint(c->peer->mac_key()), c->address});
         }
         if (!(any == demand)) {

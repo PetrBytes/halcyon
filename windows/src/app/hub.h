@@ -9,6 +9,7 @@
 #include <string>
 
 #include "../win/audio.h"
+#include "../win/claude.h"
 #include "../win/keystore.h"
 #include "../win/server.h"
 #include "../win/sonar.h"
@@ -28,6 +29,9 @@ struct Settings {
     // the window has been closed once. Kept by `save_window`, not by `save_settings`.
     int window[4] = {};
     bool window_max = false;
+    // Off until the owner turns it on: send Claude Code's token counts and plan limits to
+    // paired Macs (never prompts, code or the Claude login).
+    bool share_claude = false;
 };
 
 /// A shortcut Halcyon Link will take: Ctrl, Alt or the Windows key with one ordinary key.
@@ -81,6 +85,7 @@ public:
     StatsEngine stats;
     AudioEngine audio;
     SonarEngine sonar;
+    ClaudeEngine claude;
     Server server;
 
     // LinkSource (network thread)
@@ -93,6 +98,7 @@ public:
     std::string audio_message(const std::function<bool(const std::string&)>& wants_icon, bool& more,
                               std::vector<std::string>& listed) override;
     bool levels_message(std::string& out) override;
+    uint64_t claude_message(uint64_t seen, std::string& out) override;
 
 private:
     void apply_demand();
@@ -100,7 +106,7 @@ private:
 
     std::function<void(int)> notify_;
     std::atomic<bool> ui_mixer_{false}, ui_stats_{false};
-    std::atomic<bool> net_stats_{false}, net_procs_{false}, net_audio_{false}, net_levels_{false};
+    std::atomic<bool> net_stats_{false}, net_procs_{false}, net_audio_{false}, net_levels_{false}, net_claude_{false};
     mutable std::mutex mutex_;
     Settings settings_;
     bool levels_were_silent_ = false;

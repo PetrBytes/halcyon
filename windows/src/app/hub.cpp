@@ -49,7 +49,9 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
         for (int i = 0; i < 4; i++)
             settings_.window[i] = static_cast<int>(std::clamp(root.number_at(sides[i]).value_or(0), -100000.0, 100000.0));
         settings_.window_max = root.bool_at("windowMax").value_or(false);
+        settings_.share_claude = root.bool_at("shareClaude").value_or(false);
     }
+    claude.set_sharing(settings_.share_claude);
 
     stats.start([this] {
         server.wake();
@@ -63,6 +65,7 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
         server.wake();
         if (notify_) notify_(Mixer);
     });
+    claude.start([this] { server.wake(); });
     server.start(options, [this] {
         if (notify_) notify_(Link);
     });
@@ -71,6 +74,7 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
 
 void Hub::stop() {
     server.stop();
+    claude.stop();
     sonar.stop();
     audio.stop();
     stats.stop();
@@ -87,6 +91,7 @@ void Hub::demand_changed(const proto::Subscriptions& any) {
     net_procs_ = any.procs;
     net_audio_ = any.audio;
     net_levels_ = any.levels;
+    net_claude_ = any.claude;
     apply_demand();
 }
 
@@ -95,6 +100,7 @@ void Hub::apply_demand() {
     stats.set_demand(ui_stats_ || net_stats_, ui_stats_ || net_procs_);
     audio.set_demand(mixer, ui_mixer_ || net_levels_);
     sonar.set_demand(ui_mixer_ || net_audio_);
+    claude.set_demand(net_claude_);
 }
 
 // ---------------------------------------------------------------- changes
@@ -181,6 +187,15 @@ uint64_t Hub::stats_message(uint64_t seen, std::string& out) {
     if (s->gpu_mhz >= 0) w.field("gpuMHz", std::round(s->gpu_mhz));
     if (s->gpu_power >= 0) w.field("gpuPower", round_to(s->gpu_power, 10));
     if (s->gpu_fan >= 0) w.field("gpuFan", round_to(s->gpu_fan, 100));
+    if (s->cpu_power >= 0) w.field("cpuPower", round_to(s->cpu_power, 10));
+    if (s->sys_power >= 0) w.field("sysPower", round_to(s->sys_power, 10));
+    if (s->sys_temp >= 0) w.field("sysTemp", round_to(s->sys_temp, 10));
+    if (s->battery >= 0) {
+        w.field("battery", round_to(s->battery, 100));
+        w.field("charging", s->charging);
+        if (s->battery_rate != 0) w.field("batteryRate", round_to(s->battery_rate, 10));
+    }
+    w.field("onAC", s->on_ac);
     if (s->vram_total > 0) {
         w.field("vramUsed", s->vram_used);
         w.field("vramTotal", s->vram_total);
@@ -323,6 +338,8 @@ bool Hub::levels_message(std::string& out) {
     return true;
 }
 
+uint64_t Hub::claude_message(uint64_t seen, std::string& out) { return claude.message(seen, out); }
+
 // ---------------------------------------------------------------- settings
 
 Settings Hub::settings() const {
@@ -338,6 +355,7 @@ void Hub::save_settings(const Settings& settings) {
     next.window_max = settings_.window_max;
     settings_ = next;
     write_settings();
+    claude.set_sharing(settings_.share_claude);
 }
 
 void Hub::save_window(const int rect[4], bool maximized) {
@@ -356,6 +374,7 @@ void Hub::write_settings() {
     w.field("mixerShortcut", settings_.hotkey);
     w.field("mixerShortcutMods", static_cast<int>(settings_.hotkey_mods));
     w.field("mixerShortcutKey", static_cast<int>(settings_.hotkey_key));
+    w.field("shareClaude", settings_.share_claude);
     if (settings_.window[2] > 0 && settings_.window[3] > 0) {
         w.field("windowX", settings_.window[0]);
         w.field("windowY", settings_.window[1]);
