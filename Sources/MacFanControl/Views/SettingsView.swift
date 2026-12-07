@@ -1,0 +1,150 @@
+import AppKit
+import FanControlEngine
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Profiles, safety, startup and update settings.
+struct SettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @AppStorage(AppPreferences.showWindowAtLaunchKey) private var showWindowAtLaunch = true
+    @AppStorage(AppPreferences.menuBarShowsRPMKey) private var menuBarShowsRPM = false
+    @State private var launchAtLogin = LaunchAtLogin.isEnabled
+    @State private var loginItemMessage: String?
+    @State private var renaming: UUID?
+    @State private var renameText = ""
+
+    var body: some View {
+        Form {
+            Section("Profiles") {
+                ForEach(model.library.profiles) { p in
+                    HStack {
+                        Image(systemName: p.id == model.activeProfile.id ? "largecircle.fill.circle" : "circle")
+                            .foregroundStyle(Color.accentColor)
+                            .onTapGesture { model.selectProfile(p.id) }
+                        if renaming == p.id {
+                            TextField("Name", text: $renameText, onCommit: { commitRename(p.id) })
+                                .textFieldStyle(.roundedBorder)
+                            Button("Done") { commitRename(p.id) }
+                        } else {
+                            Text(p.name)
+                            Text("\(p.curves.count) curve\(p.curves.count == 1 ? "" : "s")")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if p.id != model.activeProfile.id {
+                                Button("Use") { model.selectProfile(p.id) }
+                            }
+                            Button("Rename") { renaming = p.id; renameText = p.name }
+                            Button("Delete", role: .destructive) { model.deleteProfile(p.id) }
+                                .disabled(model.library.profiles.count <= 1)
+                        }
+                    }
+                }
+                HStack {
+                    Button("New Profile") { model.addProfile() }
+                    Button("Duplicate Current") { model.duplicateActiveProfile() }
+                    Spacer()
+                    Button("Import…") { importProfile() }
+                    Button("Export Current…") { exportProfile() }
+                }
+            }
+
+            Section("Safety") {
+                LabeledSlider(
+                    title: "Emergency at",
+                    value: Binding(get: { model.activeProfile.emergencyTemperature },
+                                   set: { model.activeProfile.emergencyTemperature = $0 }),
+                    range: 70...105, step: 1,
+                    format: { String(format: "%.0f °C", $0) },
+                    help: "If any sensor reaches this temperature, every fan this app controls goes to full speed. Applies to the current profile.")
+                Text("When the app quits, every fan is handed back to macOS automatically.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Startup") {
+                Toggle("Open at login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { on in setLaunchAtLogin(on) }
+                if let msg = loginItemMessage {
+                    HStack {
+                        Text(msg).font(.caption).foregroundStyle(.orange)
+                        if LaunchAtLogin.needsApproval {
+                            Button("Open Login Items…") { LaunchAtLogin.openSystemSettings() }
+                        }
+                    }
+                }
+                Toggle("Show this window when the app starts", isOn: $showWindowAtLaunch)
+            }
+
+            Section("General") {
+                Picker("Update every", selection: $model.library.updateInterval) {
+                    Text("0.5 seconds").tag(0.5)
+                    Text("1 second").tag(1.0)
+                    Text("2 seconds").tag(2.0)
+                    Text("3 seconds").tag(3.0)
+                    Text("5 seconds").tag(5.0)
+                }
+                Toggle("Show fan RPM in the menu bar", isOn: $menuBarShowsRPM)
+            }
+
+            Section("About") {
+                HStack {
+                    Text(model.isMock ? "Running with simulated hardware (demo mode)."
+                                      : (model.canControlFans ? "Fan control helper: connected"
+                                                              : "Fan control helper: not installed"))
+                    Spacer()
+                    if !model.isMock {
+                        Button(model.canControlFans ? "Reinstall Helper…" : "Install Helper…") { model.runHelperInstall() }
+                            .disabled(model.helperBusy)
+                        Button("Uninstall Helper…", role: .destructive) { model.runHelperUninstall() }
+                            .disabled(model.helperBusy)
+                    }
+                }
+                Text("Profiles are saved in ~/Library/Application Support/MacFanControl/profiles.json")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Settings")
+        .onAppear { refreshLoginItemMessage() }
+    }
+
+    private func commitRename(_ id: UUID) {
+        let name = renameText.trimmingCharacters(in: .whitespaces)
+        if !name.isEmpty, let i = model.library.profiles.firstIndex(where: { $0.id == id }) {
+            model.library.profiles[i].name = name
+        }
+        renaming = nil
+    }
+
+    private func setLaunchAtLogin(_ on: Bool) {
+        guard on != LaunchAtLogin.isEnabled else { refreshLoginItemMessage(); return }
+        do {
+            try LaunchAtLogin.set(on)
+        } catch {
+            loginItemMessage = "Couldn't change login item: \(error.localizedDescription)"
+        }
+        launchAtLogin = LaunchAtLogin.isEnabled || LaunchAtLogin.needsApproval
+        refreshLoginItemMessage()
+    }
+
+    private func refreshLoginItemMessage() {
+        if LaunchAtLogin.needsApproval {
+            loginItemMessage = "macOS needs you to allow Mac Fan Control in System Settings › Login Items."
+        } else if loginItemMessage?.hasPrefix("Couldn't") != true {
+            loginItemMessage = nil
+        }
+    }
+
+    private func importProfile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url { model.importProfile(from: url) }
+    }
+
+    private func exportProfile() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = model.activeProfile.name + ".json"
+        if panel.runModal() == .OK, let url = panel.url { model.exportActiveProfile(to: url) }
+    }
+}
