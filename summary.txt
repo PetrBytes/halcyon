@@ -1,0 +1,4 @@
+status: success
+branch: fix/hud-cpu
+commit: 6b7a8a5e7fa99affd0bdf33c6dd056340e97aaf8
+run: https://github.com/PetrBytes/halcyon/actions/runs/47828857544

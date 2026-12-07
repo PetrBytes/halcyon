@@ -1,0 +1,7 @@
+phase                                  seconds  Halcyon% ControlCenter%  WindowServer%  Halcyon MB
+idle                                       6.0       1.5            0.2            0.3         108
+hud shown                                  9.0       7.7            0.2            2.9         120
+hud toggled every 0.25 s                   9.9       6.0            0.2            4.7         120
+idle after hud                             8.0       1.2            0.1            0.2         115
+panel opened and closed every 0.3 s        9.9      22.0            0.6            5.4         120
+idle after panel                           8.0       2.6            0.4            1.0         119

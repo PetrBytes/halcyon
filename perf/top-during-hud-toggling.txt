@@ -1,0 +1,24 @@
+Processes: 565 total, 4 running, 561 sleeping, 1931 threads 
+2026/12/07 13:25:44
+Load Avg: 18.67, 42.37, 24.69 
+CPU usage: 42.62% user, 57.37% sys, 0.0% idle 
+SharedLibs: 653M resident, 180M data, 119M linkedit.
+MemRegions: 47965 total, 963M resident, 232M private, 590M shared.
+PhysMem: 7052M used (1336M wired, 550M compressor), 97M unused.
+VM: 229T vsize, 6144M framework vsize, 0(0) swapins, 0(0) swapouts.
+Networks: packets: 12638/13M in, 7634/6115K out.
+Disks: 275206/5201M read, 73793/2680M written.
+
+PID   COMMAND          %CPU MEM  
+6296  top              0.0  3073K
+6058  mdworker_shared  0.0  2961K
+6057  mdworker_shared  0.0  2961K
+6056  mdworker_shared  0.0  2913K
+6055  mdworker_shared  0.0  2913K
+6054  mdworker_shared  0.0  2929K
+6053  mdworker_shared  0.0  2929K
+6051  DistributionHelp 0.0  1745K
+6050  mdworker_shared  0.0  2913K
+6049  mdworker_shared  0.0  2929K
+6048  mdworker_shared  0.0  2913K
+6040  mdworker_shared  0.0  3041K

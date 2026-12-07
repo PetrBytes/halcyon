@@ -1,0 +1,42 @@
+[  0.47 s] model publishing off (window false, panel false, hud false)
+[  2.01 s] end of launched: window false, panel false, hud false, ui false; HUD shown false; panel open false; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow
+[  9.83 s] end of idle: window false, panel false, hud false, ui false; HUD shown false; panel open false; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow
+[ 11.02 s] model publishing on (window false, panel false, hud true)
+[ 19.65 s] end of hud shown: window false, panel false, hud true, ui true; HUD shown true; panel open false; windows on screen: NSStatusBarWindow (no id, visible); WidgetPanel (no id, visible); WidgetPanel (no id, visible); WidgetPanel (no id, visible); WidgetPanel (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow, 4 WidgetPanel; WidgetPanel at 0x000000077faff200, WidgetPanel at 0x000000077f231900, WidgetPanel at 0x000000077f233c00, WidgetPanel at 0x000000077f232080
+[ 31.05 s] end of hud toggled: window false, panel false, hud true, ui true; HUD shown false; panel open false; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow, 4 WidgetPanel; WidgetPanel at 0x000000077faff200, WidgetPanel at 0x000000077f231900, WidgetPanel at 0x000000077f233c00, WidgetPanel at 0x000000077f232080
+[ 32.12 s] model publishing off (window false, panel false, hud false)
+[ 39.59 s] end of idle after hud: window false, panel false, hud false, ui false; HUD shown false; panel open false; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 NSStatusBarWindow, 4 WidgetPanel; WidgetPanel at 0x000000077faff200, WidgetPanel at 0x000000077f231900, WidgetPanel at 0x000000077f233c00, WidgetPanel at 0x000000077f232080
+[ 41.51 s] menu bar panel off screen
+[ 41.74 s] menu bar panel on screen
+[ 41.74 s] model publishing on (window false, panel true, hud false)
+[ 42.01 s] menu bar panel off screen
+[ 42.37 s] menu bar panel on screen
+[ 42.66 s] menu bar panel off screen
+[ 42.97 s] menu bar panel on screen
+[ 43.23 s] menu bar panel off screen
+[ 43.61 s] menu bar panel on screen
+[ 43.91 s] menu bar panel off screen
+[ 44.19 s] menu bar panel on screen
+[ 44.44 s] menu bar panel off screen
+[ 44.81 s] menu bar panel on screen
+[ 45.06 s] menu bar panel off screen
+[ 45.32 s] menu bar panel on screen
+[ 45.69 s] menu bar panel off screen
+[ 46.04 s] menu bar panel on screen
+[ 46.28 s] menu bar panel off screen
+[ 46.56 s] menu bar panel on screen
+[ 46.95 s] menu bar panel off screen
+[ 47.22 s] menu bar panel on screen
+[ 47.48 s] menu bar panel off screen
+[ 47.87 s] menu bar panel on screen
+[ 48.11 s] menu bar panel off screen
+[ 49.03 s] menu bar panel on screen
+[ 49.21 s] menu bar panel off screen
+[ 49.62 s] menu bar panel on screen
+[ 49.88 s] menu bar panel off screen
+[ 50.23 s] menu bar panel on screen
+[ 50.37 s] panel on screen: true
+[ 50.46 s] menu bar panel off screen
+[ 51.94 s] panel on screen: false
+[ 52.31 s] end of panel toggled: window false, panel true, hud false, ui true; HUD shown false; panel open true; windows on screen: NSStatusBarWindow (no id, visible); window objects: 1 AppKitWindow, 1 MenuBarExtraWindow<AnyView>, 1 NSStatusBarWindow
+[ 52.57 s] model publishing off (window false, panel false, hud false)
