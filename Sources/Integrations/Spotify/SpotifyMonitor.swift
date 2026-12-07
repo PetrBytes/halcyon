@@ -180,12 +180,19 @@ public final class SpotifyMonitor: Monitor {
             if !isInstalled { isInstalled = true }
             Task { await resync(force: true) }
         } else {
-            state = .stopped
-            track = nil
+            clearTrack()
             shuffling = nil
-            artwork = nil
-            artworkTrackID = nil
         }
+    }
+
+    /// Nothing is playing: Spotify quit or reached the end of its queue.
+    private func clearTrack() {
+        if state != .stopped { state = .stopped }
+        if track != nil { track = nil }
+        if artwork != nil { artwork = nil }
+        artworkTrackID = nil
+        position = 0
+        positionDate = Date()
     }
 
     /// Reads the player through Apple Events, if Halcyon may (never asks).
@@ -203,7 +210,11 @@ public final class SpotifyMonitor: Monitor {
 
     private func apply(_ event: Spotify.Event) {
         if event.state != .stopped, !isRunning { isRunning = true }
-        apply(state: event.state, track: event.track, position: event.position, at: event.date)
+        if event.state == .stopped, event.track == nil {
+            clearTrack()
+        } else {
+            apply(state: event.state, track: event.track, position: event.position, at: event.date)
+        }
     }
 
     private func apply(state newState: SpotifyPlayerState, track newTrack: SpotifyTrack?,
