@@ -1,0 +1,5 @@
+124:    |                       `- warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+46:   |                                                                        `- warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
+120:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Clipboard/ClipboardPanel.swift:119:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+348:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/QuickMenu/QuickMenu.swift:171:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+35:/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:69:72: warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]

@@ -1,0 +1,4 @@
+status: success
+branch: halcyon-v2
+commit: 993ca26d6b8691831a8ead6cd497617337489e9c
+run: https://github.com/PetrBytes/halcyon/actions/runs/47827254649
