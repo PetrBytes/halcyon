@@ -62,9 +62,12 @@ bool Ui::button(std::string_view id, const Rect& r, std::wstring_view label, But
     Color fill, ink = theme::text;
     switch (kind) {
     case ButtonKind::Primary:
-        fill = theme::accent.alpha(held ? 0.80f : over ? 0.92f : 1.0f);
-        ink = {0.03f, 0.07f, 0.13f, 1};
-        break;
+    {
+        float strength = !enabled ? 0.4f : held ? 0.80f : over ? 0.92f : 1.0f;
+        g.gradient(r, theme::accent_deep.alpha(strength), theme::accent.alpha(strength), 8);
+        g.text(label, r, Color{1, 1, 1, enabled ? 1.0f : 0.5f}, Font::Strong, Align::Center);
+        return clicked;
+    }
     case ButtonKind::Danger:
         fill = theme::red.alpha(held ? 0.30f : over ? 0.24f : 0.16f);
         ink = theme::red;
@@ -98,8 +101,9 @@ bool Ui::toggle(std::string_view id, const Rect& r, bool& on) {
     if (clicked) on = !on;
     bool over = hovered(pill);
     if (on) {
-        g.fill(pill, theme::accent.alpha(over ? 0.9f : 1.0f), 11);
-        g.dot(pill.right() - 11, pill.y + 11, 7, {0.03f, 0.07f, 0.13f, 1});
+        g.gradient(pill, theme::accent_deep.alpha(over ? 0.9f : 1.0f), theme::accent.alpha(over ? 0.9f : 1.0f), 11);
+        g.dot(pill.right() - 11, pill.y + 12, 8, {0, 0, 0, 0.18f});
+        g.dot(pill.right() - 11, pill.y + 11, 7, {1, 1, 1, 1});
     } else {
         g.fill(pill, {1, 1, 1, over ? 0.14f : 0.10f}, 11);
         g.stroke(pill, {1, 1, 1, 0.22f}, 11);
@@ -108,25 +112,35 @@ bool Ui::toggle(std::string_view id, const Rect& r, bool& on) {
     return clicked;
 }
 
-bool Ui::slider(std::string_view id, const Rect& r, float& value, float meter, Color tint, float lo, float hi) {
+bool Ui::slider(std::string_view id, const Rect& r, float& value, float meter, bool muted, float lo, float hi,
+                float home) {
     uint64_t h = hash(id);
-    const float x0 = r.x + 9, x1 = r.right() - 9, cy = r.y + r.h / 2;
     bool over = hovered(r);
     if (over) hot_next_ = h;
-    if (active_ == 0 && over && in.pressed) active_ = h;
+    bool reset = false;
+    if (active_ == 0 && over && in.pressed) {
+        // A second press on the same slider within a moment is a double-click.
+        reset = home >= lo && home <= hi && last_press_id_ == h && now - last_press_at_ < 400;
+        last_press_id_ = reset ? 0 : h;
+        last_press_at_ = now;
+        active_ = h;
+    }
+    bool live = over || active_ == h;
+    const float knob = active_ == h ? 8.0f : 7.0f;
+    const float x0 = r.x + knob, x1 = r.right() - knob, cy = r.y + r.h / 2;
 
     bool changed = false;
     float shown = std::clamp(value, lo, hi);
     auto hold = held_.find(h);
     if (active_ == h) {
         float t = x1 > x0 ? std::clamp((in.x - x0) / (x1 - x0), 0.0f, 1.0f) : 0.0f;
-        float chosen = lo + t * (hi - lo);
+        float chosen = reset ? home : lo + t * (hi - lo);
         // Snap to the middle of a two-sided slider.
         if (lo < 0 && std::fabs(chosen) < 0.04f * (hi - lo)) chosen = 0;
         changed = hold == held_.end() || std::fabs(chosen - hold->second.value) > 0.0005f;
         held_[h] = {chosen, now + kHoldFor};
         shown = chosen;
-        if (in.released) active_ = 0;
+        if (in.released || reset) active_ = 0;
         again = true;
     } else if (hold != held_.end()) {
         if (now < hold->second.until) shown = hold->second.value;
@@ -134,23 +148,58 @@ bool Ui::slider(std::string_view id, const Rect& r, float& value, float meter, C
     }
     value = shown;
 
+    // A slim track that thickens under the pointer, as in the Mac app.
     float t = (shown - lo) / (hi - lo);
     float x = x0 + (x1 - x0) * t;
-    bool live = over || active_ == h;
-    float thick = live ? 5.0f : 4.0f;
-    g.fill({x0, cy - thick / 2, x1 - x0, thick}, theme::track, thick / 2);
+    float thick = live ? 8.0f : 6.0f;
+    Rect track{r.x, cy - thick / 2, r.w, thick};
+    g.fill(track, theme::track, thick / 2);
     if (lo < 0) {
         float mid = (x0 + x1) / 2;
-        g.fill({std::min(mid, x), cy - thick / 2, std::fabs(x - mid), thick}, tint, thick / 2);
-        g.fill({mid - 1, cy - 5, 2, 10}, theme::text_faint, 1);
+        g.fill({std::min(mid, x), track.y, std::fabs(x - mid), thick}, theme::accent, thick / 2);
+        g.fill({mid - 1, cy - 6, 2, 12}, theme::text_faint, 1);
     } else {
-        g.fill({x0, cy - thick / 2, x - x0, thick}, tint.alpha(meter >= 0 ? 0.42f : 1.0f), thick / 2);
-        if (meter > 0.002f)
-            g.fill({x0, cy - thick / 2, (x - x0) * std::min(1.0f, meter), thick}, tint, thick / 2);
+        Rect filled{r.x, track.y, std::max(thick, x - r.x + knob * 0.5f), thick};
+        if (muted) {
+            g.fill(filled, {1, 1, 1, 0.26f}, thick / 2);
+        } else {
+            g.gradient(filled, theme::accent_deep, theme::accent, thick / 2);
+            if (meter > 0.004f) {
+                float inner = std::max(2.0f, thick - 4);
+                g.fill({filled.x + 2, cy - inner / 2, (filled.w - 4) * std::min(1.0f, meter), inner},
+                       {1, 1, 1, 0.55f}, inner / 2);
+            }
+        }
     }
-    g.dot(x, cy, live ? 9.0f : 8.0f, {0, 0, 0, 0.28f});
-    g.dot(x, cy, live ? 7.5f : 6.5f, {1, 1, 1, 1});
+    g.dot(x, cy + 1, knob + 1.5f, {0, 0, 0, 0.22f});
+    g.dot(x, cy, knob, {1, 1, 1, live ? 1.0f : 0.94f});
+    g.ring(x, cy, knob - 0.25f, {0, 0, 0, 0.16f}, 0.5f);
     return changed;
+}
+
+bool Ui::mute_button(std::string_view id, const Rect& r, float volume, bool muted) {
+    bool clicked = click(id, r);
+    float cx = r.x + r.w / 2, cy = r.y + r.h / 2, radius = std::min(r.w, r.h) / 2;
+    if (is_active(id)) g.dot(cx, cy, radius, muted ? theme::red.alpha(0.26f) : Color{1, 1, 1, 0.14f});
+    else if (hovered(r)) g.dot(cx, cy, radius, muted ? theme::red.alpha(0.20f) : Color{1, 1, 1, 0.09f});
+    else if (muted) g.dot(cx, cy, radius, theme::red.alpha(0.13f));
+    const wchar_t* speaker = muted            ? glyph::mute
+                             : volume < 0.005f ? glyph::volume0
+                             : volume < 0.34f  ? glyph::volume1
+                             : volume < 0.67f  ? glyph::volume2
+                                               : glyph::volume3;
+    g.text(speaker, r, muted ? theme::red : hovered(r) ? theme::text : theme::text_dim, Font::Icon, Align::Center);
+    return clicked;
+}
+
+void Ui::level_bars(float x, float cy, float level) {
+    if (level <= 0.01f) return;
+    float beat = static_cast<float>(now % 100000) / 1000.0f;
+    for (int i = 0; i < 3; i++) {
+        float sway = 0.55f + 0.45f * std::sin(beat * (7.0f + 1.7f * static_cast<float>(i)) + static_cast<float>(i) * 2.1f);
+        float tall = 3 + 9 * std::min(1.0f, level * 1.6f) * sway;
+        g.fill({x + static_cast<float>(i) * 4, cy - tall / 2, 2.5f, tall}, theme::accent, 1.25f);
+    }
 }
 
 float Ui::begin_scroll(std::string_view id, const Rect& view) {
@@ -186,6 +235,8 @@ void Ui::end_scroll(float content_height) {
 void Ui::card(const Rect& r) {
     g.fill(r, theme::card, theme::radius);
     g.stroke(r, theme::card_edge, theme::radius);
+    // A faint highlight along the top edge, where light would catch it.
+    g.fill({r.x + theme::radius, r.y + 0.5f, r.w - 2 * theme::radius, 1}, {1, 1, 1, 0.05f});
 }
 
 void Ui::tile(const Rect& r, const wchar_t* icon, Color tint) {

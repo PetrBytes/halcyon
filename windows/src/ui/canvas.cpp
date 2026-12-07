@@ -104,6 +104,8 @@ void Canvas::drop_device() {
         if (image.bitmap) image.bitmap->Release();
     }
     images_.clear();
+    for (auto& [key, brush] : gradients_) brush->Release();
+    gradients_.clear();
     if (brush_) brush_->Release();
     if (target_) target_->Release();
     if (surface_) surface_->Release();
@@ -121,16 +123,25 @@ bool Canvas::create_brush() {
     return true;
 }
 
-bool Canvas::attach_window(HWND window) {
+void Canvas::attach_window(HWND window, bool translucent) {
     drop_device();
     window_ = window;
-    if (!shared().d2d) return false;
+    translucent_ = translucent;
+}
+
+void Canvas::release() { drop_device(); }
+
+bool Canvas::create_device() {
+    if (!window_ || !shared().d2d) return false;
     RECT client{};
-    GetClientRect(window, &client);
-    D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties();
+    GetClientRect(window_, &client);
+    D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_DEFAULT,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,
+                          translucent_ ? D2D1_ALPHA_MODE_PREMULTIPLIED : D2D1_ALPHA_MODE_IGNORE));
     D2D1_HWND_RENDER_TARGET_PROPERTIES for_window = D2D1::HwndRenderTargetProperties(
-        window, D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(1, client.right)),
-                            static_cast<UINT32>(std::max<LONG>(1, client.bottom))));
+        window_, D2D1::SizeU(static_cast<UINT32>(std::max<LONG>(1, client.right)),
+                             static_cast<UINT32>(std::max<LONG>(1, client.bottom))));
     if (FAILED(shared().d2d->CreateHwndRenderTarget(&properties, &for_window, &window_target_))) return false;
     target_ = window_target_;
     return create_brush();
@@ -177,7 +188,7 @@ void Canvas::set_scale(float scale) {
 }
 
 void Canvas::begin(Color clear) {
-    if (!target_ && window_) attach_window(window_);
+    if (!target_ && window_ && !create_device()) drop_device();
     if (!target_) return;
     target_->BeginDraw();
     D2D1_MATRIX_3X2_F identity = D2D1::Matrix3x2F::Identity();
@@ -210,6 +221,41 @@ void Canvas::fill(const Rect& r, Color c, float radius) {
     }
 }
 
+void Canvas::gradient(const Rect& r, Color from, Color to, float radius, bool downwards) {
+    if (!target_ || r.w <= 0 || r.h <= 0) return;
+    auto pack = [](Color c) {
+        auto part = [](float v) { return static_cast<uint64_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+        return part(c.r) << 24 | part(c.g) << 16 | part(c.b) << 8 | part(c.a);
+    };
+    uint64_t key = pack(from) << 32 | pack(to);
+    auto found = gradients_.find(key);
+    if (found == gradients_.end()) {
+        D2D1_GRADIENT_STOP stops[2] = {{0, color(from)}, {1, color(to)}};
+        D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES ends = {D2D1::Point2F(0, 0), D2D1::Point2F(1, 0)};
+        Com<ID2D1GradientStopCollection> collection;
+        ID2D1LinearGradientBrush* made = nullptr;
+        if (gradients_.size() > 64 ||
+            FAILED(target_->CreateGradientStopCollection(stops, 2, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP,
+                                                         collection.put())) ||
+            FAILED(target_->CreateLinearGradientBrush(&ends, nullptr, collection.get(), &made))) {
+            fill(r, to, radius);
+            return;
+        }
+        found = gradients_.emplace(key, made).first;
+    }
+    ID2D1LinearGradientBrush* brush = found->second;
+    brush->SetStartPoint(D2D1::Point2F(r.x, r.y));
+    brush->SetEndPoint(downwards ? D2D1::Point2F(r.x, r.y + r.h) : D2D1::Point2F(r.x + r.w, r.y));
+    if (radius > 0) {
+        float rr = std::min({radius, r.w / 2, r.h / 2});
+        D2D1_ROUNDED_RECT rounded = {rect(r), rr, rr};
+        target_->FillRoundedRectangle(&rounded, brush);
+    } else {
+        D2D1_RECT_F plain = rect(r);
+        target_->FillRectangle(&plain, brush);
+    }
+}
+
 void Canvas::stroke(const Rect& r, Color c, float radius, float width) {
     if (!target_ || r.w <= 0 || r.h <= 0 || c.a <= 0) return;
     D2D1_COLOR_F d = color(c);
@@ -239,6 +285,14 @@ void Canvas::dot(float cx, float cy, float radius, Color c) {
     brush_->SetColor(&d);
     D2D1_ELLIPSE ellipse = {D2D1::Point2F(cx, cy), radius, radius};
     target_->FillEllipse(&ellipse, brush_);
+}
+
+void Canvas::ring(float cx, float cy, float radius, Color c, float width) {
+    if (!target_) return;
+    D2D1_COLOR_F d = color(c);
+    brush_->SetColor(&d);
+    D2D1_ELLIPSE ellipse = {D2D1::Point2F(cx, cy), radius, radius};
+    target_->DrawEllipse(&ellipse, brush_, width, nullptr);
 }
 
 IDWriteTextFormat* Canvas::format(Font font, Align align, bool wrap) {
@@ -337,8 +391,9 @@ void Canvas::image(const std::shared_ptr<const Bytes>& png, const Rect& r, float
     target_->DrawBitmap(found->second.bitmap, &box, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
 }
 
-void Canvas::chart(const Rect& r, const float* values, int count, float top, Color c) {
-    if (!target_ || count < 2 || top <= 0 || r.w <= 0 || r.h <= 0) return;
+void Canvas::chart(const Rect& r, const float* values, int count, float top, Color c, int first) {
+    first = std::clamp(first, 0, count);
+    if (!target_ || count - first < 2 || top <= 0 || r.w <= 0 || r.h <= 0) return;
     Com<ID2D1PathGeometry> area, outline;
     Com<ID2D1GeometrySink> area_sink, line_sink;
     if (FAILED(shared().d2d->CreatePathGeometry(area.put())) || FAILED(area->Open(area_sink.put())) ||
@@ -349,11 +404,11 @@ void Canvas::chart(const Rect& r, const float* values, int count, float top, Col
         float v = std::clamp(values[i] / top, 0.0f, 1.0f);
         return D2D1::Point2F(x, r.y + (r.h - 1) * (1 - v));
     };
-    area_sink->BeginFigure(D2D1::Point2F(r.x, r.y + r.h), D2D1_FIGURE_BEGIN_FILLED);
-    line_sink->BeginFigure(point(0), D2D1_FIGURE_BEGIN_HOLLOW);
-    for (int i = 0; i < count; i++) {
+    area_sink->BeginFigure(D2D1::Point2F(point(first).x, r.y + r.h), D2D1_FIGURE_BEGIN_FILLED);
+    line_sink->BeginFigure(point(first), D2D1_FIGURE_BEGIN_HOLLOW);
+    for (int i = first; i < count; i++) {
         area_sink->AddLine(point(i));
-        if (i > 0) line_sink->AddLine(point(i));
+        if (i > first) line_sink->AddLine(point(i));
     }
     area_sink->AddLine(D2D1::Point2F(r.x + r.w, r.y + r.h));
     area_sink->EndFigure(D2D1_FIGURE_END_CLOSED);

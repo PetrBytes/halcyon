@@ -16,6 +16,8 @@
 #include "../win/util.h"
 #include "hub.h"
 
+extern "C" NTSYSAPI LONG NTAPI RtlGetVersion(OSVERSIONINFOW* info);
+
 namespace {
 
 using namespace hl;
@@ -24,18 +26,37 @@ using namespace hl::ui;
 constexpr UINT kMsgData = WM_APP + 1;  // wParam: Hub::Changed bits
 constexpr UINT kMsgTray = WM_APP + 2;
 constexpr UINT kMsgShow = WM_APP + 3;  // a second copy was started: come to the front
+constexpr UINT kMsgQuit = WM_APP + 4;  // `HalcyonLink.exe --quit`: leave, for an update or a test
 constexpr wchar_t kMainClass[] = L"HalcyonLinkMain";
 constexpr wchar_t kFlyoutClass[] = L"HalcyonLinkFlyout";
-constexpr UINT_PTR kFrameTimer = 1, kShotTimer = 2;
+constexpr UINT_PTR kFrameTimer = 1, kShotTimer = 2, kRestTimer = 3;
+constexpr UINT kRestAfter = 20000;  // ms with no window showing before the graphics device is let go
 constexpr int kIconId = 101;
-constexpr float kFlyoutWidth = 380;
+constexpr float kFlyoutWidth = 360;
+constexpr float kFlyoutTallest = 820;
 constexpr COLORREF kChrome = RGB(10, 11, 18);  // theme::sidebar
 
 enum MenuItem { MenuOpen = 1, MenuMixer, MenuSystem, MenuPair, MenuQuit };
 
+/// Puts the Windows 11 backdrop behind a window: 2 is Mica, 3 is acrylic. False on a Windows
+/// that has none (before 11 22H2), where the window paints a solid background instead.
+bool system_backdrop(HWND hwnd, int kind) {
+    OSVERSIONINFOW version{};
+    version.dwOSVersionInfoSize = sizeof version;
+    if (RtlGetVersion(&version) != 0 || version.dwBuildNumber < 22621) return false;
+    BOOL composited = FALSE;
+    if (FAILED(DwmIsCompositionEnabled(&composited)) || !composited) return false;
+    if (FAILED(DwmSetWindowAttribute(hwnd, 38, &kind, sizeof kind))) return false;
+    MARGINS whole{-1, -1, -1, -1};
+    return SUCCEEDED(DwmExtendFrameIntoClientArea(hwnd, &whole));
+}
+
 struct Options {
     bool tray = false;
     bool pair = false;
+    bool quit = false;  // ask the running copy to leave, then leave too
+    bool solid = false;  // no system backdrop behind the windows
+    bool flyout = false;  // open the tray mixer straight away
     ServerOptions server;
     std::wstring data_dir;
     std::wstring shots_dir;  // save a picture of every page here, then quit
@@ -48,6 +69,7 @@ struct View {
     Canvas canvas;
     Ui ui{canvas};
     float scale = 1;
+    bool glass = false;  // has a system backdrop behind it
     bool tracking = false;
     UINT timer = 0;
 };
@@ -72,7 +94,8 @@ public:
             SetTimer(main_.hwnd, kShotTimer, options_.shot_delay, nullptr);
         } else {
             add_tray_icon();
-            if (!options_.tray) show_main();
+            if (options_.flyout) toggle_flyout();
+            else if (!options_.tray) show_main();
         }
         if (options_.pair) pages_.start_pairing();
         update_activity();
@@ -100,7 +123,7 @@ private:
         c.hInstance = instance_;
         c.lpfnWndProc = &App::proc;
         c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        c.hbrBackground = CreateSolidBrush(RGB(13, 15, 23));
+        c.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
         c.hIcon = large;
         c.hIconSm = small;
         c.lpszClassName = kMainClass;
@@ -113,21 +136,27 @@ private:
         main_.hwnd = CreateWindowExW(0, kMainClass, L"Halcyon Link", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                      1060, 740, nullptr, nullptr, instance_, this);
         flyout_.hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kFlyoutClass, L"Halcyon Link mixer", WS_POPUP,
-                                       0, 0, 380, 420, nullptr, nullptr, instance_, this);
+                                       0, 0, static_cast<int>(kFlyoutWidth), 420, nullptr, nullptr, instance_, this);
         if (!main_.hwnd || !flyout_.hwnd) return false;
 
-        // Dark title bar that matches the sidebar, and rounded corners on the flyout.
+        // Dark chrome, rounded corners on the flyout, and the Windows 11 backdrops: Mica behind
+        // the main window and acrylic behind the flyout. Pictures of the pages are drawn solid.
         BOOL dark = TRUE;
         DwmSetWindowAttribute(main_.hwnd, 20, &dark, sizeof dark);
-        DwmSetWindowAttribute(main_.hwnd, 35, &kChrome, sizeof kChrome);
         DwmSetWindowAttribute(flyout_.hwnd, 20, &dark, sizeof dark);
         int round = 2;
         DwmSetWindowAttribute(flyout_.hwnd, 33, &round, sizeof round);
+        if (options_.shots_dir.empty() && !options_.solid) {
+            main_.glass = system_backdrop(main_.hwnd, 2);
+            flyout_.glass = system_backdrop(flyout_.hwnd, 3);
+        }
+        if (!main_.glass) DwmSetWindowAttribute(main_.hwnd, 35, &kChrome, sizeof kChrome);
 
         for (View* v : {&main_, &flyout_}) {
             v->scale = static_cast<float>(GetDpiForWindow(v->hwnd)) / 96.0f;
+            v->ui.glass = v->glass;
             v->canvas.set_scale(v->scale);
-            v->canvas.attach_window(v->hwnd);
+            v->canvas.attach_window(v->hwnd, v->glass);
         }
         int width = static_cast<int>(1060 * main_.scale), height = static_cast<int>(740 * main_.scale);
         SetWindowPos(main_.hwnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -161,6 +190,7 @@ private:
         int margin = static_cast<int>(12 * flyout_.scale);
         int width = static_cast<int>(kFlyoutWidth * flyout_.scale);
         int most = static_cast<int>(area.bottom - area.top) - 2 * margin;
+        most = std::min(most, static_cast<int>(kFlyoutTallest * flyout_.scale));
         int height = std::clamp(static_cast<int>(std::ceil(content_height * flyout_.scale)), 120, std::max(120, most));
         SetWindowPos(flyout_.hwnd, HWND_TOPMOST, area.right - width - margin, area.bottom - height - margin, width,
                      height, SWP_NOACTIVATE);
@@ -192,8 +222,19 @@ private:
                                                                                   : 0;
         set_timer(main_, main_timer);
         set_timer(flyout_, flyout_visible ? 33 : 0);
+        // With nothing on screen for a while, let go of the graphics device: it is most of the
+        // memory the app uses, and the tray icon doesn't need it.
+        if (main_visible || flyout_visible || shots) KillTimer(main_.hwnd, kRestTimer);
+        else if (main_.canvas.has_device() || flyout_.canvas.has_device()) SetTimer(main_.hwnd, kRestTimer, kRestAfter, nullptr);
         shown_page_ = pages_.page;
         shown_pairing_ = pages_.pairing_open();
+    }
+
+    /// Nothing is on screen: give back what only drawing needs.
+    void rest() {
+        main_.canvas.release();
+        flyout_.canvas.release();
+        SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
     }
 
     static void set_timer(View& v, UINT interval) {
@@ -212,21 +253,19 @@ private:
         uint64_t now = now_ms();
         pages_.refresh(now);
         v.ui.begin_frame(now);
-        v.canvas.begin(theme::background);
         bool is_flyout = &v == &flyout_;
-        if (is_flyout) {
-            float wanted = pages_.draw_flyout(v.ui, width, height);
-            if (std::fabs(wanted - flyout_height_) > 0.5f) {
-                flyout_height_ = wanted;
-                place_flyout(wanted);
-            }
-        } else {
-            pages_.draw_main(v.ui, width, height);
-        }
+        v.canvas.begin(!v.glass ? theme::background : is_flyout ? theme::glass_flyout : theme::glass);
+        float wanted = flyout_height_;
+        if (is_flyout) wanted = pages_.draw_flyout(v.ui, width, height);
+        else pages_.draw_main(v.ui, width, height);
         bool again = v.ui.again;
         v.ui.end_frame();
-        if (!v.canvas.end()) {
-            v.canvas.attach_window(v.hwnd);
+        if (!v.canvas.end()) again = true;  // the device was lost: the next frame makes a new one
+        // The flyout is as tall as its content. It is resized after the frame is finished: the
+        // drawing surface can't change size while it is being drawn to.
+        if (is_flyout && std::fabs(wanted - flyout_height_) > 0.5f) {
+            flyout_height_ = wanted;
+            place_flyout(wanted);
             again = true;
         }
         if (again) InvalidateRect(v.hwnd, nullptr, FALSE);
@@ -462,7 +501,13 @@ private:
             return 0;
         case WM_TIMER:
             if (wparam == kFrameTimer) {
-                redraw();
+                // On the mixer only the level meters move by themselves: in silence nothing is drawn.
+                if (v->timer == 33) pages_.refresh(now_ms());
+                if (v->timer != 33 || pages_.lively()) redraw();
+            } else if (wparam == kRestTimer) {
+                KillTimer(hwnd, kRestTimer);
+                bool main_showing = IsWindowVisible(main_.hwnd) && !IsIconic(main_.hwnd);
+                if (!main_showing && !IsWindowVisible(flyout_.hwnd)) rest();
             } else if (wparam == kShotTimer) {
                 KillTimer(hwnd, kShotTimer);
                 take_shots();
@@ -498,6 +543,9 @@ private:
             if (IsWindowVisible(flyout_.hwnd)) InvalidateRect(flyout_.hwnd, nullptr, FALSE);
             return 0;
         case kMsgShow: show_main(); return 0;
+        case kMsgQuit:
+            DestroyWindow(main_.hwnd);
+            return 0;
         case kMsgTray:
             switch (LOWORD(lparam)) {
             case NIN_SELECT:
@@ -538,7 +586,10 @@ Options parse_options() {
         auto next = [&]() -> std::wstring { return i + 1 < count ? args[++i] : L""; };
         if (a == L"--tray") o.tray = true;
         else if (a == L"--pair") o.pair = true;
+        else if (a == L"--quit") o.quit = true;
         else if (a == L"--loopback") o.server.loopback_only = true;
+        else if (a == L"--solid") o.solid = true;
+        else if (a == L"--flyout") o.flyout = true;
         else if (a == L"--port") o.server.port = static_cast<uint16_t>(std::wcstoul(next().c_str(), nullptr, 10));
         else if (a == L"--data-dir") o.data_dir = next();
         else if (a == L"--shots") o.shots_dir = next();
@@ -556,6 +607,10 @@ Options parse_options() {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     Options options = parse_options();
+    if (options.quit) {
+        if (HWND other = FindWindowW(kMainClass, nullptr)) PostMessageW(other, kMsgQuit, 0, 0);
+        return 0;
+    }
     // A copy started with its own data folder (tests, screenshots) runs beside the real one.
     HANDLE only_one = nullptr;
     if (options.data_dir.empty()) {

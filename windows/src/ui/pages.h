@@ -32,6 +32,8 @@ public:
     void start_pairing();
     bool pairing_open() const;
     bool linked() const { return !link_.sessions.empty(); }
+    /// Something on the mixer is moving by itself (a level meter), so it needs drawing again.
+    bool lively() const { return lively_; }
     std::wstring status_line() const;
 
 private:
@@ -39,6 +41,8 @@ private:
     struct History {
         static constexpr int kSize = 60;
         float values[kSize] = {};
+        int filled = 0;
+        int first() const { return kSize - filled; }
         void push(float v);
     };
 
@@ -68,6 +72,7 @@ private:
     bool autostart_ = false;
 
     std::unordered_map<std::string, float> meters_;
+    bool lively_ = false, was_sounding_ = false;
     History cpu_, gpu_, ram_, rx_, tx_;
     uint64_t stats_seen_ = 0;
     int proc_sort_ = 0;

@@ -116,7 +116,6 @@ std::string clipboard_digits() {
 struct Pages::Row {
     std::string id;
     const wchar_t* icon = glyph::app;
-    Color tint = theme::accent;
     std::shared_ptr<const Bytes> image;
     std::wstring name, detail;
     const wchar_t* action = nullptr;
@@ -130,6 +129,7 @@ struct Pages::Row {
 void Pages::History::push(float v) {
     std::memmove(values, values + 1, sizeof(float) * (kSize - 1));
     values[kSize - 1] = v;
+    if (filled < kSize) filled++;
 }
 
 // ---------------------------------------------------------------- data
@@ -161,6 +161,14 @@ void Pages::refresh(uint64_t now) {
     AudioLevels levels = hub_.audio.levels();
     for (const auto& [id, peak] : levels.devices) meters_[id] = std::max(meters_[id], peak);
     for (const auto& [id, peak] : levels.sessions) meters_[id] = std::max(meters_[id], peak);
+    // One more frame after the last sound, so the meters are drawn at rest.
+    // Only what the mixer shows counts: sound on an output that is folded away moves nothing.
+    bool sounding = false;
+    for (const AudioSession& s : audio_->sessions) sounding = sounding || meter(s.id) > 0.004f;
+    for (const AudioDevice& d : audio_->devices)
+        sounding = sounding || ((d.is_default || !settings_.compact_others) && meter(d.id) > 0.004f);
+    lively_ = sounding || was_sounding_;
+    was_sounding_ = sounding;
 
     if (!stats_) {
         stats_seen_ = 0;
@@ -214,19 +222,24 @@ void Pages::section(Ui& ui, float x, float& y, float w, std::wstring_view title,
 void Pages::row(Ui& ui, const Rect& r, Row& row, bool compact) {
     Canvas& g = ui.g;
     float cy = r.y + r.h / 2;
-    Color tint = row.muted ? theme::text_faint : row.tint;
-    Rect slide, mute, pct;
+    if (ui.hovered(r)) g.fill(r.inset(5, 3), {1, 1, 1, 0.035f}, 9);
+    std::wstring amount = row.muted ? std::wstring(L"Muted") : percent(row.volume);
+    Color amount_ink = row.muted ? theme::red.alpha(0.85f) : theme::text_dim;
+    Rect slide, mute;
     if (!compact) {
         Rect icon{r.x + 16, cy - 16, 32, 32};
-        if (row.image) g.image(row.image, icon.inset(1, 1), row.muted ? 0.45f : 1.0f);
-        else ui.tile(icon, row.icon, row.tint);
+        if (row.image) g.image(row.image, icon, row.muted ? 0.45f : 1.0f);
+        else ui.tile(icon, row.icon, row.muted ? theme::text_dim : theme::accent);
         float name_w = std::clamp(r.w * 0.30f, 150.0f, 250.0f);
         Rect text{r.x + 62, r.y, name_w, r.h};
+        float name_end = text.x + std::min(text.w - 18, g.text_width(row.name, Font::Strong));
         if (row.detail.empty()) {
-            g.text(row.name, text, theme::text, Font::Strong);
+            g.text(row.name, {text.x, text.y, text.w - 18, text.h}, theme::text, Font::Strong);
+            ui.level_bars(name_end + 8, cy, row.muted ? 0.0f : row.meter);
         } else {
-            g.text(row.name, {text.x, cy - 19, text.w, 20}, theme::text, Font::Strong);
+            g.text(row.name, {text.x, cy - 19, text.w - 18, 20}, theme::text, Font::Strong);
             g.text(row.detail, {text.x, cy + 1, text.w, 18}, theme::text_dim, Font::Caption);
+            ui.level_bars(name_end + 8, cy - 9, row.muted ? 0.0f : row.meter);
         }
         float left = text.right() + 14;
         if (row.action) {
@@ -234,26 +247,27 @@ void Pages::row(Ui& ui, const Rect& r, Row& row, bool compact) {
             row.action_clicked = ui.button(row.id + ":action", b, row.action);
             left = b.right() + 14;
         }
-        mute = {r.right() - 16 - 32, cy - 16, 32, 32};
-        pct = {mute.x - 50, r.y, 44, r.h};
-        slide = {left, cy - 14, pct.x - 4 - left, 28};
+        mute = {r.right() - 14 - 32, cy - 16, 32, 32};
+        Rect pct{mute.x - 58, r.y, 52, r.h};
+        slide = {left, cy - 12, pct.x - 6 - left, 24};
+        g.text(amount, pct, amount_ink, Font::Body, Align::Right);
     } else {
-        Rect icon{r.x + 12, r.y + 7, 26, 26};
+        // Icon, then the name and amount over the slider, then the speaker: the Mac mixer's row.
+        Rect icon{r.x + 12, cy - 15, 30, 30};
         if (row.image) g.image(row.image, icon, row.muted ? 0.45f : 1.0f);
-        else ui.tile(icon, row.icon, row.tint);
-        pct = {r.right() - 14 - 44, r.y + 7, 44, 26};
-        g.text(row.name, {r.x + 48, r.y + 7, pct.x - (r.x + 48) - 6, 26}, theme::text, Font::Strong);
-        mute = {r.right() - 12 - 30, r.y + 33, 30, 28};
-        slide = {r.x + 40, r.y + 33, mute.x - 4 - (r.x + 40), 28};
+        else ui.tile(icon, row.icon, row.muted ? theme::text_dim : theme::accent);
+        mute = {r.right() - 8 - 30, cy - 15, 30, 30};
+        float left = icon.right() + 10, right = mute.x - 6;
+        Rect pct{right - 52, r.y + 7, 52, 20};
+        Rect name{left, r.y + 7, pct.x - left - 16, 20};
+        g.text(row.name, name, theme::text, Font::Strong);
+        ui.level_bars(name.x + std::min(name.w, g.text_width(row.name, Font::Strong)) + 7, name.y + 10,
+                      row.muted ? 0.0f : row.meter);
+        g.text(amount, pct, amount_ink, Font::Caption, Align::Right);
+        slide = {left, r.y + 28, right - left, 20};
     }
-    row.volume_changed = ui.slider(row.id + ":vol", slide, row.volume, row.meter, tint);
-    g.text(percent(row.volume), pct, theme::text_dim, Font::Body, Align::Right);
-    const wchar_t* speaker = row.muted            ? glyph::mute
-                             : row.volume < 0.005f ? glyph::volume0
-                             : row.volume < 0.34f  ? glyph::volume1
-                             : row.volume < 0.67f  ? glyph::volume2
-                                                   : glyph::volume3;
-    row.mute_clicked = ui.icon_button(row.id + ":mute", mute, speaker, row.muted ? theme::red : theme::text_dim);
+    row.volume_changed = ui.slider(row.id + ":vol", slide, row.volume, row.meter, row.muted, 0, 1, 1);
+    row.mute_clicked = ui.mute_button(row.id + ":mute", mute, row.volume, row.muted);
 }
 
 // ---------------------------------------------------------------- mixer
@@ -261,8 +275,8 @@ void Pages::row(Ui& ui, const Rect& r, Row& row, bool compact) {
 void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
     Canvas& g = ui.g;
     const AudioSnapshot& a = *audio_;
-    const float row_h = compact ? 66.0f : 58.0f;
-    const float gap = compact ? 12.0f : 24.0f;
+    const float row_h = compact ? 56.0f : 56.0f;
+    const float gap = compact ? 10.0f : 22.0f;
     auto divider = [&](float at) { g.fill({x + (compact ? 12.0f : 62.0f), at, w - (compact ? 24.0f : 78.0f), 1}, theme::divider); };
 
     if (a.devices.empty()) {
@@ -288,7 +302,6 @@ void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
             Row r;
             r.id = "dev:" + d.id;
             r.icon = device_icon(d.name);
-            r.tint = is_main ? theme::accent : theme::purple;
             split_device(d.name, r.name, r.detail);
             if (!is_main) r.action = L"Make default";
             r.volume = d.volume;
@@ -343,7 +356,6 @@ void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
                 Row r;
                 r.id = "app:" + s.id;
                 r.icon = s.system_sounds ? glyph::bell : glyph::app;
-                r.tint = s.system_sounds ? theme::text_dim : theme::accent;
                 r.image = s.icon;
                 r.name = widen(s.name);
                 if (s.dev != primary->id) {
@@ -369,8 +381,10 @@ void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
     const SonarSnapshot& sonar = *sonar_;
     if (!sonar.running) return;
     if (compact) {
-        g.text(L"SteelSeries Sonar", {x + 6, y - 4, w, 20}, theme::text_faint, Font::Caption);
-        y += 22;
+        g.text(L"SteelSeries Sonar", {x + 6, y - 2, w * 0.6f, 20}, theme::text_dim, Font::Caption);
+        g.text(sonar.mode == "stream" ? L"Streamer mode" : L"Classic mode", {x + w * 0.5f, y - 2, w * 0.5f - 6, 20},
+               theme::text_faint, Font::Caption, Align::Right);
+        y += 24;
     } else {
         section(ui, x, y, w, L"SteelSeries Sonar", sonar.mode == "stream" ? L"Streamer mode" : L"Classic mode");
     }
@@ -384,7 +398,6 @@ void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
         Row r;
         r.id = "sonar:" + channel.id;
         r.icon = look.icon;
-        r.tint = channel.id == "master" ? theme::accent : theme::orange;
         r.name = look.label;
         r.volume = channel.volume;
         r.muted = channel.muted;
@@ -398,20 +411,20 @@ void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
         float cy = at + row_h / 2;
         float value = *sonar.chat_mix;
         if (compact) {
-            g.text(L"ChatMix", {x + 14, at + 7, 120, 26}, theme::text, Font::Strong);
-            g.text(L"Game", {x + 14, at + 33, 44, 28}, theme::text_dim, Font::Caption);
-            g.text(L"Chat", {x + w - 58, at + 33, 44, 28}, theme::text_dim, Font::Caption, Align::Right);
-            if (ui.slider("sonar:chatmix", {x + 58, at + 33, w - 116, 28}, value, -1, theme::orange, -1, 1))
+            g.text(L"ChatMix", {x + 14, at + 6, 120, 22}, theme::text, Font::Strong);
+            g.text(L"Game", {x + 14, at + 30, 44, 22}, theme::text_dim, Font::Caption);
+            g.text(L"Chat", {x + w - 58, at + 30, 44, 22}, theme::text_dim, Font::Caption, Align::Right);
+            if (ui.slider("sonar:chatmix", {x + 58, at + 30, w - 116, 22}, value, -1, false, -1, 1, 0))
                 hub_.set_chat_mix(value);
         } else {
-            ui.tile({x + 16, cy - 16, 32, 32}, glyph::chat, theme::orange);
+            ui.tile({x + 16, cy - 16, 32, 32}, glyph::chat, theme::accent);
             g.text(L"ChatMix", {x + 62, cy - 19, 200, 20}, theme::text, Font::Strong);
             g.text(L"Balance between game and chat", {x + 62, cy + 1, 240, 18}, theme::text_dim, Font::Caption);
             float left = x + 62 + std::clamp(w * 0.30f, 150.0f, 250.0f) + 14;
             g.text(L"Game", {left, at, 44, row_h}, theme::text_dim, Font::Caption);
             g.text(L"Chat", {x + w - 16 - 44, at, 44, row_h}, theme::text_dim, Font::Caption, Align::Right);
-            if (ui.slider("sonar:chatmix", {left + 48, cy - 14, x + w - 16 - 48 - (left + 48), 28}, value, -1,
-                          theme::orange, -1, 1))
+            if (ui.slider("sonar:chatmix", {left + 48, cy - 12, x + w - 16 - 48 - (left + 48), 24}, value, -1, false,
+                          -1, 1, 0))
                 hub_.set_chat_mix(value);
         }
     }
@@ -434,7 +447,7 @@ void Pages::metric(Ui& ui, const Rect& r, std::wstring_view title, std::wstring_
     g.fill({plot.x, plot.y, plot.w, 1}, theme::divider);
     g.fill({plot.x, plot.y + plot.h / 2, plot.w, 1}, theme::divider);
     g.fill({plot.x, plot.bottom(), plot.w, 1}, theme::divider);
-    g.chart(plot, history.values, History::kSize, top, color);
+    g.chart(plot, history.values, History::kSize, top, color, history.first());
 }
 
 void Pages::system(Ui& ui, float x, float& y, float w) {
@@ -500,7 +513,8 @@ void Pages::system(Ui& ui, float x, float& y, float w) {
     float busiest = 16 * 1024;
     for (int i = 0; i < History::kSize; i++) busiest = std::max({busiest, rx_.values[i], tx_.values[i]});
     metric(ui, net, L"Network", L"", L"", L"", L"", rx_, busiest * 1.15f, theme::accent);
-    g.chart({net.x + 18, net.bottom() - 76, net.w - 36, 58}, tx_.values, History::kSize, busiest * 1.15f, theme::orange);
+    g.chart({net.x + 18, net.bottom() - 76, net.w - 36, 58}, tx_.values, History::kSize, busiest * 1.15f, theme::orange,
+            tx_.first());
     float half = (net.w - 36) / 2;
     g.text(L"\x2193  " + rate_text(s.net_rx), {net.x + 18, net.y + 44, half, 30}, theme::accent, Font::Title);
     g.text(L"\x2191  " + rate_text(s.net_tx), {net.x + 18 + half, net.y + 44, half, 30}, theme::orange, Font::Title);
@@ -822,7 +836,8 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
 void Pages::draw_main(Ui& ui, float width, float height) {
     Canvas& g = ui.g;
     const float side = 216;
-    g.fill({0, 0, side, height}, theme::sidebar);
+    // Over a system backdrop the sidebar is only a shade darker; without one it is a solid colour.
+    g.fill({0, 0, side, height}, ui.glass ? Color{0, 0, 0, 0.16f} : theme::sidebar);
     g.fill({side - 1, 0, 1, height}, theme::divider);
     g.text(L"Halcyon Link", {22, 20, side - 44, 26}, theme::text, Font::Title);
     g.text(widen(hub_.stats.info().host), {22, 44, side - 44, 18}, theme::text_faint, Font::Caption);
@@ -912,16 +927,23 @@ void Pages::draw_main(Ui& ui, float width, float height) {
 
 float Pages::draw_flyout(Ui& ui, float width, float height) {
     Canvas& g = ui.g;
-    g.text(L"Mixer", {18, 10, 120, 30}, theme::text, Font::Title);
-    g.text(status_line(), {110, 10, width - 110 - 54, 30}, linked() ? theme::green : theme::text_faint, Font::Caption,
-           Align::Right);
-    if (ui.icon_button("fly:open", {width - 44, 9, 32, 32}, L"\xE8A7", theme::text_dim)) wants_main_window = true;
-    Rect view{0, 50, width, height - 50};
+    const float head = 46;
+    g.text(L"Mixer", {16, 8, 120, 30}, theme::text, Font::Title);
+    // Where the link stands, as a small pill.
+    std::wstring status = status_line();
+    bool is_linked = linked();
+    float pill_w = std::min(width - 150, g.text_width(status, Font::Caption) + 30);
+    Rect pill{width - 50 - pill_w, 12, pill_w, 22};
+    g.fill(pill, is_linked ? theme::green.alpha(0.14f) : Color{1, 1, 1, 0.06f}, 11);
+    g.dot(pill.x + 11, pill.y + 11, 3, is_linked ? theme::green : theme::text_faint);
+    g.text(status, {pill.x + 20, pill.y, pill.w - 26, pill.h}, is_linked ? theme::green : theme::text_dim, Font::Caption);
+    if (ui.icon_button("fly:open", {width - 42, 7, 32, 32}, L"\xE8A7", theme::text_dim)) wants_main_window = true;
+    Rect view{0, head, width, height - head};
     float offset = ui.begin_scroll("scroll:flyout", view);
     float top = view.y - offset, y = top;
     mixer(ui, 10, y, width - 20, true);
     ui.end_scroll(y - top);
-    return 50 + (y - top);
+    return head + (y - top);
 }
 
 }  // namespace hl::ui

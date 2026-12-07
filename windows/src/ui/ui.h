@@ -13,13 +13,17 @@ namespace hl::ui {
 namespace theme {
 constexpr Color background{0.051f, 0.059f, 0.090f, 1};
 constexpr Color sidebar{0.039f, 0.045f, 0.071f, 1};
-constexpr Color card{1, 1, 1, 0.045f};
-constexpr Color card_edge{1, 1, 1, 0.07f};
+/// Laid over the system backdrop (Mica, acrylic) when the window has one.
+constexpr Color glass{0.039f, 0.051f, 0.106f, 0.70f};
+constexpr Color glass_flyout{0.039f, 0.051f, 0.106f, 0.56f};
+constexpr Color card{1, 1, 1, 0.05f};
+constexpr Color card_edge{1, 1, 1, 0.08f};
 constexpr Color divider{1, 1, 1, 0.06f};
 constexpr Color text{1, 1, 1, 0.93f};
 constexpr Color text_dim{1, 1, 1, 0.60f};
 constexpr Color text_faint{1, 1, 1, 0.38f};
 constexpr Color accent{0.37f, 0.72f, 1.0f, 1};
+constexpr Color accent_deep{0.20f, 0.49f, 0.98f, 1};
 constexpr Color green{0.30f, 0.84f, 0.56f, 1};
 constexpr Color orange{1.0f, 0.64f, 0.26f, 1};
 constexpr Color red{1.0f, 0.40f, 0.40f, 1};
@@ -78,6 +82,8 @@ public:
     uint64_t now = 0;
     /// A control changed something: the window should draw again straight away.
     bool again = false;
+    /// The window has a system backdrop behind it, so large surfaces stay see-through.
+    bool glass = false;
 
     void begin_frame(uint64_t now_ms);
     /// Forgets the one-shot parts of the input.
@@ -94,11 +100,16 @@ public:
                 bool enabled = true);
     bool icon_button(std::string_view id, const Rect& r, const wchar_t* icon, Color color);
     bool toggle(std::string_view id, const Rect& r, bool& on);
-    /// `value` in lo...hi. `meter` (0...1, or negative for none) lights the filled part.
-    /// True on every frame the person moved it. While it was touched recently the slider
-    /// shows what the person chose rather than `value`, so a late update can't yank it back.
-    bool slider(std::string_view id, const Rect& r, float& value, float meter, Color tint, float lo = 0,
-                float hi = 1);
+    /// `value` in lo...hi. `meter` (0...1, or negative for none) is the live sound level, drawn
+    /// as a glow inside the filled part. True on every frame the person moved it. While it was
+    /// touched recently the slider shows what the person chose rather than `value`, so a late
+    /// update can't yank it back. Double-click puts it back to `home` when that is in range.
+    bool slider(std::string_view id, const Rect& r, float& value, float meter, bool muted = false, float lo = 0,
+                float hi = 1, float home = -100);
+    /// The round speaker button at the end of a mixer row.
+    bool mute_button(std::string_view id, const Rect& r, float volume, bool muted);
+    /// Three small bars that dance with the sound level.
+    void level_bars(float x, float cy, float level);
 
     /// A scrolling column. Returns the offset to subtract from y positions.
     float begin_scroll(std::string_view id, const Rect& view);
@@ -119,6 +130,7 @@ private:
     };
 
     uint64_t hot_ = 0, active_ = 0, hot_next_ = 0;
+    uint64_t last_press_id_ = 0, last_press_at_ = 0;
     std::unordered_map<uint64_t, Held> held_;
     std::unordered_map<uint64_t, Scroll> scrolls_;
     uint64_t scroll_id_ = 0;
