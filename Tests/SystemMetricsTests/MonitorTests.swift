@@ -131,6 +131,8 @@ final class LiveReaderTests: XCTestCase {
 
     @MainActor
     func testMonitorsPublishWhileSubscribed() async throws {
+        UserDefaults.standard.set(1, forKey: LivePace.key)
+        defer { UserDefaults.standard.removeObject(forKey: LivePace.key) }
         let subs = [CPUMonitor.shared.subscribe(), MemoryMonitor.shared.subscribe(),
                     DiskMonitor.shared.subscribe(), ProcessMonitor.shared.subscribe()]
         try await Task.sleep(for: .milliseconds(3000))

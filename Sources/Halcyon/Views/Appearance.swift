@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 
 /// Light / Dark / follow the system, like System Settings › Appearance.
@@ -96,6 +97,7 @@ struct ThemedModifier: ViewModifier {
             .accentColor(theme.accentColor)   // drives Color.accentColor in our own views
             .tint(theme.accentColor)          // drives standard controls (toggles, sliders)
             .environment(\.branded, theme.branded)
+            .environment(\.hudAppearance, theme.branded ? .halcyon : .plain)   // widget previews
             .background {
                 if showsBackground {
                     if theme.branded {

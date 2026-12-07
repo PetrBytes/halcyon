@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import QuartzCore
 import SwiftUI
 
@@ -26,6 +27,16 @@ enum Brand {
                                              startPoint: .topLeading, endPoint: .bottomTrailing)
     /// Meters, left to right.
     static let meterGradient = LinearGradient(colors: [blue, cyan], startPoint: .leading, endPoint: .trailing)
+}
+
+extension HUDAppearance {
+    /// The Halcyon theme's widgets: a night-blue wash over the glass, a wing-blue edge, cyan
+    /// icons and meters.
+    static let halcyon = HUDAppearance(accent: Brand.cyan,
+                                       washTop: Brand.navy.opacity(0.40),
+                                       washBottom: Brand.night.opacity(0.55),
+                                       border: Brand.blue.opacity(0.30),
+                                       meter: Brand.cyan)
 }
 
 // MARK: - Environment
@@ -207,9 +218,12 @@ final class StarfieldView: NSView {
 
     // MARK: Twinkle
 
+    /// Perf runs only: twinkle in a window that isn't key (see `DebugHooks`).
+    static var ignoresKeyWindow = false
+
     private var shouldTwinkle: Bool {
         guard allowsTwinkle, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let window else { return false }
-        return window.isKeyWindow && window.isVisible && !window.isMiniaturized
+        return (window.isKeyWindow || Self.ignoresKeyWindow) && window.isVisible && !window.isMiniaturized
             && window.occlusionState.contains(.visible)
     }
 

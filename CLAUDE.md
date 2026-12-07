@@ -11,6 +11,8 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 - **Stay light.** Nothing samples while nobody is looking: monitors run only while a view that
   shows them is on screen (`.task { await X.shared.demand() }`, and in the menu bar panel
   `.sampling(_:)`, which follows `PanelPresence`). New features must cost nothing while off.
+  Live numbers refresh on one shared heartbeat, every 2 s by default (`LivePace`, Settings ›
+  General); count a monitor's interval in heartbeats, and publish only changes the eye can see.
 - **Fail safe with fans.** Every path that can't control a fan hands it back to macOS (Auto).
   The helper does the same on its own (see docs/ARCHITECTURE.md).
 - **Keep the look.** The default Halcyon theme is the brand (docs/UI.md, "The look"): orange
@@ -42,8 +44,9 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
     0.25 s, menu bar panel opened and closed every 0.3 s) with the CPU use of Halcyon, Control
     Center and the WindowServer per phase (`perf/cpu.txt`), what the app thinks is on screen at
     the end of each phase (`perf/app-cpu.log`), and a `sample` call graph of each phase played
-    in a launch of its own, with Halcyon's frames named (`perf/sample-*.txt`). It ends with the
-    main window in front, stars twinkling and then still. Compare before and after a change.
+    in a launch of its own, with Halcyon's frames named (`perf/sample-*.txt`), and whether the
+    HUD's dropped panels really go (`perf/hud-panels.txt`). It ends with the main window in
+    front, stars twinkling and then still. Compare before and after a change.
 - Changes only under `docs/`, `windows/` or `*.md` don't start the macOS build.
 - Debug hooks for screenshots live in `Sources/Halcyon/DebugHooks.swift`
   (`HALCYON_DEBUG_*` environment variables), plus `HALCYON_MOCK=1` and `HALCYON_START_PAGE`.

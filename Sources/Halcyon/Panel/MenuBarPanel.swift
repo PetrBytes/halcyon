@@ -149,7 +149,7 @@ struct MenuBarPanel: View {
         // too often for anything in it to move.
         .background { if branded { Backdrop(twinkle: false) } }
         .buttonStyle(.premium)
-        .background(WindowVisibilityReader { visible in
+        .background(WindowVisibilityReader(instant: true) { visible in
             Self.isOnScreen = visible
             DebugHooks.log("menu bar panel \(visible ? "on screen" : "off screen")")
             closing?.cancel()
@@ -164,7 +164,6 @@ struct MenuBarPanel: View {
                 }
             }
         })
-        .capturesOpenWindow()
     }
 
     private func setOpen(_ open: Bool) {

@@ -27,7 +27,7 @@ enum HUDSetup {
     static func start(model: AppModel) {
         registerWidgets()
         let hud = HUDController.shared
-        hud.decorate = { AnyView($0.environmentObject(model)) }
+        hud.decorate = { AnyView(HUDThemed(content: AnyView($0.environmentObject(model)))) }
         // Fan data is only published while some UI shows it; the HUD counts as UI.
         hud.onVisibilityChange = { [weak model] visible in model?.hudVisible = visible }
         hud.openSettings = { id in
@@ -37,5 +37,15 @@ enum HUDSetup {
         hud.start()
         // Writes down what the windows show when HALCYON_UI_DUMP is set (CI's UI snapshot).
         UIDump.scheduleIfRequested()
+    }
+}
+
+/// Gives the widgets the theme's colours, and follows a change of theme at once.
+private struct HUDThemed: View {
+    let content: AnyView
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
+
+    var body: some View {
+        content.environment(\.hudAppearance, AppTheme.named(themeID).branded ? .halcyon : .plain)
     }
 }

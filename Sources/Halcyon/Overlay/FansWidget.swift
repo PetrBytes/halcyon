@@ -37,7 +37,7 @@ private struct FansWidgetView: View {
                         .lineLimit(1)
                         .frame(width: 58, alignment: .leading)
                     if context.isOn("bars") {
-                        HUDMeter(fraction(fan), tint: fan.isManual ? .orange : .cyan)
+                        HUDMeter(fraction(fan), tint: fan.isManual ? Brand.ember : nil)
                     } else {
                         Spacer(minLength: 0)
                     }

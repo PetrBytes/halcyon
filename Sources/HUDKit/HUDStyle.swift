@@ -25,6 +25,42 @@ extension EnvironmentValues {
         get { self[HUDChromeKey.self] }
         set { self[HUDChromeKey.self] = newValue }
     }
+
+    /// The cards' colours. The app sets them for its theme; the default is plain glass.
+    public var hudAppearance: HUDAppearance {
+        get { self[HUDAppearanceKey.self] }
+        set { self[HUDAppearanceKey.self] = newValue }
+    }
+}
+
+/// Colours for the widget cards: a wash over the glass, the edge, and the header icons. All
+/// static, so a themed card costs no more to draw than a plain one.
+public struct HUDAppearance: Equatable, Sendable {
+    /// Header icons (a card's own `tint` wins); nil keeps them grey like the title.
+    public var accent: Color?
+    /// A gradient over the glass, top to bottom; nil for the plain dark wash.
+    public var washTop: Color?
+    public var washBottom: Color?
+    /// The card's edge; nil for a faint white line.
+    public var border: Color?
+    /// Meters and graphs that don't pick their own colour.
+    public var meter: Color
+
+    public init(accent: Color? = nil, washTop: Color? = nil, washBottom: Color? = nil,
+                border: Color? = nil, meter: Color = .cyan) {
+        self.accent = accent
+        self.washTop = washTop
+        self.washBottom = washBottom
+        self.border = border
+        self.meter = meter
+    }
+
+    /// Frosted glass, grey headers.
+    public static let plain = HUDAppearance()
+}
+
+private struct HUDAppearanceKey: EnvironmentKey {
+    static let defaultValue = HUDAppearance.plain
 }
 
 /// The standard widget card: an optional small-caps header with a trailing accessory, then
@@ -36,6 +72,7 @@ public struct HUDCard<Content: View, Accessory: View>: View {
     private let content: Content
     private let accessory: Accessory
     @Environment(\.hudChrome) private var chrome
+    @Environment(\.hudAppearance) private var appearance
     @Environment(\.colorScheme) private var colorScheme
 
     public init(_ title: String? = nil, symbol: String? = nil, tint: Color? = nil,
@@ -53,7 +90,9 @@ public struct HUDCard<Content: View, Accessory: View>: View {
             if title != nil || symbol != nil {
                 HStack(spacing: 6) {
                     if let symbol {
+                        let iconColor = tint ?? appearance.accent
                         Image(systemName: symbol).font(.system(size: HUDMetrics.titleSize, weight: .semibold))
+                            .foregroundStyle(iconColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
                     }
                     if let title {
                         Text(title.uppercased())
@@ -78,10 +117,13 @@ public struct HUDCard<Content: View, Accessory: View>: View {
                 if chrome == .standalone { shape.fill(.regularMaterial) }
                 if let tint {
                     shape.fill(tint.opacity(colorScheme == .dark ? 0.22 : 0.30))
+                } else if let top = appearance.washTop, let bottom = appearance.washBottom {
+                    shape.fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
                 } else if chrome == .panel {
                     shape.fill(Color.black.opacity(colorScheme == .dark ? 0.12 : 0.02))
                 }
-                shape.strokeBorder(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.35), lineWidth: 1)
+                shape.strokeBorder(appearance.border ?? Color.white.opacity(colorScheme == .dark ? 0.10 : 0.35),
+                                   lineWidth: 1)
             }
         }
         .clipShape(shape)
@@ -103,23 +145,56 @@ extension HUDCard where Accessory == EmptyView {
 /// in Halcyon and in the WindowServer, which re-blurs what is behind the panel each frame.
 public struct HUDMeter: View {
     private let value: Double
-    private let tint: Color
+    private let tint: Color?
+    @Environment(\.hudAppearance) private var appearance
 
-    public init(_ value: Double, tint: Color = .cyan) {
+    /// `tint` nil takes the appearance's meter colour.
+    public init(_ value: Double, tint: Color? = nil) {
         self.value = value
         self.tint = tint
     }
 
     public var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.12))
-                Capsule()
-                    .fill(tint.gradient)
-                    .frame(width: max(5, geo.size.width * min(max(value, 0), 1)))
-            }
-        }
-        .frame(height: 6)
+        // A shape that sizes its own fill: no GeometryReader, so a new value only redraws it.
+        Capsule().fill(Color.primary.opacity(0.12))
+            .overlay(MeterFill(fraction: value).fill((tint ?? appearance.meter).gradient))
+            .frame(height: 6)
+    }
+}
+
+/// The filled part of a meter: a capsule from the leading edge. Sizes itself from the space
+/// it is given, so meters need no GeometryReader and a new value only redraws the shape.
+public struct MeterFill: Shape {
+    public var fraction: Double
+    /// The narrowest it gets; nil keeps a small dot (most of the bar's height) at zero.
+    public var minimumWidth: CGFloat?
+
+    public init(fraction: Double, minimumWidth: CGFloat? = nil) {
+        self.fraction = fraction
+        self.minimumWidth = minimumWidth
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let width = max(minimumWidth ?? rect.height * 0.8, rect.width * min(max(fraction, 0), 1))
+        guard width > 0 else { return Path() }
+        return Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height))
+    }
+}
+
+/// The filled part of a vertical bar, from the bottom (per-core CPU bars).
+public struct BarFill: Shape {
+    public var fraction: Double
+    public var cornerRadius: CGFloat
+
+    public init(fraction: Double, cornerRadius: CGFloat = 1.5) {
+        self.fraction = fraction
+        self.cornerRadius = cornerRadius
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let height = max(cornerRadius, rect.height * min(max(fraction, 0), 1))
+        return RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .path(in: CGRect(x: rect.minX, y: rect.maxY - height, width: rect.width, height: height))
     }
 }
 
@@ -127,15 +202,18 @@ public struct HUDMeter: View {
 public struct HUDSparkline: View {
     private let values: [Double]
     private let maxValue: Double
-    private let tint: Color
+    private let explicitTint: Color?
+    @Environment(\.hudAppearance) private var appearance
 
-    public init(_ values: [Double], max maxValue: Double = 1, tint: Color = .cyan) {
+    /// `tint` nil takes the appearance's meter colour.
+    public init(_ values: [Double], max maxValue: Double = 1, tint: Color? = nil) {
         self.values = values
         self.maxValue = maxValue
-        self.tint = tint
+        self.explicitTint = tint
     }
 
     public var body: some View {
+        let tint = explicitTint ?? appearance.meter
         Canvas { context, size in
             guard values.count > 1, maxValue > 0 else { return }
             let step = size.width / CGFloat(values.count - 1)

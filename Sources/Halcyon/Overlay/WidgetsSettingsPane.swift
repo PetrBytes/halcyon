@@ -13,80 +13,102 @@ struct WidgetsSettingsPane: View {
     @State private var expanded: String?
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Widget HUD", isOn: $store.settings.isEnabled)
-                LabeledContent("Shortcut") {
+        SettingsPage(title: "Widgets",
+                     subtitle: "Small panels that float above every app. Clicks go straight through them.") {
+            SettingsCard(footer: "Arranging only happens from here: drag the widgets on screen, then press Done or Esc.") {
+                SettingsRow(symbol: "square.grid.2x2", title: "Widget HUD",
+                            subtitle: "Turn off to free the shortcut and hide every widget.") {
+                    RowSwitch(title: "Widget HUD", isOn: $store.settings.isEnabled)
+                }
+                SettingsDivider()
+                SettingsRow(symbol: "keyboard", title: "Shortcut") {
                     HotKeyRecorder(combo: $store.settings.hotKey)
                 }
                 if store.settings.isEnabled, let refused = GlobalHotKey.shared.refusedCombo,
                    refused == store.settings.hotKey {
-                    Label("macOS didn't accept \(refused.display). Another app probably uses it, so pick a different shortcut.",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
+                    RowNote(text: "macOS didn't accept \(refused.display). Another app probably uses it, so pick a different shortcut.",
+                            tint: .orange)
                 }
-                Picker("When pressed", selection: $store.settings.activation) {
-                    Text("Show or hide the widgets").tag(HUDSettings.Activation.toggle)
-                    Text("Show the widgets while held").tag(HUDSettings.Activation.hold)
+                SettingsDivider()
+                SettingsRow(symbol: "hand.tap", title: "When pressed") {
+                    Picker("When pressed", selection: $store.settings.activation) {
+                        Text("Show or hide the widgets").tag(HUDSettings.Activation.toggle)
+                        Text("Show the widgets while held").tag(HUDSettings.Activation.hold)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                Toggle("Show widgets when Halcyon opens", isOn: $store.settings.showAtLaunch)
-                HStack {
+                SettingsDivider()
+                SettingsRow(symbol: "power", title: "Show widgets when Halcyon opens") {
+                    RowSwitch(title: "Show widgets when Halcyon opens", isOn: $store.settings.showAtLaunch)
+                }
+                SettingsDivider()
+                HStack(spacing: 8) {
                     Button(hud.isEditing ? "Done Arranging" : "Arrange Widgets on Screen…") {
                         hud.isEditing ? hud.endEditing() : hud.beginEditing()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.prominentPremium)
                     Button(hud.isVisible ? "Hide Widgets" : "Show Widgets") { hud.toggle() }
+                        .buttonStyle(.premium)
                         .disabled(hud.isEditing || !store.settings.isEnabled)
                     Spacer()
                 }
-            } header: {
-                Text("Widget HUD")
-            } footer: {
-                Text("Widgets float above every app, even full-screen ones, and clicks go straight through them. Arranging only happens from here: drag the widgets on screen, then press Done or Esc.")
+                .padding(.top, 10)
             }
 
-            Section("Look") {
-                LabeledContent("Opacity") {
-                    Slider(value: $store.settings.opacity, in: 0.3...1)
-                        .frame(maxWidth: 220)
+            SettingsCard(title: "Look") {
+                SettingsRow(symbol: "circle.lefthalf.filled", title: "Opacity") {
+                    Slider(value: $store.settings.opacity, in: 0.3...1).frame(width: 200)
                 }
-                Toggle("Fade when the pointer comes near", isOn: $store.settings.fadeNearCursor)
+                SettingsDivider()
+                SettingsRow(symbol: "cursorarrow.motionlines", title: "Fade when the pointer comes near") {
+                    RowSwitch(title: "Fade when the pointer comes near", isOn: $store.settings.fadeNearCursor)
+                }
                 if store.settings.fadeNearCursor {
-                    LabeledContent("Fade starts") {
+                    SettingsDivider()
+                    SettingsRow(symbol: "ruler", title: "Fade starts") {
                         HStack {
-                            Slider(value: $store.settings.fadeDistance, in: 30...260)
-                                .frame(maxWidth: 220)
+                            Slider(value: $store.settings.fadeDistance, in: 30...260).frame(width: 200)
                             Text("\(Int(store.settings.fadeDistance)) pt").monospacedDigit()
                                 .foregroundStyle(.secondary).frame(width: 52, alignment: .trailing)
                         }
                     }
                 }
-                Picker("Appearance", selection: $store.settings.appearance) {
-                    Text("Dark glass").tag(HUDSettings.Appearance.dark)
-                    Text("Light glass").tag(HUDSettings.Appearance.light)
-                    Text("Match the system").tag(HUDSettings.Appearance.system)
+                SettingsDivider()
+                SettingsRow(symbol: "paintpalette", title: "Appearance") {
+                    Picker("Appearance", selection: $store.settings.appearance) {
+                        Text("Dark glass").tag(HUDSettings.Appearance.dark)
+                        Text("Light glass").tag(HUDSettings.Appearance.light)
+                        Text("Match the system").tag(HUDSettings.Appearance.system)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                Picker("Show on", selection: $store.settings.display) {
-                    Text("The display with the pointer").tag(HUDSettings.Display.withCursor)
-                    Text("The main display").tag(HUDSettings.Display.main)
+                SettingsDivider()
+                SettingsRow(symbol: "display", title: "Show on") {
+                    Picker("Show on", selection: $store.settings.display) {
+                        Text("The display with the pointer").tag(HUDSettings.Display.withCursor)
+                        Text("The main display").tag(HUDSettings.Display.main)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                Toggle("Hide widgets from screenshots and screen sharing", isOn: $store.settings.hideFromScreenCapture)
+                SettingsDivider()
+                SettingsRow(symbol: "eye.slash", title: "Hide from screenshots and screen sharing") {
+                    RowSwitch(title: "Hide widgets from screenshots and screen sharing",
+                              isOn: $store.settings.hideFromScreenCapture)
+                }
             }
 
-            Section {
-                ForEach(WidgetRegistry.shared.kinds) { kind in
+            SettingsCard(title: "Widgets",
+                         footer: "A widget only reads data while it is on screen, so hidden widgets cost nothing.") {
+                ForEach(Array(WidgetRegistry.shared.kinds.enumerated()), id: \.element.id) { index, kind in
+                    if index > 0 { SettingsDivider() }
                     WidgetSettingsRow(kind: kind, expanded: $expanded)
+                        .padding(.vertical, 6)
                 }
-            } header: {
-                Text("Widgets")
-            } footer: {
-                Text("A widget only reads data while it is on screen, so hidden widgets cost nothing.")
             }
         }
-        .formStyle(.grouped)
-        .seeThroughUnderBrand()
-        .navigationTitle("Widgets")
         .onAppear {
             if let focus = Self.focusedWidget { expanded = focus }
             Self.focusedWidget = nil

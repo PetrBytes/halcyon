@@ -10,6 +10,7 @@ struct GeneralPane: View {
     @EnvironmentObject var model: AppModel
     @AppStorage(AppPreferences.showWindowAtLaunchKey) private var showWindowAtLaunch = true
     @AppStorage(Format.fahrenheitKey) private var fahrenheit = false
+    @AppStorage(LivePace.key) private var livePace = LivePace.defaultSeconds
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var loginItemMessage: String?
 
@@ -55,6 +56,19 @@ struct GeneralPane: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                }
+                SettingsDivider()
+                SettingsRow(symbol: "gauge.with.dots.needle.33percent", title: "Update live numbers",
+                            subtitle: "How often the widgets, the menu bar panel and this window refresh what they show. Less often uses less power.") {
+                    Picker("Update live numbers", selection: $livePace) {
+                        Text("Every second").tag(1)
+                        Text("Every 2 seconds").tag(2)
+                        Text("Every 3 seconds").tag(3)
+                        Text("Every 5 seconds").tag(5)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .onChange(of: livePace) { _, _ in LivePace.apply() }
                 }
             }
 
