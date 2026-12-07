@@ -117,7 +117,9 @@ final class AppModel: ObservableObject {
         var readings: [String: Double] = [:]
         for s in sensors { readings[s.id] = s.celsius }
         let inputs = fans.map { FanInput(key: String($0.id), minRPM: $0.minRPM, maxRPM: $0.maxRPM) }
-        let commands = controller.tick(profile: profile, readings: readings, fans: inputs)
+        let trusted = Set(sensors.filter(\.isReliable).map(\.id))
+        let commands = controller.tick(profile: profile, readings: readings, fans: inputs,
+                                       emergencySensorIDs: trusted)
 
         curveTemperatures = controller.curveTemperatures
         curveOutputs = controller.curveOutputs

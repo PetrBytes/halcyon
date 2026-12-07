@@ -21,12 +21,18 @@ sensor, draw a curve, and let your fans follow it. No paid tier, no telemetry.
 1. Go to the [Releases page](https://github.com/PetrBytes/mac-fan-control/releases/latest)
    and download the `.dmg` (or the `.zip`).
 2. Open the `.dmg` and drag the app into **Applications**.
-3. Open it. The first launch will be blocked (see below), because the app is
-   not signed with a paid Apple Developer ID.
+3. Clear the download's quarantine flag once, in Terminal:
 
-### Opening an unsigned app (Gatekeeper)
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/MacFanControl.app
+   ```
 
-macOS blocks apps that are not notarized by Apple. To open it anyway:
+   The app is not signed with a paid Apple Developer ID, so without this step
+   macOS blocks it on first launch. You only need to do it again after
+   downloading a new version.
+4. Open the app.
+
+### If macOS still blocks it (Open Anyway)
 
 **macOS 15 Sequoia and later**
 
@@ -37,13 +43,6 @@ macOS blocks apps that are not notarized by Apple. To open it anyway:
 
 **macOS 14 Sonoma and earlier**: right-click (or Control-click) the app in
 Finder, choose **Open**, then click **Open** in the dialog.
-
-**Terminal alternative (any version)**: remove the quarantine flag that the
-browser added to the download:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/MacFanControl.app
-```
 
 You can check a download against `SHA256SUMS.txt` from the release:
 

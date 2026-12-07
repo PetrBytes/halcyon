@@ -70,6 +70,18 @@ final class ControllerTests: XCTestCase {
         XCTAssertTrue(ctl.emergencyActive)
     }
 
+    func testUntrustedSensorCannotTriggerEmergency() {
+        var p = profile(curve: FanCurve.defaultCurve(sensorIDs: ["cpu"]), mode: .fixed)
+        p.emergencyTemperature = 95
+        let ctl = CurveController()
+        _ = ctl.tick(profile: p, readings: ["cpu": 50, "Tf06": 119], fans: [fan],
+                     emergencySensorIDs: ["cpu"])
+        XCTAssertFalse(ctl.emergencyActive)
+        _ = ctl.tick(profile: p, readings: ["cpu": 96, "Tf06": 119], fans: [fan],
+                     emergencySensorIDs: ["cpu"])
+        XCTAssertTrue(ctl.emergencyActive)
+    }
+
     func testHysteresis() {
         let c = FanCurve(name: "c", points: [CurvePoint(temperature: 40, percent: 0),
                                              CurvePoint(temperature: 80, percent: 100)],

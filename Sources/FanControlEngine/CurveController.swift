@@ -66,11 +66,15 @@ public final class CurveController {
     public func tick(profile: Profile,
                      readings: [String: Double],
                      fans: [FanInput],
+                     emergencySensorIDs: Set<String>? = nil,
                      now: Date = Date()) -> [FanCommand] {
         let dt = lastTick.map { now.timeIntervalSince($0) } ?? 0
         lastTick = now
 
-        emergencyActive = readings.values.contains { $0 >= profile.emergencyTemperature }
+        // Only trusted sensors may trigger the emergency override (nil = all of them).
+        emergencyActive = readings.contains { id, celsius in
+            celsius >= profile.emergencyTemperature && (emergencySensorIDs?.contains(id) ?? true)
+        }
 
         // Evaluate each curve once, even if several fans use it.
         var outputs: [UUID: Double] = [:]

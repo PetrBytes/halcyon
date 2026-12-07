@@ -11,7 +11,7 @@ public enum HelperProtocol {
     public static let label = "com.petrbytes.macfancontrol.helper"
     /// Bump when the request/response format or helper behavior changes, so the
     /// app knows to reinstall the helper.
-    public static let version = "1"
+    public static let version = "2"
     public static let socketPath = "/var/run/\(label).sock"
     public static let installedBinaryPath = "/Library/PrivilegedHelperTools/\(label)"
     public static let installedPlistPath = "/Library/LaunchDaemons/\(label).plist"
