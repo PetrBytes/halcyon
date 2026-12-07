@@ -8,7 +8,9 @@ import SwiftUI
 enum HUDSetup {
     static func start(model: AppModel) {
         let registry = WidgetRegistry.shared
+        registry.register(SystemWidget.self)
         registry.register(FansWidget.self)
+        registry.register(ProcessesWidget.self)
         for n in 1...StickyNote.count { registry.register(StickyNote.kind(n)) }
         registry.register(IntegrationWidgets.all)   // Claude, Dev Tasks, Downloads, …
 

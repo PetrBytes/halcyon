@@ -25,7 +25,9 @@ let package = Package(
     targets: [
         .target(name: "FanControlCore"),
         .target(name: "FanControlEngine"),
-        .target(name: "SystemMetrics"),
+        // NVMe SMART (drive health) through IOKit's C plug-in interface, which Swift can't call directly.
+        .target(name: "CSMART", linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]),
+        .target(name: "SystemMetrics", dependencies: ["CSMART"], linkerSettings: [.linkedFramework("IOKit")]),
         .target(name: "HUDKit"),
         .target(name: "Integrations", dependencies: ["SystemMetrics", "HUDKit"],
                 // The system SQLite, to read Discord's notifications from macOS's notification database.
