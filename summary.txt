@@ -1,0 +1,4 @@
+status: success
+branch: claude/project-thread-3xcxwl
+commit: dbdfd9af226d8d9b98591eaefc9245d7d1d50d89
+run: https://github.com/PetrBytes/mac-fan-control/actions/runs/47793552444

@@ -1,0 +1,49 @@
+==> Building Halcyon 0.1.1 (build 22) for: arm64
+Building for production...
+[0/11] Write sources
+[5/11] Write swift-version-7974D3F7F03D5E95.txt
+[6/13] Compiling CSMART smart.c
+[8/14] Compiling FanControlEngine Curve.swift
+[9/14] Compiling FanControlCore AppleSMC.swift
+[10/15] Compiling SystemMetrics CPUMonitor.swift
+[11/16] Compiling FanControlHelper HelperDaemon.swift
+[11/16] Write Objects.LinkFileList
+[12/16] Linking halcyon-helper
+[14/16] Compiling Halcyon AppModel.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/CurvesView.swift:56:10: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 54 |         .navigationTitle("Curves")
+ 55 |         .onAppear { if selected == nil { selected = model.activeProfile.curves.first?.id } }
+ 56 |         .onChange(of: model.activeProfile.id) { _ in selected = model.activeProfile.curves.first?.id }
+    |          `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+ 57 |     }
+ 58 | }
+
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/Halcyon/Views/SettingsView.swift:104:22: warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+102 |             Section("Startup") {
+103 |                 Toggle("Open at login", isOn: $launchAtLogin)
+104 |                     .onChange(of: launchAtLogin) { on in setLaunchAtLogin(on) }
+    |                      `- warning: 'onChange(of:perform:)' was deprecated in macOS 14.0: Use `onChange` with a two or zero parameter action closure instead. [#DeprecatedDeclaration]
+105 |                 if let msg = loginItemMessage {
+106 |                     HStack {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[14/16] Write Objects.LinkFileList
+[15/16] Linking Halcyon
+Build complete! (17.54s)
+Non-fat file: /Users/runner/work/mac-fan-control/mac-fan-control/.build/arm64-apple-macosx/release/Halcyon is architecture: arm64
+Non-fat file: /Users/runner/work/mac-fan-control/mac-fan-control/.build/arm64-apple-macosx/release/halcyon-helper is architecture: arm64
+==> Assembling Halcyon.app
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app/Contents/Info.plist: OK
+==> Stripping debug symbols
+==> Ad-hoc signing
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app/Contents/Resources/halcyon-helper: replacing existing signature
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app: replacing existing signature
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app: valid on disk
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app: satisfies its Designated Requirement
+==> Packaging
+created: /Users/runner/work/mac-fan-control/mac-fan-control/dist/Halcyon-0.1.1.dmg
+==> Done
+total 7168
+-rw-r--r--@ 1 runner  staff   1.9M Dec  7 09:48 Halcyon-0.1.1.dmg
+-rw-r--r--  1 runner  staff   1.6M Dec  7 09:48 Halcyon-0.1.1.zip
+-rw-r--r--  1 runner  staff   168B Dec  7 09:48 SHA256SUMS.txt
