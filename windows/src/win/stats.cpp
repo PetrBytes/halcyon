@@ -1,0 +1,612 @@
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <windows.h>
+
+#include <dxgi.h>
+#include <iphlpapi.h>
+#include <netioapi.h>
+#include <pdh.h>
+#include <pdhmsg.h>
+#include <winternl.h>
+
+#include <algorithm>
+#include <cwchar>
+#include <cwctype>
+#include <unordered_map>
+
+#include "stats.h"
+#include "util.h"
+
+namespace hl {
+
+namespace {
+
+// ---------------------------------------------------------------- native structures
+
+struct CpuTimes {  // SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION
+    LARGE_INTEGER idle, kernel, user, dpc, interrupt;
+    ULONG interrupts;
+};
+
+struct ProcessInfo {  // the start of SYSTEM_PROCESS_INFORMATION
+    ULONG next_entry;
+    ULONG threads;
+    LARGE_INTEGER private_working_set;
+    ULONG hard_faults;
+    ULONG threads_high;
+    ULONGLONG cycle_time;
+    LARGE_INTEGER create_time;
+    LARGE_INTEGER user_time;
+    LARGE_INTEGER kernel_time;
+    UNICODE_STRING image_name;
+    LONG base_priority;
+    HANDLE pid;
+    HANDLE parent_pid;
+};
+
+constexpr ULONG kProcessorPerformance = 8;  // SystemProcessorPerformanceInformation
+constexpr ULONG kProcessInformation = 5;    // SystemProcessInformation
+constexpr NTSTATUS kLengthMismatch = static_cast<NTSTATUS>(0xC0000004);
+
+std::string registry_text(HKEY root, const wchar_t* key, const wchar_t* value) {
+    wchar_t buffer[256];
+    DWORD size = sizeof buffer;
+    if (RegGetValueW(root, key, value, RRF_RT_REG_SZ, nullptr, buffer, &size) != ERROR_SUCCESS) return {};
+    std::wstring text(buffer);
+    while (!text.empty() && text.back() == L' ') text.pop_back();
+    size_t start = text.find_first_not_of(L' ');
+    return narrow(start == std::wstring::npos ? L"" : text.substr(start));
+}
+
+DWORD registry_number(HKEY root, const wchar_t* key, const wchar_t* value) {
+    DWORD number = 0, size = sizeof number;
+    RegGetValueW(root, key, value, RRF_RT_REG_DWORD, nullptr, &number, &size);
+    return number;
+}
+
+// ---------------------------------------------------------------- NVIDIA (optional)
+
+struct NvUtilization {
+    unsigned gpu, memory;
+};
+struct NvMemory {
+    unsigned long long total, free, used;
+};
+
+/// NVML ships with the NVIDIA driver. It is loaded from System32 only, and every call is
+/// optional: a missing function just means that reading is reported as unavailable.
+class Nvml {
+public:
+    ~Nvml() { unload(); }
+
+    /// The library takes tens of megabytes once it is started, so it is only loaded while
+    /// someone is looking at the figures.
+    void unload() {
+        if (shutdown_ && ready_) shutdown_();
+        if (dll_) FreeLibrary(dll_);
+        dll_ = nullptr;
+        ready_ = false;
+        device_ = nullptr;
+        shutdown_ = nullptr;
+        utilization_ = nullptr;
+        temperature_ = nullptr;
+        memory_ = nullptr;
+        power_ = nullptr;
+        fan_ = nullptr;
+        clock_ = nullptr;
+    }
+
+    bool load() {
+        if (dll_) return present();
+        dll_ = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!dll_) return false;
+        auto init = get<int (*)()>("nvmlInit_v2");
+        auto handle = get<int (*)(unsigned, void**)>("nvmlDeviceGetHandleByIndex_v2");
+        shutdown_ = get<int (*)()>("nvmlShutdown");
+        if (!init || !handle || init() != 0) return false;
+        ready_ = true;
+        if (handle(0, &device_) != 0) return false;
+        utilization_ = get<decltype(utilization_)>("nvmlDeviceGetUtilizationRates");
+        temperature_ = get<decltype(temperature_)>("nvmlDeviceGetTemperature");
+        memory_ = get<decltype(memory_)>("nvmlDeviceGetMemoryInfo");
+        power_ = get<decltype(power_)>("nvmlDeviceGetPowerUsage");
+        fan_ = get<decltype(fan_)>("nvmlDeviceGetFanSpeed");
+        clock_ = get<decltype(clock_)>("nvmlDeviceGetClockInfo");
+        return true;
+    }
+
+    bool present() const { return device_ != nullptr; }
+
+    void read(StatsSnapshot& s) const {
+        if (!device_) return;
+        NvUtilization u{};
+        if (utilization_ && utilization_(device_, &u) == 0) s.gpu = std::min(1.0, u.gpu / 100.0);
+        unsigned value = 0;
+        if (temperature_ && temperature_(device_, 0, &value) == 0) s.gpu_temp = value;
+        if (power_ && power_(device_, &value) == 0) s.gpu_power = value / 1000.0;
+        if (fan_ && fan_(device_, &value) == 0) s.gpu_fan = std::min(1.0, value / 100.0);
+        if (clock_ && clock_(device_, 0, &value) == 0) s.gpu_mhz = value;
+        NvMemory m{};
+        if (memory_ && memory_(device_, &m) == 0) {
+            s.vram_used = m.used;
+            s.vram_total = m.total;
+        }
+    }
+
+private:
+    template <typename F>
+    F get(const char* name) const {
+        return reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(dll_, name)));
+    }
+
+    HMODULE dll_ = nullptr;
+    bool ready_ = false;
+    void* device_ = nullptr;
+    int (*shutdown_)() = nullptr;
+    int (*utilization_)(void*, NvUtilization*) = nullptr;
+    int (*temperature_)(void*, int, unsigned*) = nullptr;
+    int (*memory_)(void*, NvMemory*) = nullptr;
+    int (*power_)(void*, unsigned*) = nullptr;
+    int (*fan_)(void*, unsigned*) = nullptr;
+    int (*clock_)(void*, int, unsigned*) = nullptr;
+};
+
+double counter_value(PDH_HCOUNTER counter) {
+    if (!counter) return -1;
+    PDH_FMT_COUNTERVALUE value{};
+    if (PdhGetFormattedCounterValue(counter, PDH_FMT_DOUBLE, nullptr, &value) != ERROR_SUCCESS) return -1;
+    if (value.CStatus != PDH_CSTATUS_VALID_DATA && value.CStatus != PDH_CSTATUS_NEW_DATA) return -1;
+    return value.doubleValue;
+}
+
+std::wstring lower(std::wstring text) {
+    for (wchar_t& c : text) c = static_cast<wchar_t>(std::towlower(c));
+    return text;
+}
+
+}  // namespace
+
+struct StatsEngine::Impl {
+    HANDLE wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    Nvml nvml;
+
+    // CPU
+    std::vector<CpuTimes> cpu_before, cpu_now;
+    double base_mhz = 0;
+
+    // Performance counters
+    PDH_HQUERY query = nullptr;
+    PDH_HCOUNTER performance = nullptr, disk_read = nullptr, disk_write = nullptr;
+    PDH_HQUERY gpu_query = nullptr;
+    PDH_HCOUNTER gpu_engines = nullptr, gpu_memory = nullptr;
+    std::vector<uint8_t> array_buffer;
+    std::unordered_map<uint32_t, double> gpu_by_pid;
+    double gpu_total = -1;
+    uint64_t gpu_sampled_at = 0;
+
+    // Network
+    uint64_t rx_before = 0, tx_before = 0, net_time = 0;
+
+    // Processes
+    struct Seen {
+        int64_t created = 0;
+        uint64_t time = 0;
+    };
+    std::unordered_map<uint32_t, Seen> seen;
+    uint64_t procs_time = 0;
+    std::vector<uint8_t> process_buffer;
+    bool opened = false;
+
+    uint64_t stats_rev = 0, procs_rev = 0;
+
+    ~Impl() {
+        close();
+        CloseHandle(wake);
+    }
+
+    /// Everything that reading the figures needs. Nothing here exists while nobody is looking.
+    void open() {
+        if (opened) return;
+        opened = true;
+        nvml.load();
+        open_counters();
+        process_buffer.assign(512 * 1024, 0);
+    }
+
+    void close() {
+        if (!opened) return;
+        opened = false;
+        if (query) PdhCloseQuery(query);
+        if (gpu_query) PdhCloseQuery(gpu_query);
+        query = gpu_query = nullptr;
+        performance = disk_read = disk_write = gpu_engines = gpu_memory = nullptr;
+        nvml.unload();
+        std::vector<uint8_t>().swap(process_buffer);
+        std::vector<uint8_t>().swap(array_buffer);
+        gpu_by_pid.clear();
+        seen.clear();
+        gpu_total = -1;
+    }
+
+    void open_counters() {
+        if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS) {
+            PdhAddEnglishCounterW(query, L"\\Processor Information(_Total)\\% Processor Performance", 0,
+                                  &performance);
+            PdhAddEnglishCounterW(query, L"\\PhysicalDisk(_Total)\\Disk Read Bytes/sec", 0, &disk_read);
+            PdhAddEnglishCounterW(query, L"\\PhysicalDisk(_Total)\\Disk Write Bytes/sec", 0, &disk_write);
+        }
+        if (PdhOpenQueryW(nullptr, 0, &gpu_query) == ERROR_SUCCESS) {
+            PdhAddEnglishCounterW(gpu_query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpu_engines);
+            if (!nvml.present())
+                PdhAddEnglishCounterW(gpu_query, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &gpu_memory);
+        }
+    }
+
+    bool read_cpu(std::vector<CpuTimes>& out, int cores) {
+        out.resize(static_cast<size_t>(cores));
+        ULONG got = 0;
+        NTSTATUS rc = NtQuerySystemInformation(static_cast<SYSTEM_INFORMATION_CLASS>(kProcessorPerformance),
+                                               out.data(), static_cast<ULONG>(out.size() * sizeof(CpuTimes)),
+                                               &got);
+        if (rc < 0) return false;
+        out.resize(got / sizeof(CpuTimes));
+        return !out.empty();
+    }
+
+    void read_network(uint64_t& rx, uint64_t& tx) {
+        rx = tx = 0;
+        MIB_IF_TABLE2* table = nullptr;
+        if (GetIfTable2(&table) != NO_ERROR || !table) return;
+        for (ULONG i = 0; i < table->NumEntries; i++) {
+            const MIB_IF_ROW2& row = table->Table[i];
+            // Real adapters only: filter drivers and virtual switches would count traffic twice.
+            if (!row.InterfaceAndOperStatusFlags.HardwareInterface || row.OperStatus != IfOperStatusUp ||
+                row.Type == IF_TYPE_SOFTWARE_LOOPBACK)
+                continue;
+            rx += row.InOctets;
+            tx += row.OutOctets;
+        }
+        FreeMibTable(table);
+    }
+
+    /// Per-process and total GPU use from the "GPU Engine" counters Task Manager also reads.
+    void sample_gpu_engines() {
+        gpu_sampled_at = now_ms();
+        gpu_by_pid.clear();
+        gpu_total = -1;
+        if (!gpu_query || PdhCollectQueryData(gpu_query) != ERROR_SUCCESS || !gpu_engines) return;
+        DWORD bytes = 0, count = 0;
+        PDH_STATUS rc = PdhGetFormattedCounterArrayW(gpu_engines, PDH_FMT_DOUBLE, &bytes, &count, nullptr);
+        if (rc != static_cast<PDH_STATUS>(PDH_MORE_DATA) || bytes == 0) return;
+        array_buffer.resize(bytes);
+        auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(array_buffer.data());
+        if (PdhGetFormattedCounterArrayW(gpu_engines, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS)
+            return;
+        // Instance names look like pid_1234_luid_..._eng_0_engtype_3D. A program's figure is
+        // its busiest engine type, the way Task Manager shows it.
+        std::unordered_map<std::wstring, double> by_type;
+        std::unordered_map<uint32_t, std::unordered_map<std::wstring, double>> by_pid;
+        for (DWORD i = 0; i < count; i++) {
+            const auto& item = items[i];
+            if (item.FmtValue.CStatus != PDH_CSTATUS_VALID_DATA && item.FmtValue.CStatus != PDH_CSTATUS_NEW_DATA)
+                continue;
+            double value = item.FmtValue.doubleValue;
+            if (!(value > 0) || !item.szName) continue;
+            const wchar_t* pid_at = std::wcsstr(item.szName, L"pid_");
+            const wchar_t* type_at = std::wcsstr(item.szName, L"engtype_");
+            if (!pid_at || !type_at) continue;
+            uint32_t pid = static_cast<uint32_t>(std::wcstoul(pid_at + 4, nullptr, 10));
+            std::wstring type(type_at + 8);
+            by_type[type] += value;
+            by_pid[pid][type] += value;
+        }
+        double total = 0;
+        for (auto& [type, value] : by_type) total = std::max(total, value);
+        gpu_total = std::min(1.0, total / 100.0);
+        for (auto& [pid, types] : by_pid) {
+            double best = 0;
+            for (auto& [type, value] : types) best = std::max(best, value);
+            gpu_by_pid[pid] = std::min(1.0, best / 100.0);
+        }
+    }
+
+    uint64_t pdh_vram_used() {
+        if (!gpu_memory) return 0;
+        DWORD bytes = 0, count = 0;
+        if (PdhGetFormattedCounterArrayW(gpu_memory, PDH_FMT_LARGE, &bytes, &count, nullptr) !=
+                static_cast<PDH_STATUS>(PDH_MORE_DATA) ||
+            bytes == 0)
+            return 0;
+        std::vector<uint8_t> buffer(bytes);
+        auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
+        if (PdhGetFormattedCounterArrayW(gpu_memory, PDH_FMT_LARGE, &bytes, &count, items) != ERROR_SUCCESS)
+            return 0;
+        long long most = 0;
+        for (DWORD i = 0; i < count; i++) most = std::max<long long>(most, items[i].FmtValue.largeValue);
+        return static_cast<uint64_t>(most);
+    }
+
+    /// Takes first readings so the next sample has something to subtract from.
+    void baseline(const SystemInfo& info) {
+        read_cpu(cpu_before, info.cores);
+        if (query) PdhCollectQueryData(query);
+        if (gpu_query) PdhCollectQueryData(gpu_query);
+        read_network(rx_before, tx_before);
+        net_time = now_ms();
+        seen.clear();
+        procs_time = 0;
+    }
+
+    std::shared_ptr<StatsSnapshot> sample_stats(const SystemInfo& info) {
+        auto s = std::make_shared<StatsSnapshot>();
+        s->revision = ++stats_rev;
+
+        if (read_cpu(cpu_now, info.cores) && cpu_now.size() == cpu_before.size()) {
+            double busy_sum = 0, all_sum = 0;
+            for (size_t i = 0; i < cpu_now.size(); i++) {
+                double idle = double(cpu_now[i].idle.QuadPart - cpu_before[i].idle.QuadPart);
+                // Kernel time includes idle time.
+                double all = double(cpu_now[i].kernel.QuadPart - cpu_before[i].kernel.QuadPart) +
+                             double(cpu_now[i].user.QuadPart - cpu_before[i].user.QuadPart);
+                double busy = all > 0 ? std::clamp(1.0 - idle / all, 0.0, 1.0) : 0.0;
+                s->cores.push_back(static_cast<float>(busy));
+                busy_sum += all - idle;
+                all_sum += all;
+            }
+            s->cpu = all_sum > 0 ? std::clamp(busy_sum / all_sum, 0.0, 1.0) : 0.0;
+        }
+        cpu_before.swap(cpu_now);
+
+        if (query && PdhCollectQueryData(query) == ERROR_SUCCESS) {
+            double percent = counter_value(performance);
+            if (percent > 0 && base_mhz > 0) s->cpu_mhz = base_mhz * percent / 100.0;
+            s->disk_read = counter_value(disk_read);
+            s->disk_write = counter_value(disk_write);
+        }
+
+        MEMORYSTATUSEX memory{};
+        memory.dwLength = sizeof memory;
+        if (GlobalMemoryStatusEx(&memory)) {
+            s->ram_total = memory.ullTotalPhys;
+            s->ram_used = memory.ullTotalPhys - memory.ullAvailPhys;
+        }
+
+        s->vram_total = info.vram;
+        if (nvml.present()) {
+            nvml.read(*s);
+        } else if (!info.gpu.empty()) {
+            if (now_ms() - gpu_sampled_at > 900) sample_gpu_engines();
+            s->gpu = gpu_total;
+            s->vram_used = pdh_vram_used();
+        }
+
+        uint64_t rx = 0, tx = 0, t = now_ms();
+        read_network(rx, tx);
+        double seconds = static_cast<double>(t - net_time) / 1000.0;
+        if (seconds > 0.05) {
+            s->net_rx = rx >= rx_before ? double(rx - rx_before) / seconds : 0;
+            s->net_tx = tx >= tx_before ? double(tx - tx_before) / seconds : 0;
+        }
+        rx_before = rx;
+        tx_before = tx;
+        net_time = t;
+
+        s->uptime = GetTickCount64() / 1000;
+
+        DWORD drives = GetLogicalDrives();
+        for (int i = 0; i < 26; i++) {
+            if (!(drives & (1u << i))) continue;
+            wchar_t root[] = {static_cast<wchar_t>(L'A' + i), L':', L'\\', 0};
+            if (GetDriveTypeW(root) != DRIVE_FIXED) continue;
+            ULARGE_INTEGER free_bytes{}, total{};
+            if (!GetDiskFreeSpaceExW(root, nullptr, &total, &free_bytes) || total.QuadPart == 0) continue;
+            s->drives.push_back({std::string(1, static_cast<char>('A' + i)) + ":",
+                                 total.QuadPart - free_bytes.QuadPart, total.QuadPart});
+        }
+        return s;
+    }
+
+    std::shared_ptr<ProcsSnapshot> sample_procs(const SystemInfo& info) {
+        ULONG needed = 0;
+        NTSTATUS rc;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            rc = NtQuerySystemInformation(static_cast<SYSTEM_INFORMATION_CLASS>(kProcessInformation),
+                                          process_buffer.data(), static_cast<ULONG>(process_buffer.size()),
+                                          &needed);
+            if (rc != kLengthMismatch) break;
+            process_buffer.resize(std::max<size_t>(needed + 64 * 1024, process_buffer.size() * 2));
+        }
+        if (rc < 0) return nullptr;
+        sample_gpu_engines();
+
+        uint64_t t = now_ms();
+        double wall = procs_time ? static_cast<double>(t - procs_time) / 1000.0 : 0;
+        procs_time = t;
+        double capacity = wall * info.cores * 1e7;  // process times are in 100 ns units
+
+        struct Group {
+            ProcRow row;
+            uint64_t largest = 0;
+        };
+        std::unordered_map<std::wstring, Group> groups;
+        std::unordered_map<uint32_t, Seen> next;
+        const uint8_t* at = process_buffer.data();
+        const uint8_t* end = at + process_buffer.size();
+        for (;;) {
+            if (at + sizeof(ProcessInfo) > end) break;
+            const auto* p = reinterpret_cast<const ProcessInfo*>(at);
+            uint32_t pid = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p->pid));
+            if (pid != 0 && p->image_name.Buffer && p->image_name.Length > 0) {
+                uint64_t time = static_cast<uint64_t>(p->user_time.QuadPart + p->kernel_time.QuadPart);
+                next[pid] = {p->create_time.QuadPart, time};
+                double cpu = 0;
+                auto before = seen.find(pid);
+                if (capacity > 0 && before != seen.end() && before->second.created == p->create_time.QuadPart &&
+                    time >= before->second.time)
+                    cpu = double(time - before->second.time) / capacity;
+
+                std::wstring name(p->image_name.Buffer, p->image_name.Length / sizeof(wchar_t));
+                Group& g = groups[lower(name)];
+                uint64_t mem = static_cast<uint64_t>(std::max<LONGLONG>(0, p->private_working_set.QuadPart));
+                if (g.row.name.empty() || mem > g.largest) {
+                    if (g.row.name.empty()) g.row.count = 0;
+                    g.row.name = narrow(name);
+                    g.row.pid = pid;
+                    g.largest = mem;
+                }
+                g.row.count++;
+                g.row.cpu += cpu;
+                g.row.mem += mem;
+                if (auto gpu = gpu_by_pid.find(pid); gpu != gpu_by_pid.end())
+                    g.row.gpu = std::min(1.0, std::max(0.0, g.row.gpu) + gpu->second);
+            }
+            if (p->next_entry == 0) break;
+            at += p->next_entry;
+        }
+        seen.swap(next);
+
+        auto out = std::make_shared<ProcsSnapshot>();
+        out->revision = ++procs_rev;
+        std::vector<ProcRow> rows;
+        rows.reserve(groups.size());
+        for (auto& [key, g] : groups) {
+            g.row.cpu = std::clamp(g.row.cpu, 0.0, 1.0);
+            // When the GPU counters work at all, a program that isn't listed is using none.
+            if (g.row.gpu < 0 && gpu_total >= 0) g.row.gpu = 0;
+            rows.push_back(std::move(g.row));
+        }
+        // The busiest 40, then the 20 largest of the rest, so both ways of sorting are useful.
+        std::sort(rows.begin(), rows.end(), [](const ProcRow& a, const ProcRow& b) {
+            return a.cpu != b.cpu ? a.cpu > b.cpu : a.mem > b.mem;
+        });
+        size_t head = std::min<size_t>(rows.size(), 40);
+        std::sort(rows.begin() + static_cast<ptrdiff_t>(head), rows.end(),
+                  [](const ProcRow& a, const ProcRow& b) { return a.mem > b.mem; });
+        if (rows.size() > 60) rows.resize(60);
+        out->rows = std::move(rows);
+        return out;
+    }
+};
+
+StatsEngine::StatsEngine() : impl_(std::make_unique<Impl>()) {
+    SYSTEM_INFO system{};
+    GetSystemInfo(&system);
+    info_.cores = static_cast<int>(system.dwNumberOfProcessors);
+    info_.host = narrow(computer_name());
+
+    const wchar_t* cpu_key = L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0";
+    info_.cpu = registry_text(HKEY_LOCAL_MACHINE, cpu_key, L"ProcessorNameString");
+    impl_->base_mhz = registry_number(HKEY_LOCAL_MACHINE, cpu_key, L"~MHz");
+
+    const wchar_t* os_key = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+    std::string product = registry_text(HKEY_LOCAL_MACHINE, os_key, L"ProductName");
+    std::string build = registry_text(HKEY_LOCAL_MACHINE, os_key, L"CurrentBuildNumber");
+    std::string display = registry_text(HKEY_LOCAL_MACHINE, os_key, L"DisplayVersion");
+    // Windows 11 still calls itself "Windows 10" in this key.
+    if (std::atoi(build.c_str()) >= 22000) {
+        if (size_t at = product.find("Windows 10"); at != std::string::npos) product.replace(at, 10, "Windows 11");
+    }
+    info_.os = product.empty() ? "Windows" : product;
+    if (!display.empty()) info_.os += " " + display;
+
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof memory;
+    if (GlobalMemoryStatusEx(&memory)) info_.ram = memory.ullTotalPhys;
+
+    // The graphics card with the most memory of its own is the one worth reporting.
+    Com<IDXGIFactory1> factory;
+    if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), factory.put_void()))) {
+        Com<IDXGIAdapter1> adapter;
+        for (UINT i = 0; factory->EnumAdapters1(i, adapter.put()) == S_OK; i++) {
+            DXGI_ADAPTER_DESC1 d{};
+            if (FAILED(adapter->GetDesc1(&d)) || (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) continue;
+            if (info_.gpu.empty() || d.DedicatedVideoMemory > info_.vram) {
+                info_.gpu = narrow(d.Description);
+                info_.vram = d.DedicatedVideoMemory;
+            }
+        }
+    }
+}
+
+StatsEngine::~StatsEngine() { stop(); }
+
+void StatsEngine::start(std::function<void()> on_change) {
+    if (thread_.joinable()) return;
+    on_change_ = std::move(on_change);
+    stopping_ = false;
+    thread_ = std::thread([this] { run(); });
+}
+
+void StatsEngine::stop() {
+    if (!thread_.joinable()) return;
+    stopping_ = true;
+    SetEvent(impl_->wake);
+    thread_.join();
+}
+
+void StatsEngine::set_demand(bool stats, bool procs) {
+    bool changed = want_stats_.exchange(stats) != stats;
+    changed |= want_procs_.exchange(procs) != procs;
+    if (changed) SetEvent(impl_->wake);
+}
+
+std::shared_ptr<const StatsSnapshot> StatsEngine::stats() const {
+    std::lock_guard lock(mutex_);
+    return stats_;
+}
+
+std::shared_ptr<const ProcsSnapshot> StatsEngine::procs() const {
+    std::lock_guard lock(mutex_);
+    return procs_;
+}
+
+void StatsEngine::run() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    bool active = false;
+    uint64_t next = 0, round = 0;
+    while (!stopping_) {
+        bool stats = want_stats_, procs = want_procs_;
+        if (!stats || !procs) {
+            // Old readings must not be mistaken for current ones when watching resumes.
+            std::lock_guard lock(mutex_);
+            if (!stats) stats_.reset();
+            if (!procs) procs_.reset();
+            if (!procs) impl_->procs_time = 0;
+        }
+        if (!stats && !procs) {
+            active = false;
+            impl_->close();
+            WaitForSingleObject(impl_->wake, INFINITE);
+            continue;
+        }
+        uint64_t t = now_ms();
+        if (!active) {
+            impl_->open();
+            impl_->baseline(info_);
+            active = true;
+            next = t + 500;
+        }
+        // A first look at the programs that is never shown: processor use is the difference
+        // between two looks, and one alone would say that every program is idle.
+        if (procs && impl_->procs_time == 0) impl_->sample_procs(info_);
+        if (t < next) {
+            WaitForSingleObject(impl_->wake, static_cast<DWORD>(next - t));
+            continue;
+        }
+        next = t + 1000;
+        round++;
+        std::shared_ptr<StatsSnapshot> s;
+        std::shared_ptr<ProcsSnapshot> p;
+        if (stats) s = impl_->sample_stats(info_);
+        if (procs && round % 2 == 1) p = impl_->sample_procs(info_);
+        {
+            std::lock_guard lock(mutex_);
+            if (s) stats_ = s;
+            if (p) procs_ = p;
+        }
+        if ((s || p) && on_change_) on_change_();
+    }
+}
+
+}  // namespace hl

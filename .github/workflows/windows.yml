@@ -1,0 +1,143 @@
+name: Windows
+
+# Halcyon Link for Windows. Builds HalcyonLink.exe with MSYS2's UCRT64 g++ (the compiler
+# windows/build.sh uses on a PC too), runs the unit tests, the fuzz tests and the end-to-end
+# test, and keeps the .exe as an artifact. On a version tag the .exe is added to the release
+# that build.yml publishes.
+on:
+  push:
+    branches: ["**", "!ci-results/**"]
+    tags: ["v*"]
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+  pull_request:
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # add the .exe to the release on tag pushes, and the ci-results summaries
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test
+    # Branches in this repo are already built by their push event; build pull requests only
+    # when they come from a fork.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # so `git describe` sees tags
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-python-cryptography
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            latest="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo v0.0.0)"
+            version="${latest#v}-dev"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Halcyon Link $version"
+
+      - name: Build and test
+        shell: msys2 {0}
+        working-directory: windows
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REQUIRE_E2E: "1"
+        run: |
+          set -o pipefail
+          g++ --version | head -n 1
+          ./build.sh test 2>&1 | tee ../windows-build.log
+
+      # A picture of every page at the smallest, the usual and a wide window size, plus the
+      # tray mixer, drawn off screen with its own data folder. They land in ci-results.
+      - name: Screenshots
+        continue-on-error: true
+        shell: msys2 {0}
+        working-directory: windows
+        run: |
+          rm -rf ../shots "$RUNNER_TEMP/hl-shots-data"
+          timeout 120 ./build/HalcyonLink.exe --shots "$(cygpath -w "$PWD/../shots")" \
+            --data-dir "$(cygpath -w "$RUNNER_TEMP/hl-shots-data")" --shot-delay 2500 || echo "screenshots: exit $?"
+          ls -la ../shots || true
+
+      - name: Upload HalcyonLink.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: HalcyonLink-${{ steps.version.outputs.version }}-windows-x64
+          path: windows/build/HalcyonLink.exe
+          if-no-files-found: error
+
+      # The release itself (its title, its notes and the Mac app) is made by build.yml, which
+      # takes longer than this job. Wait for it instead of racing it.
+      - name: Add the .exe to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          asset="HalcyonLink-${TAG#v}-windows-x64.exe"
+          cp windows/build/HalcyonLink.exe "$asset"
+          sha256sum "$asset" > "$asset.sha256"
+          for attempt in $(seq 1 80); do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$asset" "$asset.sha256" --clobber
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "No release for $TAG appeared within 40 minutes. The .exe is in this run's artifacts." >&2
+          exit 1
+
+      # A one-commit branch, ci-results/<branch>-windows, with the outcome and the end of the
+      # log, so results can be read with plain `git fetch` (like the Mac build's summaries).
+      - name: Publish result summary
+        if: always() && github.event_name == 'push' && github.ref_type == 'branch'
+        shell: bash
+        env:
+          STATUS: ${{ job.status }}
+          BRANCH: ${{ github.ref_name }}
+          TOKEN: ${{ github.token }}
+        run: |
+          WORK="$(cygpath -u "$GITHUB_WORKSPACE")"
+          OUT="$(cygpath -u "$RUNNER_TEMP")/ci-results"
+          rm -rf "$OUT" && mkdir -p "$OUT" && cd "$OUT"
+          {
+            echo "status: $STATUS"
+            echo "branch: $BRANCH"
+            echo "commit: $GITHUB_SHA"
+            echo "run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > summary.txt
+          log="$WORK/windows-build.log"
+          if [ -f "$log" ]; then
+            grep -nE "error:|FAILED|FAIL |warning:" "$log" | head -n 400 > errors.txt || true
+            tail -n 120 "$log" > tail.txt
+          fi
+          if [ -d "$WORK/shots" ]; then cp -r "$WORK/shots" shots; fi
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "Windows CI $STATUS: $BRANCH @ ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/ci-results/$BRANCH-windows"
