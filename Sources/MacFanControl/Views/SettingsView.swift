@@ -8,6 +8,8 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage(AppPreferences.showWindowAtLaunchKey) private var showWindowAtLaunch = true
     @AppStorage(AppPreferences.menuBarShowsRPMKey) private var menuBarShowsRPM = false
+    @AppStorage(AppPreferences.showMenuBarIconKey) private var showMenuBarIcon = true
+    @AppStorage(AppPreferences.hideFromDockKey) private var hideFromDock = false
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var loginItemMessage: String?
     @State private var renaming: UUID?
@@ -82,7 +84,18 @@ struct SettingsView: View {
                     Text("3 seconds").tag(3.0)
                     Text("5 seconds").tag(5.0)
                 }
+            }
+
+            Section("Menu bar and Dock") {
+                Toggle("Show icon in the menu bar", isOn: $showMenuBarIcon)
                 Toggle("Show fan RPM in the menu bar", isOn: $menuBarShowsRPM)
+                    .disabled(!showMenuBarIcon)
+                Toggle("Hide from the Dock", isOn: $hideFromDock)
+                    .disabled(!showMenuBarIcon)
+                Text(showMenuBarIcon
+                     ? "The app is in the Dock only while this window is open. Turn on \"Hide from the Dock\" to keep it out of the Dock completely."
+                     : "With the menu bar icon hidden, the app stays in the Dock so you can always get back to it. Opening the app again from Finder, Spotlight or Launchpad also shows this window.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("About") {

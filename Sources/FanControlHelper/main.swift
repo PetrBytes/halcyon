@@ -45,9 +45,13 @@ case "list":
     }
     if let mk = fc.modeKey(0) { print("  mode key: \(mk)") } else if fc.usesForceBits { print("  control via FS! bitmask (Intel)") }
     print("  Ftst present: \(smc.hasKey("Ftst"))")
-    print("Sensors:")
-    for s in SensorReader(smc: smc).sensors() {
-        print(String(format: "  %-16@ %6.1f °C  %@", s.id, s.celsius, s.name))
+    // Read twice so constant keys (not real temperatures) can be spotted.
+    let reader = SensorReader(smc: smc)
+    _ = reader.sensors()
+    Thread.sleep(forTimeInterval: 3)
+    print("Sensors ([static] = value did not change during a 3 s sample; the app ignores such keys for the hottest-sensor and emergency checks until they move):")
+    for s in reader.sensors() {
+        print(String(format: "  %-16@ %6.1f °C  %@%@", s.id, s.celsius, s.name, s.isReliable ? "" : "  [static]"))
     }
 
 case "dump":

@@ -3,11 +3,12 @@ import FanControlCore
 import SwiftUI
 
 /// App entry point. Two scenes:
-///  - a menu bar item (always there) with a compact status popover,
+///  - a menu bar item (can be hidden in Settings) with a compact status popover,
 ///  - the main window with the full fan / curve / sensor / settings UI.
 @main
 struct MacFanControlApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage(AppPreferences.showMenuBarIconKey) private var showMenuBarIcon = true
 
     var body: some Scene {
         Window("Mac Fan Control", id: MainWindow.sceneID) {
@@ -16,7 +17,7 @@ struct MacFanControlApp: App {
         }
         .defaultSize(width: 980, height: 640)
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: $showMenuBarIcon) {
             MenuBarView()
                 .environmentObject(appDelegate.model)
         } label: {
@@ -36,9 +37,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         startupMessage: made.startupMessage)
     }()
 
+    private var observers: [NSObjectProtocol] = []
+
     @MainActor
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.start()
+        // Keep the Dock icon in step with the main window and the user's preferences.
+        let nc = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification] {
+            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { note in
+                let closing = note.name == NSWindow.willCloseNotification ? note.object as? NSWindow : nil
+                MainActor.assumeIsolated { AppDelegate.updateActivationPolicy(closing: closing) }
+            })
+        }
+        observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppDelegate.updateActivationPolicy() }
+        })
+        AppDelegate.updateActivationPolicy()
         // SwiftUI opens the main window at launch. Close it again if the user prefers
         // to start in the menu bar only (e.g. when launched at login).
         if !AppPreferences.showWindowAtLaunch {
@@ -58,12 +73,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Closing the window keeps the app running in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Opening the app again (Finder, Spotlight, Launchpad, Dock) while it is running
+    /// brings the main window back. This is the way in when the menu bar icon is hidden.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let w = NSApp.windows.first(where: AppDelegate.isMainWindow) {
+            w.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return false
+        }
+        return true   // SwiftUI opens the main window scene again
+    }
+
+    static func isMainWindow(_ w: NSWindow) -> Bool {
+        w.identifier?.rawValue.contains(MainWindow.sceneID) == true
+    }
+
+    /// Dock icon rules:
+    ///  - menu bar icon hidden: always in the Dock, so there is always a way back in;
+    ///  - otherwise: in the Dock while the main window is open, unless "Hide from Dock" is on.
+    @MainActor
+    static func updateActivationPolicy(closing: NSWindow? = nil) {
+        let windowOpen = NSApp.windows.contains { isMainWindow($0) && $0 !== closing && $0.isVisible }
+        let showDock = !AppPreferences.showMenuBarIcon || (!AppPreferences.hideFromDock && windowOpen)
+        let policy: NSApplication.ActivationPolicy = showDock ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        if policy == .accessory, windowOpen {
+            // Switching to accessory deactivates the app; keep the open window in front.
+            DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+        }
+    }
 }
 
 /// Small UserDefaults-backed preferences that are about the app, not about fan profiles.
 enum AppPreferences {
     static let showWindowAtLaunchKey = "showWindowAtLaunch"
     static let menuBarShowsRPMKey = "menuBarShowsRPM"
+    static let showMenuBarIconKey = "showMenuBarIcon"
+    static let hideFromDockKey = "hideFromDock"
+
+    static var showMenuBarIcon: Bool {
+        UserDefaults.standard.object(forKey: showMenuBarIconKey) as? Bool ?? true
+    }
+    static var hideFromDock: Bool {
+        UserDefaults.standard.object(forKey: hideFromDockKey) as? Bool ?? false
+    }
 
     static var showWindowAtLaunch: Bool {
         UserDefaults.standard.object(forKey: showWindowAtLaunchKey) as? Bool ?? true

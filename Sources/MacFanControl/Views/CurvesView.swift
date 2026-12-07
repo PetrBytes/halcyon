@@ -86,7 +86,7 @@ struct CurveDetailView: View {
 
                 pointEditor(curve)
 
-                Text("Double-click the graph to add a point, drag points to move them, right-click a point to delete it.")
+                Text("Double-click the graph to add a point, drag points to move them, right-click a point to delete it. At 0% the fan is off (macOS may stop it); use 1% to keep it at its minimum speed.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 usedBy

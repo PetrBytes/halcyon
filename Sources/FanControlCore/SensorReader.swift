@@ -30,22 +30,43 @@ public final class SensorReader {
         return found
     }
 
+    // Sensors whose value has changed at least once since this reader started.
+    // A real thermal sensor's reading wobbles in its low bits within seconds; a key that
+    // holds the exact same value forever is a constant (limit, calibration value, unused
+    // slot), not a temperature.
+    private var firstValue: [String: Double] = [:]
+    private var changed: Set<String> = []
+
     /// Real sensors plus virtual "hottest" sensors, sorted for display.
+    ///
+    /// Call it regularly (the app and helper do, every 1-2 s): reliability is learned over
+    /// time. Right after startup every real sensor is still "unreliable" until its value
+    /// first moves, which normally takes a few seconds.
     public func sensors() -> [Sensor] {
         var out: [Sensor] = []
         for key in temperatureKeys() {
             guard let c = try? smc.readDouble(key), c.isFinite else { continue }
             let d = SensorCatalog.describe(key: key)
-            out.append(Sensor(id: key, name: d.name, celsius: c, group: d.group))
+            out.append(Sensor(id: key, name: d.name, celsius: c, group: d.group,
+                              isReliable: noteReading(key, c) && Self.plausible(c)))
         }
-        // Ignore glitchy readings (0 or absurd) in the aggregates.
-        out += SensorCatalog.virtualSensors(from: out.filter { Self.plausible($0.celsius) })
+        // Aggregates only use sensors we trust.
+        out += SensorCatalog.virtualSensors(from: out.filter(\.isReliable))
         return SensorCatalog.sorted(out)
     }
 
-    /// Hottest CPU/GPU reading, used by the helper's overheat failsafe.
+    /// Records a reading; returns true once the key's value has ever changed.
+    private func noteReading(_ key: String, _ c: Double) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if changed.contains(key) { return true }
+        guard let first = firstValue[key] else { firstValue[key] = c; return false }
+        if c != first { changed.insert(key); return true }
+        return false
+    }
+
+    /// Hottest trusted CPU/GPU reading, used by the helper's overheat failsafe.
     public func hottestCPUorGPU() -> Double? {
-        sensors().filter { !$0.isVirtual && ($0.group == .cpu || $0.group == .gpu) && Self.plausible($0.celsius) }
+        sensors().filter { !$0.isVirtual && $0.isReliable && ($0.group == .cpu || $0.group == .gpu) }
             .map(\.celsius).max()
     }
 }

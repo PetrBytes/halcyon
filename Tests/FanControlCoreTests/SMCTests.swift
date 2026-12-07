@@ -112,14 +112,42 @@ final class FanControllerTests: XCTestCase {
     }
 
     func testSensorReader() {
-        let r = SensorReader(smc: FakeSMC.appleSilicon())
+        let smc = FakeSMC.appleSilicon()
+        let r = SensorReader(smc: smc)
+        let first = r.sensors()
+        XCTAssertNil(first.first { $0.id == "Tzzz" })
+        // Nothing has moved yet, so nothing is trusted and there is no aggregate.
+        XCTAssertFalse(first.contains { $0.isReliable && !$0.isVirtual })
+        XCTAssertNil(first.first { $0.id == "virtual.cpu.max" })
+        smc.set("Tp01", "flt ", 4, 61.75)
         let s = r.sensors()
-        XCTAssertNil(s.first { $0.id == "Tzzz" })
-        XCTAssertEqual(s.first { $0.id == "virtual.cpu.max" }?.celsius, 61.5)
+        XCTAssertEqual(s.first { $0.id == "virtual.cpu.max" }?.celsius, 61.75)
         XCTAssertEqual(s.first?.isVirtual, true)
-        XCTAssertEqual(r.hottestCPUorGPU(), 61.5)
+        XCTAssertEqual(r.hottestCPUorGPU(), 61.75)
         let intel = SensorReader(smc: FakeSMC.intel()).sensors()
         XCTAssertEqual(intel.first { $0.id == "TC0P" }?.name, "CPU Proximity")
+    }
+
+    /// M2 Pro: Tf06 reads a constant 118.97 °C. It must never become the "hottest" sensor.
+    func testConstantKeyIsIgnored() {
+        let smc = FakeSMC.appleSilicon()
+        smc.set("Tf06", "flt ", 4, 118.96875)
+        let r = SensorReader(smc: smc)
+        for i in 0..<5 {
+            smc.set("Tp01", "flt ", 4, 60 + Double(i) * 0.1)
+            _ = r.sensors()
+        }
+        let s = r.sensors()
+        XCTAssertEqual(s.first { $0.id == "Tf06" }?.isReliable, false)
+        XCTAssertEqual(s.first { $0.id == "Tp01" }?.isReliable, true)
+        XCTAssertEqual(s.first { $0.id == "virtual.all.max" }?.celsius ?? 0, 60.4, accuracy: 0.01)
+        XCTAssertEqual(r.hottestCPUorGPU() ?? 0, 60.4, accuracy: 0.01)
+    }
+
+    func testSensorDecodesWithoutReliabilityField() throws {
+        let json = #"{"id":"Tp01","name":"x","celsius":50,"group":"cpu","isVirtual":false}"#
+        let s = try JSONDecoder().decode(Sensor.self, from: Data(json.utf8))
+        XCTAssertTrue(s.isReliable)
     }
 }
 

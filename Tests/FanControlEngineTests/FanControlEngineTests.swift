@@ -47,6 +47,17 @@ final class ControllerTests: XCTestCase {
         XCTAssertEqual(cmds, [.target(fanKey: "0", rpm: 3000, percent: 50)])
     }
 
+    func testZeroPercentHandsFanBackToMacOS() {
+        let c = FanCurve(name: "c", points: [CurvePoint(temperature: 50, percent: 0),
+                                             CurvePoint(temperature: 80, percent: 100)],
+                         sensorIDs: ["cpu"], hysteresis: 0, responseTime: 0)
+        let ctl = CurveController()
+        XCTAssertEqual(ctl.tick(profile: profile(curve: c), readings: ["cpu": 45], fans: [fan]),
+                       [.auto(fanKey: "0")])
+        XCTAssertEqual(ctl.tick(profile: profile(curve: c), readings: ["cpu": 65], fans: [fan]),
+                       [.target(fanKey: "0", rpm: 3000, percent: 50)])
+    }
+
     func testFixedAndAuto() {
         let c = FanCurve.defaultCurve(sensorIDs: ["cpu"])
         XCTAssertEqual(CurveController().tick(profile: profile(curve: c, mode: .fixed), readings: [:], fans: [fan]),
@@ -67,6 +78,18 @@ final class ControllerTests: XCTestCase {
         let ctl = CurveController()
         XCTAssertEqual(ctl.tick(profile: p, readings: ["cpu": 95], fans: [fan]),
                        [.target(fanKey: "0", rpm: 5000, percent: 100)])
+        XCTAssertTrue(ctl.emergencyActive)
+    }
+
+    func testUntrustedSensorCannotTriggerEmergency() {
+        var p = profile(curve: FanCurve.defaultCurve(sensorIDs: ["cpu"]), mode: .fixed)
+        p.emergencyTemperature = 95
+        let ctl = CurveController()
+        _ = ctl.tick(profile: p, readings: ["cpu": 50, "Tf06": 119], fans: [fan],
+                     emergencySensorIDs: ["cpu"])
+        XCTAssertFalse(ctl.emergencyActive)
+        _ = ctl.tick(profile: p, readings: ["cpu": 96, "Tf06": 119], fans: [fan],
+                     emergencySensorIDs: ["cpu"])
         XCTAssertTrue(ctl.emergencyActive)
     }
 

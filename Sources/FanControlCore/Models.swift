@@ -16,11 +16,29 @@ public struct Sensor: Identifiable, Hashable, Codable, Sendable {
     public var group: SensorGroup
     /// True for computed sensors such as "CPU (hottest)".
     public var isVirtual: Bool
+    /// False for keys that look like temperatures but aren't: their value has not changed
+    /// since we started reading, or it is outside any plausible range. Many Apple Silicon
+    /// Macs expose fixed limits/constants under "T" keys (e.g. Tf06 = 119 °C on an M2 Pro).
+    /// Unreliable sensors are shown, but never count toward the "hottest" values or the
+    /// emergency / overheat checks.
+    public var isReliable: Bool
 
     public init(id: String, name: String, celsius: Double,
-                group: SensorGroup = .other, isVirtual: Bool = false) {
+                group: SensorGroup = .other, isVirtual: Bool = false, isReliable: Bool = true) {
         self.id = id; self.name = name; self.celsius = celsius
-        self.group = group; self.isVirtual = isVirtual
+        self.group = group; self.isVirtual = isVirtual; self.isReliable = isReliable
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, celsius, group, isVirtual, isReliable }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        celsius = try c.decode(Double.self, forKey: .celsius)
+        group = try c.decode(SensorGroup.self, forKey: .group)
+        isVirtual = try c.decodeIfPresent(Bool.self, forKey: .isVirtual) ?? false
+        isReliable = try c.decodeIfPresent(Bool.self, forKey: .isReliable) ?? true
     }
 }
 
