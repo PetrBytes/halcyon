@@ -1,0 +1,83 @@
+== window-fans: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=fans
+== window-curves: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=curves
+== window-sensors: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=sensors
+== window-activity: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=activity
+2026-12-07 22:19:11.886 Halcyon[5952:21630] WARNING: Application performed a reentrant operation in its NSTableView delegate. This warning will become an assert in the future.
+== window-widgets: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=widgets
+== window-keepAwake: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=keepAwake
+== window-pcLink: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=pcLink
+== window-general: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=general
+== window-appearance: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=appearance
+== window-menuBar: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=menuBar
+== window-profiles: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=profiles
+== window-safety: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=safety
+== window-updates: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=updates
+== window-about: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=about
+== dark-fans: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=fans
+== dark-activity: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_START_PAGE=activity
+2026-12-07 22:20:42.753 Halcyon[8571:29106] WARNING: Application performed a reentrant operation in its NSTableView delegate. This warning will become an assert in the future.
+== panel-fans: HALCYON_MOCK=1 HALCYON_DEBUG_OPEN_PANEL=1
+== panel-system: HALCYON_MOCK=1 HALCYON_DEBUG_OPEN_PANEL=1
+== panel-disks: HALCYON_MOCK=1 HALCYON_DEBUG_OPEN_PANEL=1
+== panel-awake: HALCYON_MOCK=1 HALCYON_DEBUG_OPEN_PANEL=1
+== panel-awake-on: HALCYON_MOCK=1 HALCYON_DEBUG_OPEN_PANEL=1
+-- panel-awake-on at 6s: pmset -g assertions | grep -i "halcyon"
+   pid 9851(Halcyon): [0x000001ad000181af] 00:00:05 PreventUserIdleSystemSleep named: "Halcyon Keep Awake"  
+   pid 9851(Halcyon): [0x000001ad000581b0] 00:00:05 PreventUserIdleDisplaySleep named: "Halcyon Keep Awake"  
+== hud: HALCYON_MOCK=1 HALCYON_DEBUG_HUD=1
+== reopen-after-close: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_DEBUG_REOPEN=1
+== reopen-hidden-at-launch: HALCYON_MOCK=1 HALCYON_DEBUG_REOPEN=1
+== migrated-settings: HALCYON_DEBUG_REOPEN=1
+== Halcyon preferences after the migration:
+{
+    "NSSplitView Subview Frames main, SidebarNavigationSplitView" =     (
+        "0.000000, 0.000000, 238.000000, 640.000000, NO, NO",
+        "0.000000, 0.000000, 980.000000, 640.000000, NO, NO"
+    );
+    "NSWindow Frame main" = "22 80 980 640 0 0 1024 737 ";
+    checkForUpdatesAutomatically = 0;
+    migratedFromMacFanControl = 1;
+    showMenuBarIcon = 1;
+    showWindowAtLaunch = 0;
+    useFahrenheit = 1;
+}
+== pc-session: HALCYON_MOCK=1 HALCYON_DEBUG_PC_SESSION=demo
+== pc-session-customise: HALCYON_MOCK=1 HALCYON_DEBUG_PC_SESSION=demo-window-customize
+== pc-session-aurora: HALCYON_MOCK=1 HALCYON_DEBUG_PC_SESSION=demo
+== window-remote-pc: HALCYON_MOCK=1 HALCYON_DEBUG_OPEN_WINDOW=remote-pc
+== window-mixer: HALCYON_MOCK=1 HALCYON_DEBUG_OPEN_WINDOW=mixer
+total 10296
+-rw-r--r--  1 runner  staff  199226 Dec  7 22:20 dark-activity.jpg
+-rw-r--r--  1 runner  staff  167824 Dec  7 22:20 dark-fans.jpg
+-rw-r--r--  1 runner  staff  121301 Dec  7 22:21 hud.jpg
+-rw-r--r--  1 runner  staff   70403 Dec  7 22:21 migrated-settings-1.jpg
+-rw-r--r--  1 runner  staff  189023 Dec  7 22:22 migrated-settings-2.jpg
+-rw-r--r--  1 runner  staff  115166 Dec  7 22:21 panel-awake-on.jpg
+-rw-r--r--  1 runner  staff  112042 Dec  7 22:21 panel-awake.jpg
+-rw-r--r--  1 runner  staff  122441 Dec  7 22:21 panel-disks.jpg
+-rw-r--r--  1 runner  staff  114844 Dec  7 22:20 panel-fans.jpg
+-rw-r--r--  1 runner  staff  112264 Dec  7 22:21 panel-system.jpg
+-rw-r--r--  1 runner  staff  174199 Dec  7 22:22 pc-session-aurora.jpg
+-rw-r--r--  1 runner  staff  188753 Dec  7 22:22 pc-session-customise.jpg
+-rw-r--r--  1 runner  staff  185218 Dec  7 22:22 pc-session.jpg
+-rw-r--r--  1 runner  staff  173455 Dec  7 22:21 reopen-after-close-1.jpg
+-rw-r--r--  1 runner  staff  173824 Dec  7 22:21 reopen-after-close-2.jpg
+-rw-r--r--  1 runner  staff   70344 Dec  7 22:21 reopen-hidden-at-launch-1.jpg
+-rw-r--r--  1 runner  staff  173824 Dec  7 22:21 reopen-hidden-at-launch-2.jpg
+-rw-r--r--  1 runner  staff    3345 Dec  7 22:22 shots.log
+-rw-r--r--  1 runner  staff  170578 Dec  7 22:20 window-about.jpg
+-rw-r--r--  1 runner  staff  203183 Dec  7 22:19 window-activity.jpg
+-rw-r--r--  1 runner  staff  164987 Dec  7 22:19 window-appearance.jpg
+-rw-r--r--  1 runner  staff  181188 Dec  7 22:19 window-curves.jpg
+-rw-r--r--  1 runner  staff  173494 Dec  7 22:18 window-fans.jpg
+-rw-r--r--  1 runner  staff  187490 Dec  7 22:19 window-general.jpg
+-rw-r--r--  1 runner  staff  183315 Dec  7 22:19 window-keepAwake.jpg
+-rw-r--r--  1 runner  staff  190112 Dec  7 22:20 window-menuBar.jpg
+-rw-r--r--  1 runner  staff  107444 Dec  7 22:22 window-mixer.jpg
+-rw-r--r--  1 runner  staff  188481 Dec  7 22:19 window-pcLink.jpg
+-rw-r--r--  1 runner  staff  148822 Dec  7 22:20 window-profiles.jpg
+-rw-r--r--  1 runner  staff  134986 Dec  7 22:22 window-remote-pc.jpg
+-rw-r--r--  1 runner  staff  162191 Dec  7 22:20 window-safety.jpg
+-rw-r--r--  1 runner  staff  190757 Dec  7 22:19 window-sensors.jpg
+-rw-r--r--  1 runner  staff  147938 Dec  7 22:20 window-updates.jpg
+-rw-r--r--  1 runner  staff  189549 Dec  7 22:19 window-widgets.jpg
