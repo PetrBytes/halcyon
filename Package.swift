@@ -27,7 +27,9 @@ let package = Package(
         .target(name: "FanControlEngine"),
         .target(name: "SystemMetrics"),
         .target(name: "HUDKit"),
-        .target(name: "Integrations", dependencies: ["SystemMetrics", "HUDKit"]),
+        .target(name: "Integrations", dependencies: ["SystemMetrics", "HUDKit"],
+                // The system SQLite, to read Discord's notifications from macOS's notification database.
+                linkerSettings: [.linkedLibrary("sqlite3")]),
         .executableTarget(name: "Halcyon", dependencies: ["FanControlCore", "FanControlEngine", "SystemMetrics", "HUDKit", "Integrations"]),
         .executableTarget(name: "FanControlHelper", dependencies: ["FanControlCore"]),
         .testTarget(name: "FanControlCoreTests", dependencies: ["FanControlCore"]),

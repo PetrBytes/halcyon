@@ -6,9 +6,7 @@ import HUDKit
 // `.task { await X.shared.demand() }`, and the HUD only builds views while it is on screen,
 // so a hidden widget costs nothing.
 //
-// Folders:
-//   Claude/, Downloads/, DevTasks/, Support/   app widgets (cloud thread)
-//   Spotify/, Discord/                          PC thread, merged in later
+// Folders: Claude/, DevTasks/, Downloads/, Spotify/, Discord/, plus Support/ for shared helpers.
 
 /// Every integration widget. The app registers them at launch with
 /// `WidgetRegistry.shared.register(IntegrationWidgets.all)`.
@@ -17,5 +15,7 @@ public enum IntegrationWidgets {
         ClaudeWidget.self,
         DevTasksWidget.self,
         DownloadsWidget.self,
+        SpotifyWidget.self,
+        DiscordWidget.self,
     ]
 }
