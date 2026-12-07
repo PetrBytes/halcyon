@@ -1,0 +1,39 @@
+Building Halcyon Link 0.2.0-dev with 2 jobs
+  compile src/core/bytes.cpp
+  compile src/core/json.cpp
+  compile src/core/frame.cpp
+  compile src/core/crypto_util.cpp
+  compile src/core/proto.cpp
+  compile src/core/peer.cpp
+  compile src/win/crypto_cng.cpp
+  compile src/win/util.cpp
+  compile src/win/keystore.cpp
+  compile src/win/server.cpp
+  compile src/win/stats.cpp
+  compile src/win/audio.cpp
+  compile src/win/sonar.cpp
+  compile src/app/hub.cpp
+  compile src/ui/canvas.cpp
+  compile src/ui/ui.cpp
+  compile src/ui/pages.cpp
+  compile src/app/main.cpp
+  compile tests/core_tests.cpp
+  compile tests/probe.cpp
+  compile tests/link_host.cpp
+  compile tests/fuzz.cpp
+  link HalcyonLink.exe
+  link tests
+       718 KiB  build/core_tests.exe
+       630 KiB  build/fuzz.exe
+      1094 KiB  build/HalcyonLink.exe
+      1672 KiB  build/link_host.exe
+       838 KiB  build/probe.exe
+Unit tests
+
+39 tests, 0 failed
+Fuzz tests
+fuzz: 200000 rounds of frames, JSON and text, 50000 connections, seed 1: no rule broken
+      40367 documents read, 10867 commands parsed; 5018 honest sessions, 5039 honest pairings, 3278 strangers turned away, 19803 commands run
+End-to-end test
+
+44 checks, 0 failed
