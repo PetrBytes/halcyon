@@ -157,10 +157,8 @@ public final class HUDController {
             let settings = store.settings
             GlobalHotKey.shared.register(settings.isEnabled ? settings.hotKey : nil)
             _ = store.widgets
-        } onChange: { [weak self] in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.settingsChanged() }
-            }
+        } onChange: {
+            Task { @MainActor in HUDController.shared.settingsChanged() }
         }
     }
 

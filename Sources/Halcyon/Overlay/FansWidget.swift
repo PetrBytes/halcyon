@@ -16,7 +16,7 @@ struct FansWidget: HUDWidget {
         ],
         width: 250, enabledByDefault: true, defaultPosition: HUDPosition(x: 1, y: 0.3))
 
-    static func content(_ context: WidgetContext) -> some View {
+    @MainActor static func content(_ context: WidgetContext) -> some View {
         FansWidgetView(context: context)
     }
 }
