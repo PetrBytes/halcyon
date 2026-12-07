@@ -15,6 +15,8 @@ struct HalcyonApp: App {
     init() {
         // Before any view reads a preference: bring settings over from MacFanControl.
         LegacyMigration.run()
+        // Before any view lists them (Settings › Widgets can be the first page shown).
+        HUDSetup.registerWidgets()
     }
 
     var body: some Scene {

@@ -145,6 +145,7 @@ struct MainWindow: View {
                 // No transition or animation on purpose: the new page appears on the same
                 // frame as the click, which is what makes the sidebar feel instant.
                 page(nav.pane)
+                    .navigationTitle(nav.pane.title)
             }
             // minHeight 0: the window decides the page's height. Without it, the page's own
             // minimum (worked out for a zero-width page, where wrapped text is very tall) could
