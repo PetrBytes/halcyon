@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Halcyon: calm air for your Mac</title>
+<meta name="description" content="Halcyon is a free, open-source menu bar app for macOS: fan curves, live system stats, floating widgets, Keep Awake and a link to your Windows PC.">
+<meta property="og:title" content="Halcyon: calm air for your Mac">
+<meta property="og:description" content="Fan curves, live stats, floating widgets and Keep Awake. Free and open source.">
+<meta property="og:image" content="icon.png">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --night: #050a16; --night2: #0b1630; --wing: #2f8cff; --cyan: #37d4ff; --ember: #ff8a2b;
+    --text: #eef3ff; --muted: #9fb0cf; --card: rgba(255,255,255,.05); --line: rgba(255,255,255,.09);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    color: var(--text); background: var(--night); overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+
+  /* Sky */
+  .sky { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(1200px 700px at 70% -10%, #17306a 0%, transparent 60%),
+                radial-gradient(900px 600px at 10% 10%, #0e2250 0%, transparent 55%),
+                linear-gradient(180deg, var(--night2), var(--night) 60%); }
+  .sky canvas { width: 100%; height: 100%; display: block; }
+
+  /* Nav */
+  nav { position: fixed; top: 0; left: 0; right: 0; z-index: 10; display: flex; align-items: center;
+    justify-content: space-between; padding: 14px clamp(20px, 5vw, 64px);
+    backdrop-filter: saturate(160%) blur(18px); -webkit-backdrop-filter: saturate(160%) blur(18px);
+    background: rgba(5,10,22,.55); border-bottom: 1px solid var(--line); }
+  nav .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; letter-spacing: .2px; }
+  nav .brand img { width: 28px; height: 28px; }
+  nav .links { display: flex; gap: 26px; font-size: 14px; color: var(--muted); }
+  nav .links a:hover { color: var(--text); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 999px;
+    font-weight: 600; font-size: 15px; transition: transform .2s, box-shadow .2s, background .2s; }
+  .btn.primary { background: var(--ember); color: #1a0b00; box-shadow: 0 8px 30px rgba(255,138,43,.35); }
+  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(255,138,43,.5); }
+  .btn.ghost { border: 1px solid var(--line); background: var(--card); }
+  .btn.ghost:hover { background: rgba(255,255,255,.1); }
+  nav .btn { padding: 8px 16px; font-size: 13px; }
+  @media (max-width: 760px) { nav .links { display: none; } }
+
+  /* Hero */
+  .hero { min-height: 100vh; display: grid; place-items: center; text-align: center;
+    padding: 120px 20px 60px; position: relative; }
+  .hero .bird { width: clamp(110px, 16vw, 180px); filter: drop-shadow(0 20px 60px rgba(47,140,255,.45));
+    animation: glide 7s ease-in-out infinite; }
+  @keyframes glide { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-14px) rotate(1deg); } }
+  .eyebrow { margin-top: 28px; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: var(--cyan); }
+  h1 { font-size: clamp(48px, 10vw, 128px); line-height: .95; letter-spacing: -0.04em; font-weight: 800;
+    margin: 14px 0 20px;
+    background: linear-gradient(180deg, #fff 30%, #9cc6ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lead { max-width: 640px; margin: 0 auto; font-size: clamp(18px, 2.2vw, 22px); color: var(--muted); }
+  .cta { display: flex; gap: 14px; justify-content: center; margin-top: 36px; flex-wrap: wrap; }
+  .fine { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .scroll-hint { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); font-size: 12px;
+    color: var(--muted); letter-spacing: 2px; text-transform: uppercase; animation: bob 2.4s infinite; }
+  @keyframes bob { 50% { transform: translate(-50%, 6px); } }
+
+  /* Sections */
+  section { padding: clamp(80px, 12vw, 160px) clamp(20px, 5vw, 64px); max-width: 1200px; margin: 0 auto; }
+  .kicker { color: var(--cyan); font-weight: 600; font-size: 15px; letter-spacing: .5px; }
+  h2 { font-size: clamp(36px, 6vw, 76px); line-height: 1; letter-spacing: -0.035em; font-weight: 800; margin: 12px 0 22px; }
+  h2 .warm { color: var(--ember); }
+  .intro { font-size: clamp(18px, 2vw, 22px); color: var(--muted); max-width: 720px; }
+
+  .big-number { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin-top: 56px; }
+  .stat { padding: 28px; border-radius: 24px; background: var(--card); border: 1px solid var(--line); }
+  .stat b { display: block; font-size: clamp(44px, 6vw, 64px); letter-spacing: -0.03em; line-height: 1;
+    background: linear-gradient(90deg, var(--wing), var(--cyan)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat span { color: var(--muted); font-size: 15px; }
+
+  .shot { margin-top: 56px; border-radius: 22px; overflow: hidden; border: 1px solid var(--line);
+    box-shadow: 0 40px 120px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.03); }
+  .shot img { width: 100%; display: block; }
+  .duo { display: grid; grid-template-columns: 1.6fr 1fr; gap: 22px; margin-top: 56px; align-items: start; }
+  .duo .shot { margin-top: 0; }
+  @media (max-width: 860px) { .duo { grid-template-columns: 1fr; } }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 56px; }
+  .card { padding: 28px; border-radius: 24px; background: var(--card); border: 1px solid var(--line);
+    transition: transform .35s, border-color .35s, background .35s; }
+  .card:hover { transform: translateY(-4px); border-color: rgba(55,212,255,.35); background: rgba(255,255,255,.07); }
+  .card .ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px;
+    background: linear-gradient(135deg, rgba(47,140,255,.35), rgba(55,212,255,.15)); margin-bottom: 18px; }
+  .card h3 { font-size: 20px; letter-spacing: -0.01em; margin-bottom: 6px; }
+  .card p { color: var(--muted); font-size: 15px; }
+
+  .marquee { overflow: hidden; border-block: 1px solid var(--line); padding: 26px 0; margin: 40px 0; }
+  .marquee .track { display: flex; gap: 56px; width: max-content; animation: slide 40s linear infinite;
+    font-size: clamp(28px, 4vw, 48px); font-weight: 800; letter-spacing: -0.03em; color: rgba(255,255,255,.14); }
+  .marquee .track span:nth-child(3n+1) { color: rgba(55,212,255,.55); }
+  @keyframes slide { to { transform: translateX(-50%); } }
+
+  .safe { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+  @media (max-width: 860px) { .safe { grid-template-columns: 1fr; } }
+  .list { list-style: none; display: grid; gap: 14px; }
+  .list li { padding: 18px 20px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+  .list li b { color: var(--text); }
+
+  .final { text-align: center; }
+  .final .bird { width: 96px; margin-bottom: 20px; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; padding: 40px 20px 60px; border-top: 1px solid var(--line); }
+  footer a { color: var(--text); }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: rgba(255,255,255,.07);
+    padding: 3px 8px; border-radius: 6px; }
+
+  /* Reveal on scroll */
+  .reveal { opacity: 0; transform: translateY(40px); transition: opacity 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { opacity: 1; transform: none; transition: none; }
+    .hero .bird, .marquee .track, .scroll-hint { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="sky"><canvas id="stars"></canvas></div>
+
+<nav>
+  <a class="brand" href="#top"><img src="icon.png" alt="">Halcyon</a>
+  <div class="links">
+    <a href="#fans">Fans</a><a href="#monitor">Monitor</a><a href="#widgets">Widgets</a><a href="#safe">Safety</a>
+    <a href="https://github.com/PetrBytes/halcyon">GitHub</a>
+  </div>
+  <a class="btn primary" href="https://github.com/PetrBytes/halcyon/releases/latest">Download</a>
+</nav>
+
+<header class="hero" id="top">
+  <div>
+    <img class="bird" src="icon.png" alt="Halcyon icon: a kingfisher gliding on calm air">
+    <div class="eyebrow">Free and open source for macOS</div>
+    <h1>Calm air<br>for your Mac.</h1>
+    <p class="lead">Fan curves you draw yourself, live stats in the menu bar, widgets that float over everything, and a switch that keeps your Mac awake. Built to stay out of the way.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/PetrBytes/halcyon/releases/latest">Download for Mac</a>
+      <a class="btn ghost" href="https://github.com/PetrBytes/halcyon">View the source</a>
+    </div>
+    <p class="fine">macOS 14 or later · Apple silicon and Intel · MIT licence</p>
+  </div>
+  <div class="scroll-hint">Scroll</div>
+</header>
+
+<div class="marquee" aria-hidden="true"><div class="track">
+  <span>Fan curves</span><span>Live stats</span><span>Floating widgets</span><span>Keep Awake</span><span>Clipboard history</span><span>Windows PC link</span><span>Per-app volume</span>
+  <span>Fan curves</span><span>Live stats</span><span>Floating widgets</span><span>Keep Awake</span><span>Clipboard history</span><span>Windows PC link</span><span>Per-app volume</span>
+</div></div>
+
+<section id="fans">
+  <div class="reveal">
+    <div class="kicker">Fans</div>
+    <h2>Quiet when you think.<br><span class="warm">Cold when you render.</span></h2>
+    <p class="intro">Drag points on a curve and Halcyon sets each fan from the temperature you pick. Mix sensors, smooth the ramps, keep profiles for work and play, or send every fan to full speed with one shortcut.</p>
+  </div>
+  <div class="shot reveal"><img src="screenshots/fans.jpg" alt="The Fans page of the Halcyon window" loading="lazy"></div>
+  <div class="big-number reveal">
+    <div class="stat"><b>&lt;1 %</b><span>CPU at idle. Nothing samples until you look at it.</span></div>
+    <div class="stat"><b>2 s</b><span>One shared beat for live numbers, and only what changed is redrawn.</span></div>
+    <div class="stat"><b>100 °C</b><span>Fans go full speed by themselves, even if the app crashes.</span></div>
+  </div>
+</section>
+
+<section id="monitor">
+  <div class="reveal">
+    <div class="kicker">Monitor</div>
+    <h2>Everything your Mac is doing,<br>one click away.</h2>
+    <p class="intro">The menu bar panel shows temperatures, fans, CPU and GPU load, memory pressure, disks and drive health. The window adds an activity monitor that can quit what's hogging your Mac.</p>
+  </div>
+  <div class="duo reveal">
+    <div class="shot"><img src="screenshots/activity.jpg" alt="The Activity page" loading="lazy"></div>
+    <div class="shot"><img src="screenshots/panel.jpg" alt="The menu bar panel" loading="lazy"></div>
+  </div>
+</section>
+
+<section id="widgets">
+  <div class="reveal">
+    <div class="kicker">Widgets</div>
+    <h2>A heads-up display<br>for your desktop.</h2>
+    <p class="intro">Press <code>⌥`</code> and widgets fade in over any app, even full-screen games. Clicks pass straight through. Place them anywhere, then forget they cost anything: hidden widgets stop completely.</p>
+  </div>
+  <div class="shot reveal"><img src="screenshots/widgets.jpg" alt="Floating widgets over the desktop" loading="lazy"></div>
+  <div class="grid">
+    <div class="card reveal"><div class="ico">🌡️</div><h3>System and fans</h3><p>CPU, GPU, memory and every fan, with sparkline history.</p></div>
+    <div class="card reveal"><div class="ico">🎵</div><h3>Spotify and Discord</h3><p>What's playing, with controls, and who's talking.</p></div>
+    <div class="card reveal"><div class="ico">✳️</div><h3>Claude Code</h3><p>Your plan's usage and running sessions at a glance.</p></div>
+    <div class="card reveal"><div class="ico">📶</div><h3>Network and battery</h3><p>Speeds, ping, charge, watts and battery health.</p></div>
+    <div class="card reveal"><div class="ico">✉️</div><h3>Mail</h3><p>Unread count and who wrote, read only while it shows.</p></div>
+    <div class="card reveal"><div class="ico">🗒️</div><h3>Notes and downloads</h3><p>Sticky notes, a focus timer and the files that just landed.</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="reveal">
+    <div class="kicker">More</div>
+    <h2>The small things,<br>done properly.</h2>
+  </div>
+  <div class="grid">
+    <div class="card reveal"><div class="ico">☀️</div><h3>Keep Awake</h3><p>For 15 minutes to 8 hours or until you stop it, with or without the display. A sun in the menu bar tells you.</p></div>
+    <div class="card reveal"><div class="ico">📋</div><h3>Clipboard history</h3><p>Everything you copied, a shortcut away. Off until you turn it on, and never leaves your Mac.</p></div>
+    <div class="card reveal"><div class="ico">⚡</div><h3>Quick menu</h3><p>Push the pointer into a corner for switches, your Shortcuts and a box to ask your assistant.</p></div>
+    <div class="card reveal"><div class="ico">🖥️</div><h3>Your Windows PC</h3><p>See its temperatures and load and set each app's volume, over an encrypted link on your own network.</p></div>
+    <div class="card reveal"><div class="ico">🎚️</div><h3>Per-app volume</h3><p>Turn one app down without touching the rest.</p></div>
+    <div class="card reveal"><div class="ico">🌌</div><h3>Night-sky look</h3><p>A theme of its own, or match your Mac's colours.</p></div>
+  </div>
+</section>
+
+<section id="safe">
+  <div class="safe">
+    <div class="reveal">
+      <div class="kicker">Safety</div>
+      <h2>Built to hand<br>control back.</h2>
+      <p class="intro">A tiny helper changes fan speeds and nothing else. If anything goes wrong, macOS gets the fans back.</p>
+    </div>
+    <ul class="list reveal">
+      <li><b>Quit Halcyon</b> and every fan returns to macOS.</li>
+      <li><b>If the app stops answering</b>, the helper gives the fans back within 15 seconds.</li>
+      <li><b>Too hot?</b> At 100 °C the helper runs every fan at full speed until things cool down.</li>
+      <li><b>No telemetry.</b> Updates come from GitHub, checked against their published checksum.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="final">
+  <div class="reveal">
+    <img class="bird" src="icon.png" alt="">
+    <h2>Give your Mac<br>some calm air.</h2>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/PetrBytes/halcyon/releases/latest">Download Halcyon</a>
+      <a class="btn ghost" href="https://github.com/PetrBytes/halcyon#install">How to install</a>
+    </div>
+    <p class="fine">Free forever. Not notarized yet: the install steps show how to open it the first time.</p>
+  </div>
+</section>
+
+<footer>
+  Halcyon is free and open source under the MIT licence. Made by <a href="https://github.com/PetrBytes">PetrBytes</a>.
+</footer>
+
+<script>
+  // Reveal sections as they scroll in.
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  // A still night sky with a gentle twinkle; stops when the tab is hidden or motion is reduced.
+  const c = document.getElementById('stars'), x = c.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let stars = [], w, h, dpr;
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2); w = innerWidth; h = innerHeight;
+    c.width = w * dpr; c.height = h * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    stars = Array.from({ length: Math.round(w * h / 5000) }, () => ({
+      x: Math.random() * w, y: Math.random() * h, r: Math.random() * 1.2 + .2,
+      p: Math.random() * Math.PI * 2, s: .4 + Math.random() * 1.2 }));
+  }
+  function draw(t) {
+    x.clearRect(0, 0, w, h);
+    for (const s of stars) {
+      const a = still ? .7 : .35 + .45 * (1 + Math.sin(t / 1000 * s.s + s.p)) / 2;
+      x.globalAlpha = a; x.fillStyle = '#cfe3ff';
+      x.beginPath(); x.arc(s.x, s.y - scrollY * .05 * s.r, s.r, 0, 7); x.fill();
+    }
+    if (!still && !document.hidden) requestAnimationFrame(draw);
+  }
+  addEventListener('resize', () => { size(); draw(performance.now()); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !still) requestAnimationFrame(draw); });
+  if (still) addEventListener('scroll', () => draw(0), { passive: true });
+  size(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>
