@@ -19,6 +19,8 @@ const wchar_t kRunValue[] = L"HalcyonLink";
 
 double round_to(double value, double steps) { return std::round(value * steps) / steps; }
 
+std::atomic<bool> dry_run{false};  // `--dry-run`, for tests
+
 std::wstring settings_path() { return data_dir() + L"\\settings.json"; }
 
 }  // namespace
@@ -36,6 +38,7 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
     if (read_file(settings_path(), text, 16 * 1024) && json::parse(text, root, {3, 32})) {
         settings_.close_to_tray = root.bool_at("closeToTray").value_or(settings_.close_to_tray);
         settings_.compact_others = root.bool_at("compactOthers").value_or(settings_.compact_others);
+        settings_.hotkey = root.bool_at("mixerShortcut").value_or(settings_.hotkey);
         const char* sides[] = {"windowX", "windowY", "windowW", "windowH"};
         for (int i = 0; i < 4; i++)
             settings_.window[i] = static_cast<int>(std::clamp(root.number_at(sides[i]).value_or(0), -100000.0, 100000.0));
@@ -90,22 +93,31 @@ void Hub::apply_demand() {
 
 // ---------------------------------------------------------------- changes
 
+void Hub::set_dry_run(bool on) { dry_run = on; }
+
 void Hub::set_session(const std::string& id, std::optional<float> volume, std::optional<bool> muted) {
-    audio.set_session(id, volume, muted);
+    if (!dry_run) audio.set_session(id, volume, muted);
 }
 
 void Hub::set_device(const std::string& id, std::optional<float> volume, std::optional<bool> muted,
                      bool make_default) {
-    audio.set_device(id, volume, muted, make_default);
+    if (!dry_run) audio.set_device(id, volume, muted, make_default);
 }
 
 void Hub::set_sonar(const std::string& id, std::optional<float> volume, std::optional<bool> muted) {
-    sonar.set_channel(id, volume, muted);
+    if (!dry_run) sonar.set_channel(id, volume, muted);
 }
 
-void Hub::set_chat_mix(float value) { sonar.set_chat_mix(value); }
+void Hub::set_chat_mix(float value) {
+    if (!dry_run) sonar.set_chat_mix(value);
+}
+
+void Hub::toggle_mute() {
+    if (!dry_run) audio.toggle_default_mute();
+}
 
 void Hub::command(const proto::SetCommand& c) {
+    if (dry_run) return;
     // The parser already checked the shape. Here the id must be something this PC lists
     // right now; anything else is dropped.
     using Target = proto::SetCommand::Target;
@@ -335,6 +347,7 @@ void Hub::write_settings() {
     w.begin_object();
     w.field("closeToTray", settings_.close_to_tray);
     w.field("compactOthers", settings_.compact_others);
+    w.field("mixerShortcut", settings_.hotkey);
     if (settings_.window[2] > 0 && settings_.window[3] > 0) {
         w.field("windowX", settings_.window[0]);
         w.field("windowY", settings_.window[1]);
@@ -354,6 +367,7 @@ bool Hub::autostart() {
 }
 
 void Hub::set_autostart(bool on) {
+    if (dry_run) return;
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS) return;
     if (on) {

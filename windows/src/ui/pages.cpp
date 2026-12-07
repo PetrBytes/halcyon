@@ -858,7 +858,7 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         return ui.toggle(id, {r.x, r.y, r.w - 18, r.h}, value);
     };
     section(ui, x, y, w, L"General");
-    Rect c{x, y, w, 132};
+    Rect c{x, y, w, 198};
     ui.card(c);
     bool start = autostart_;
     if (setting({x, y, w, 66}, "set:autostart", L"Start with Windows",
@@ -873,6 +873,16 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         settings_.close_to_tray = keep;
         hub_.save_settings(settings_);
     }
+    g.fill({x + 18, y + 132, w - 36, 1}, theme::divider);
+    bool shortcut = settings_.hotkey;
+    bool taken = shortcut && hotkey_taken;
+    if (setting({x, y + 132, w, 66}, "set:hotkey", L"Open the mixer with Ctrl + Alt + M",
+                taken ? L"Another program is using that shortcut, so it can't be used here."
+                      : L"Shows the tray mixer from any app or game. Press it again, or Esc, to put it away.",
+                shortcut)) {
+        settings_.hotkey = shortcut;
+        hub_.save_settings(settings_);
+    }
     y += c.h + 24;
 
     section(ui, x, y, w, L"Shortcuts");
@@ -884,6 +894,7 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         static const Tip tips[] = {{L"Click the tray icon", L"Opens the mixer"},
                                    {L"Double-click the tray icon", L"Opens this window"},
                                    {L"Middle-click the tray icon", L"Mutes or unmutes the sound"},
+                                   {L"Right-click the tray icon", L"A menu, with Windows sound settings"},
                                    {L"Scroll over a slider", L"Changes its volume a little at a time"},
                                    {L"Double-click a slider", L"Puts it back to 100%"}};
         const float line = 32;

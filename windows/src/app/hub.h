@@ -19,6 +19,7 @@ namespace hl {
 struct Settings {
     bool close_to_tray = true;
     bool compact_others = true;  // "Other outputs" folded away on the Mixer page
+    bool hotkey = false;         // Ctrl+Alt+M opens the tray mixer from anywhere
     // Where the main window was left: left, top, width and height in pixels. No size until
     // the window has been closed once. Kept by `save_window`, not by `save_settings`.
     int window[4] = {};
@@ -45,6 +46,11 @@ public:
                     bool make_default = false);
     void set_sonar(const std::string& id, std::optional<float> volume, std::optional<bool> muted);
     void set_chat_mix(float value);
+    /// Mutes or unmutes the default output (a middle click on the tray icon).
+    void toggle_mute();
+    /// Tests: every control still moves, but nothing on the PC is changed. Volumes, mutes, the
+    /// default output and "Start with Windows" stay as they are, whoever asks.
+    static void set_dry_run(bool on);
 
     Settings settings() const;
     void save_settings(const Settings& settings);

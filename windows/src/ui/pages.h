@@ -22,6 +22,8 @@ public:
     /// Set by the pages; the window acts on them and clears them.
     bool wants_quit = false;
     bool wants_main_window = false;
+    /// Set by the window: another program already has the mixer's shortcut.
+    bool hotkey_taken = false;
 
     /// Fetches the newest readings. Once per frame, before drawing.
     void refresh(uint64_t now);
@@ -32,6 +34,8 @@ public:
     void start_pairing();
     bool pairing_open() const;
     bool linked() const { return !link_.sessions.empty(); }
+    /// The setting "Open the mixer with Ctrl + Alt + M" is on.
+    bool hotkey_wanted() const { return settings_.hotkey; }
     /// The link changed (a Mac paired, connected, left): read it again on the next refresh.
     void link_changed() { link_stale_ = true; }
     /// The tray mixer was put away: it opens folded up the next time.

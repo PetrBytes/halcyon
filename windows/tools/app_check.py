@@ -39,6 +39,8 @@ user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
 user32.ClientToScreen.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 user32.GetClientRect.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+user32.RegisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_uint, ctypes.c_uint]
+user32.UnregisterHotKey.argtypes = [ctypes.c_void_p, ctypes.c_int]
 user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                 ctypes.c_uint]
 user32.GetDC.restype = ctypes.c_void_p
@@ -78,7 +80,7 @@ def grab(left: int, top: int, width: int, height: int, path: str):
 
 WM_CLOSE, WM_KEYDOWN, WM_CHAR = 0x0010, 0x0100, 0x0102
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL = 0x0200, 0x0201, 0x0202, 0x020A
-WM_MBUTTONUP, WM_TRAY, NIN_SELECT, VK_ESCAPE = 0x0208, 0x8000 + 2, 0x0400, 0x1B
+WM_MBUTTONUP, WM_TRAY, NIN_SELECT, VK_ESCAPE, WM_HOTKEY = 0x0208, 0x8000 + 2, 0x0400, 0x1B, 0x0312
 
 
 class Window:
@@ -272,25 +274,51 @@ def scenario(check: Checks, exe: str, folder: str, port: int, shots, apps: list)
     main.snap("5-system-scrolled")
 
     main.click("nav:settings")
-    check("clicking Settings shows the settings page", main.has("set:tray") and main.has("set:autostart"))
+    check("clicking Settings shows the settings page",
+          main.has("set:tray") and main.has("set:autostart") and main.has("set:hotkey"))
     time.sleep(0.4)
     main.snap("6-settings")
     settings_file = os.path.join(folder, "settings.json")
 
-    def keeps_running():
+    def saved(setting: str):
         try:
             with open(settings_file, encoding="utf-8") as file:
-                return json.load(file).get("closeToTray")
+                return json.load(file).get(setting)
         except (OSError, ValueError):
             return None
 
     main.click("set:tray")
     time.sleep(0.4)
-    off = keeps_running()
+    off = saved("closeToTray")
     main.click("set:tray")
     time.sleep(0.4)
     check("a setting is saved when its switch is clicked, and again when it is clicked back",
-          off is False and keeps_running() is True, (off, keeps_running()))
+          off is False and saved("closeToTray") is True, (off, saved("closeToTray")))
+
+    # --- the shortcut for the tray mixer. Nobody else can have Ctrl+Alt+M while the app does.
+    def shortcut_is_free() -> bool:
+        if not user32.RegisterHotKey(None, 0x4C, 0x0001 | 0x0002, 0x4D):
+            return False
+        user32.UnregisterHotKey(None, 0x4C)
+        return True
+
+    if not shortcut_is_free():
+        print("skip  another program on this PC already has Ctrl+Alt+M")
+    else:
+        main.click("set:hotkey")
+        time.sleep(0.4)
+        check("turning the shortcut on takes Ctrl+Alt+M, and the choice is saved",
+              not shortcut_is_free() and saved("mixerShortcut") is True, saved("mixerShortcut"))
+        user32.PostMessageW(main.hwnd, WM_HOTKEY, 1, 0)
+        check("the shortcut opens the tray mixer", flyout.shown(3))
+        time.sleep(0.5)
+        user32.PostMessageW(main.hwnd, WM_HOTKEY, 1, 0)
+        time.sleep(0.5)
+        check("and puts it away again", not flyout.visible())
+        main.click("set:hotkey")
+        time.sleep(0.4)
+        check("turning it off gives the shortcut back", shortcut_is_free() and saved("mixerShortcut") is False,
+              saved("mixerShortcut"))
 
     # --- pairing, typed into the window
     main.click("nav:link")

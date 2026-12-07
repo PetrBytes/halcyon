@@ -38,7 +38,8 @@ constexpr float kFlyoutWidth = 360;
 constexpr float kFlyoutTallest = 820;
 constexpr COLORREF kChrome = RGB(10, 11, 18);  // theme::sidebar
 
-enum MenuItem { MenuOpen = 1, MenuMixer, MenuSystem, MenuPair, MenuQuit };
+enum MenuItem { MenuOpen = 1, MenuMixer, MenuSystem, MenuPair, MenuSound, MenuQuit };
+constexpr int kHotkeyId = 1;
 
 /// Puts the Windows 11 backdrop behind a window: 2 is Mica, 3 is acrylic. False on a Windows
 /// that has none (before 11 22H2), where the window paints a solid background instead.
@@ -61,6 +62,7 @@ struct Options {
     bool flyout = false;  // open the tray mixer straight away
     bool bench = false;   // draw flat out for a few seconds and write the frame rate to bench.txt
     bool ui_map = false;  // write where every control is to ui-main.txt and ui-flyout.txt
+    bool dry_run = false; // controls move but change nothing on the PC
     ServerOptions server;
     std::wstring data_dir;
     std::wstring shots_dir;  // save a picture of every page here, then quit
@@ -87,6 +89,7 @@ public:
 
     int run(HINSTANCE instance) {
         instance_ = instance;
+        Hub::set_dry_run(options_.dry_run);
         if (!hub_.start(options_.server, [this](int what) {
                 if (main_.hwnd) PostMessageW(main_.hwnd, kMsgData, static_cast<WPARAM>(what), 0);
             })) {
@@ -105,6 +108,7 @@ public:
             else if (!options_.tray) show_main();
         }
         if (options_.pair) pages_.start_pairing();
+        apply_hotkey(hub_.settings().hotkey);
         update_activity();
 
         MSG message;
@@ -208,6 +212,18 @@ private:
         bool maximized = place.showCmd == SW_SHOWMAXIMIZED ||
                          (place.showCmd == SW_SHOWMINIMIZED && (place.flags & WPF_RESTORETOMAXIMIZED) != 0);
         hub_.save_window(rect, maximized);
+    }
+
+    /// Ctrl+Alt+M from anywhere, while the setting is on. Costs nothing: Windows calls back.
+    void apply_hotkey(bool wanted) {
+        if (wanted == hotkey_on_ || options_.dry_run || !options_.shots_dir.empty()) return;
+        hotkey_on_ = wanted;
+        if (!wanted) {
+            UnregisterHotKey(main_.hwnd, kHotkeyId);
+            pages_.hotkey_taken = false;
+            return;
+        }
+        pages_.hotkey_taken = !RegisterHotKey(main_.hwnd, kHotkeyId, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'M');
     }
 
     void quit() {
@@ -349,6 +365,7 @@ private:
             return;
         }
         if (pages_.page != shown_page_ || pages_.pairing_open() != shown_pairing_) update_activity();
+        apply_hotkey(pages_.hotkey_wanted());
     }
 
     /// `--ui-map`: one line for each control in the frame, with its place in the window in
@@ -488,6 +505,7 @@ private:
         AppendMenuW(menu, MF_STRING, MenuSystem, L"System");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, MenuPair, L"Pair a Mac\x2026");
+        AppendMenuW(menu, MF_STRING, MenuSound, L"Windows sound settings");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, MenuQuit, L"Quit");
         SetMenuDefaultItem(menu, MenuOpen, FALSE);
@@ -507,6 +525,9 @@ private:
         case MenuPair:
             pages_.start_pairing();
             show_main();
+            break;
+        case MenuSound:
+            if (!options_.dry_run) ShellExecuteW(nullptr, L"open", L"ms-settings:sound", nullptr, nullptr, SW_SHOWNORMAL);
             break;
         case MenuQuit: quit(); break;
         default: break;
@@ -630,6 +651,9 @@ private:
         case WM_KEYDOWN:
             if (wparam == VK_ESCAPE && !is_main) hide_flyout();
             return 0;
+        case WM_HOTKEY:
+            if (wparam == kHotkeyId) toggle_flyout();
+            return 0;
         case WM_TIMER:
             if (wparam == kFrameTimer) {
                 // On the mixer only the level meters move by themselves: in silence nothing is drawn.
@@ -690,7 +714,7 @@ private:
             case NIN_SELECT:
             case NIN_KEYSELECT: toggle_flyout(); break;
             case WM_LBUTTONDBLCLK: show_main(); break;
-            case WM_MBUTTONUP: hub_.audio.toggle_default_mute(); break;
+            case WM_MBUTTONUP: hub_.toggle_mute(); break;
             case WM_CONTEXTMENU: tray_menu(GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam)); break;
             default: break;
             }
@@ -713,6 +737,7 @@ private:
     uint64_t flyout_hidden_at_ = 0;
     float flyout_height_ = 420;
     bool bench_done_ = false, rested_ = false;
+    bool hotkey_on_ = false;
     bool open_maximized_ = false;  // the main window was closed maximized, and hasn't been shown yet
     int bench_frames_ = 0;
     double bench_start_ = 0, bench_cpu_ = 0;
@@ -736,6 +761,7 @@ Options parse_options() {
         else if (a == L"--flyout") o.flyout = true;
         else if (a == L"--bench") o.bench = true;
         else if (a == L"--ui-map") o.ui_map = true;
+        else if (a == L"--dry-run") o.dry_run = true;
         else if (a == L"--port") o.server.port = static_cast<uint16_t>(std::wcstoul(next().c_str(), nullptr, 10));
         else if (a == L"--data-dir") o.data_dir = next();
         else if (a == L"--shots") o.shots_dir = next();

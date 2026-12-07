@@ -17,7 +17,8 @@ tray, and samples only what a window or a connected Mac is looking at.
 - In the tray mixer, **Switch output** changes which speakers or headphones Windows plays
   through. Scrolling over a row changes its volume two percent at a time, a double-click
   on a slider puts it back to 100%, and a middle click on the tray icon mutes or unmutes
-  the sound.
+  the sound. **Settings** can also give the tray mixer a shortcut that works from any app
+  or game: Ctrl + Alt + M.
 - To let a Mac connect: **Link › Pair a Mac**, then on the Mac open Halcyon's **PC Link**
   page, click **Pair a PC** and choose this PC. The Mac shows a 12-digit code; type it
   into the PC. Windows asks once to allow the app through the firewall on private networks.
@@ -63,7 +64,8 @@ keeps the `.exe` as an artifact, and writes the outcome to the branch
 | Unit tests of the protocol, with the vectors shared with the Mac app | `tests/core_tests.cpp` |
 | Fuzzing of the frame decoder, the JSON reader, the parsers and the connection state machine | `tests/fuzz.cpp` (`build/fuzz.exe [rounds] [seed]`) |
 | End to end over TCP: a Python "Mac" pairs with the real server and key store, then tries what a paired Mac may do and what nobody may | `tools/mac_sim.py` with `tests/link_host.cpp` (needs Python's `cryptography` package) |
-| The real app on a real desktop: a script clicks through the pages, pairs by typing the code, checks what a Mac receives and drags a slider | `tools/app_check.py` (not run in CI) |
+| The real app on a real desktop: a script clicks through the pages, pairs by typing the code, checks what a Mac receives, moves a slider by dragging and with the wheel, and tries the tray icon and the tray mixer | `tools/app_check.py` (not run in CI) |
+| Crashes and leaks: random clicks, drags, scrolling and typing all over both windows for as long as asked, with the PC's sound left untouched (`--dry-run`) | `tools/app_monkey.py --seconds 300` (not run in CI) |
 | What the samplers see on this PC | `build/probe.exe` |
 
 ## Switches for testing
@@ -82,6 +84,7 @@ keeps the `.exe` as an artifact, and writes the outcome to the branch
 | `--shots <folder>` | save a picture of every page, then exit |
 | `--bench` | draw as fast as the display allows for four seconds and write the frame rate to `bench.txt` in the data folder |
 | `--ui-map` | keep `ui-main.txt` and `ui-flyout.txt` in the data folder: where every control is, for `tools/app_check.py` |
+| `--dry-run` | every control still moves, but no volume, mute, default output or "Start with Windows" is changed, by the windows or by a Mac |
 
 ## Layout
 
