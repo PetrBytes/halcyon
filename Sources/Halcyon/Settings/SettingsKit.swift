@@ -36,7 +36,7 @@ struct SettingsCard<Content: View>: View {
             }
             VStack(alignment: .leading, spacing: 0) { content }
             if let footer {
-                Text(footer).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(footer).font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(16)
@@ -61,7 +61,6 @@ struct SettingsRow<Trailing: View>: View {
                 Text(title)
                 if let subtitle {
                     Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)
@@ -115,7 +114,7 @@ struct RowNote: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let symbol { Image(systemName: symbol) }
-            Text(text).fixedSize(horizontal: false, vertical: true)
+            Text(text)
         }
         .font(.caption)
         .foregroundStyle(tint)

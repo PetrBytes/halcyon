@@ -146,7 +146,10 @@ struct MainWindow: View {
                 // frame as the click, which is what makes the sidebar feel instant.
                 page(nav.pane)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // minHeight 0: the window decides the page's height. Without it, the page's own
+            // minimum (worked out for a zero-width page, where wrapped text is very tall) could
+            // make the split view taller than the window and push every page off screen.
+            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .buttonStyle(.premium)
             .themed()
         }
@@ -259,7 +262,9 @@ struct StatusBanners: View {
     private func banner(_ text: String, symbol: String, color: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: symbol).foregroundStyle(color)
-            Text(text).fixedSize(horizontal: false, vertical: true)
+            // No fixedSize here: measured at zero width it stacks one letter per line, and the
+            // helper warning alone then asked for about 1,800 pt of height (the blank window).
+            Text(text)
         }
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)

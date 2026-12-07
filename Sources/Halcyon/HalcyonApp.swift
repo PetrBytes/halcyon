@@ -94,8 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppDelegate.updateActivationPolicy()
         ThemePreferences.apply()
         // SwiftUI opens the main window at launch. Hide it again if the user prefers to start
-        // in the menu bar only (e.g. when launched at login). Ordered out, not closed: a closed
-        // SwiftUI window can't be brought back by AppKit with its content intact.
+        // in the menu bar only (e.g. when launched at login). Ordered out, not closed, so the
+        // same window simply comes back when it's wanted.
         if !AppPreferences.showWindowAtLaunch {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -139,9 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Brings the main window to the front, opening it again if it was closed.
     ///
-    /// A window the user closed must come back through SwiftUI (`openWindow`): SwiftUI tears
-    /// down a closed window's content, so ordering the old NSWindow front again would show an
-    /// empty window with just its title bar and toolbar.
+    /// A window the user closed comes back through SwiftUI (`openWindow`), which owns the
+    /// window's scene; ordering the old NSWindow front is only the last resort.
     @MainActor
     static func showMainWindow() {
         let windows = NSApp.windows.filter(isMainWindow)

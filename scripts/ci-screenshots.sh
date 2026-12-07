@@ -7,8 +7,9 @@
 # [shots]. Run scripts/build-release.sh first.
 #
 # Besides every page of the main window, the menu bar panel and the widget overlay, it checks
-# the blank-window bug: the main window must come back whole after it was closed, and after it
-# was hidden at launch. The hooks that click and close things live in DebugHooks.swift.
+# that the main window comes back whole after it was closed and after it was hidden at launch,
+# and the blank-window case (two warning banners). The hooks that click and close things live
+# in DebugHooks.swift. For layout problems, scripts/ui-snapshot.sh ([ui]) dumps the view tree.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -86,18 +87,16 @@ done
 reset_prefs; pref showWindowAtLaunch -bool false
 shot "hud" "6" $MOCK HALCYON_DEBUG_HUD=1
 
-# The blank-window bug. Each shot: before (2 s) and after (8 s) the window is closed at 3 s
-# and opened again at 5 s. All but "old-way" must show a whole window afterwards.
+# Closing and reopening. Each shot: before (2 s) and after (8 s) the window is closed at 3 s
+# and opened again at 5 s. Both must show a whole window afterwards.
 reset_prefs
 shot "reopen-after-close" "2 8" $MOCK $FRONT HALCYON_DEBUG_REOPEN=1
 reset_prefs; pref showWindowAtLaunch -bool false
 shot "reopen-hidden-at-launch" "2 8" $MOCK HALCYON_DEBUG_REOPEN=1
-# The way builds up to 0.2 brought a closed window back; expected to come back empty.
-reset_prefs
-shot "reopen-old-way" "2 8" $MOCK $FRONT HALCYON_DEBUG_REOPEN=old
 
-# Settings carried over from MacFanControl, with no demo mode (the runner has no fans, so the
-# app falls back to demo data on its own): starts hidden, then opens.
+# Settings carried over from MacFanControl, with no demo mode: the runner has no SMC, so the
+# app falls back to demo data and shows two banners. Two banners made the window blank before
+# (wrapped banner text set the page's minimum height). Starts hidden, then opens.
 reset_prefs
 defaults delete "$DOMAIN" migratedFromMacFanControl >/dev/null 2>&1 || true
 defaults write "$LEGACY" showWindowAtLaunch -bool false

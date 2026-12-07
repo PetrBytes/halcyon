@@ -8,8 +8,6 @@ import HUDKit
 ///  - `HALCYON_DEBUG_OPEN_PANEL=1`: opens the menu bar panel, as a click on the icon would.
 ///  - `HALCYON_DEBUG_REOPEN=1`: closes the main window like its close button, then opens it
 ///    again the way the menu bar, the Dock and Spotlight do. The window must come back whole.
-///    `=old` reopens it the way builds up to 0.2 did (ordering the closed window front), which
-///    left an empty window: kept so CI can show the difference.
 ///  - `HALCYON_DEBUG_HUD=1`: shows the widget overlay.
 @MainActor
 enum DebugHooks {
@@ -21,19 +19,12 @@ enum DebugHooks {
         if env["HALCYON_DEBUG_OPEN_PANEL"] == "1" {
             after(2) { openPanel() }
         }
-        if let mode = env["HALCYON_DEBUG_REOPEN"] {
+        if env["HALCYON_DEBUG_REOPEN"] == "1" {
             after(3) {
                 for window in NSApp.windows where AppDelegate.isMainWindow(window) && window.isVisible {
                     window.performClose(nil)
                 }
-                after(2) {
-                    if mode == "old" {
-                        NSApp.windows.first(where: AppDelegate.isMainWindow)?.makeKeyAndOrderFront(nil)
-                        NSApp.activate(ignoringOtherApps: true)
-                    } else {
-                        AppDelegate.showMainWindow()
-                    }
-                }
+                after(2) { AppDelegate.showMainWindow() }
             }
         }
         if env["HALCYON_DEBUG_HUD"] == "1" {
