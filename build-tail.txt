@@ -1,0 +1,52 @@
+==> Building Halcyon 0.1.1 (build 43) for: arm64
+Building for production...
+[0/15] Write sources
+[9/15] Write swift-version-7974D3F7F03D5E95.txt
+[10/19] Compiling CSMART smart.c
+[12/20] Compiling FanControlEngine Curve.swift
+[13/20] Compiling FanControlCore AppleSMC.swift
+[14/21] Compiling SystemMetrics CPUMonitor.swift
+[15/22] Compiling FanControlHelper HelperDaemon.swift
+[15/22] Write Objects.LinkFileList
+[16/22] Linking halcyon-helper
+[18/22] Compiling HUDKit GlobalHotKey.swift
+[19/23] Compiling HalcyonAudio AppVolumeTap.swift
+[20/23] Compiling HalcyonLink FramedConnection.swift
+/Users/runner/work/mac-fan-control/mac-fan-control/Sources/HalcyonLink/LinkDiscovery.swift:69:72: warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
+10 |     public static let serviceType = "_halcyonlink._tcp"
+11 | 
+12 |     public struct Found: Identifiable, Hashable {
+   |                   `- note: consider making struct 'Found' conform to the 'Sendable' protocol
+13 |         public let name: String
+14 |         /// Fingerprint of the PC's identity key from the TXT record, if advertised.
+   :
+67 |             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+68 |             DispatchQueue.main.async {
+69 |                 MainActor.assumeIsolated { LinkDiscovery.shared.update(list) }
+   |                                                                        `- warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
+70 |             }
+71 |         }
+
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+[21/23] Compiling Integrations ClaudeMonitor.swift
+[22/24] Compiling Halcyon ActivityView.swift
+[22/24] Write Objects.LinkFileList
+[23/24] Linking Halcyon
+Build complete! (37.74s)
+Non-fat file: /Users/runner/work/mac-fan-control/mac-fan-control/.build/arm64-apple-macosx/release/Halcyon is architecture: arm64
+Non-fat file: /Users/runner/work/mac-fan-control/mac-fan-control/.build/arm64-apple-macosx/release/halcyon-helper is architecture: arm64
+==> Assembling Halcyon.app
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app/Contents/Info.plist: OK
+==> Stripping debug symbols
+==> Ad-hoc signing
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app/Contents/Resources/halcyon-helper: replacing existing signature
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app: replacing existing signature
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app: valid on disk
+/Users/runner/work/mac-fan-control/mac-fan-control/build/Halcyon.app: satisfies its Designated Requirement
+==> Packaging
+created: /Users/runner/work/mac-fan-control/mac-fan-control/dist/Halcyon-0.1.1.dmg
+==> Done
+total 8984
+-rw-r--r--@ 1 runner  staff   2.4M Dec  7 11:36 Halcyon-0.1.1.dmg
+-rw-r--r--  1 runner  staff   2.0M Dec  7 11:36 Halcyon-0.1.1.zip
+-rw-r--r--  1 runner  staff   168B Dec  7 11:36 SHA256SUMS.txt

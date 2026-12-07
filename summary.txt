@@ -1,0 +1,4 @@
+status: success
+branch: rebrand-halcyon
+commit: 07b1bd443eb9d762e2e64ad6970b79832d3c58e4
+run: https://github.com/PetrBytes/mac-fan-control/actions/runs/47811564344
