@@ -5,9 +5,10 @@
 #
 # Launches build/Halcyon.app in demo mode with HALCYON_DEBUG_PERF=1, which plays a fixed
 # timeline (PerfScenario in Sources/Halcyon/DebugHooks.swift): idle, HUD shown, HUD toggled
-# every 0.1 s, idle, menu bar panel opened and closed every 0.3 s, idle. The first run records
+# every 0.25 s, idle, menu bar panel opened and closed every 0.3 s, idle. The first run records
 # the CPU time Halcyon, Control Center and the WindowServer use in each phase (cpu.txt). The
-# second run records a `sample` call graph of Halcyon in each busy phase (sample-*.txt).
+# second run records a `sample` call graph of Halcyon in each phase (sample-*.txt), with
+# Halcyon's own frames named from the unstripped build in .build.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -62,7 +63,7 @@ WS_PID=$(pgrep -x WindowServer | head -n 1)
 echo "ControlCenter pid ${CC_PID:-none}, WindowServer pid ${WS_PID:-none}" > "$OUT/processes.txt"
 
 # --- Run 1: CPU per phase -----------------------------------------------------------------
-NAMES=("idle" "hud shown" "hud toggled every 0.1 s" "idle after hud" "panel opened and closed every 0.3 s" "idle after panel")
+NAMES=("idle" "hud shown" "hud toggled every 0.25 s" "idle after hud" "panel opened and closed every 0.3 s" "idle after panel")
 STARTS=(4 11 20 32 40 52)
 ENDS=(10 20 30 40 50 60)
 
@@ -92,11 +93,47 @@ stop_app
 cat "$OUT/cpu.txt"
 
 # --- Run 2: where the time goes ---------------------------------------------------------
+# Each `sample` runs in the background: it spends a while naming frames after it stops
+# sampling, and waiting for that would push the next sample into a later phase.
+SAMPLERS=()
+sample_at() {   # sample_at START SECONDS NAME
+  at "$1"
+  sample "$APP_PID" "$2" -mayDie -file "$OUT/sample-$3.txt" >/dev/null 2>&1 &
+  SAMPLERS+=($!)
+}
 launch sample
-at 12; sample "$APP_PID" 6 -mayDie -file "$OUT/sample-hud-shown.txt" >/dev/null 2>&1
-at 21; sample "$APP_PID" 7 -mayDie -file "$OUT/sample-hud-toggling.txt" >/dev/null 2>&1
-at 32; sample "$APP_PID" 6 -mayDie -file "$OUT/sample-idle-after-hud.txt" >/dev/null 2>&1
-at 41; sample "$APP_PID" 7 -mayDie -file "$OUT/sample-panel-toggling.txt" >/dev/null 2>&1
-at 60
+sample_at 4 5 idle
+sample_at 12 6 hud-shown
+sample_at 21 7 hud-toggling
+sample_at 33 6 idle-after-hud
+sample_at 41 7 panel-toggling
+sample_at 53 6 idle-after-panel
+for pid in "${SAMPLERS[@]}"; do wait "$pid"; done
 stop_app
+
+# The app's binary is stripped; the one in .build still has its symbols at the same addresses.
+UNSTRIPPED=$(find .build -type f -path '*release/Halcyon' -perm -u+x 2>/dev/null | head -n 1)
+symbolize() {
+  local file=$1 load
+  [[ -f "$file" && -n "$UNSTRIPPED" ]] || return 0
+  load=$(grep -m 1 -oE '\(in Halcyon\)  load address 0x[0-9a-f]+' "$file" | awk '{ print $NF }')
+  [[ -n "$load" ]] || return 0
+  grep -oE '\(in Halcyon\)  load address 0x[0-9a-f]+ \+ 0x[0-9a-f]+  \[0x[0-9a-f]+\]' "$file" \
+    | grep -oE '0x[0-9a-f]+\]$' | tr -d ']' | sort -u > "$file.addrs"
+  [[ -s "$file.addrs" ]] || { rm -f "$file.addrs"; return 0; }
+  # One atos call per 200 addresses; it prints one line per address, in order.
+  xargs -n 200 atos -o "$UNSTRIPPED" -l "$load" < "$file.addrs" > "$file.syms" 2>/dev/null
+  paste -d '\t' "$file.addrs" "$file.syms" > "$file.map"
+  awk -F '\t' 'NR == FNR { map[$1] = $2; next }
+    {
+      if (match($0, /\?\?\?  \(in Halcyon\)  load address 0x[0-9a-f]+ \+ 0x[0-9a-f]+  \[0x[0-9a-f]+\]/)) {
+        seg = substr($0, RSTART, RLENGTH); addr = seg; sub(/.*\[/, "", addr); sub(/\]$/, "", addr)
+        if (addr in map && map[addr] != "") $0 = substr($0, 1, RSTART - 1) map[addr] "  [" addr "]" substr($0, RSTART + RLENGTH)
+      }
+      print
+    }' "$file.map" "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+  rm -f "$file.addrs" "$file.syms" "$file.map"
+}
+echo "unstripped binary: ${UNSTRIPPED:-not found}" >> "$OUT/processes.txt"
+for f in "$OUT"/sample-*.txt; do symbolize "$f"; done
 ls -la "$OUT"

@@ -74,7 +74,8 @@ enum DebugHooks {
 ///
 ///      0–10  idle: no window, panel or HUD
 ///     10–20  the HUD is shown
-///     20–30  the HUD is toggled every 0.1 s, as when its shortcut is pressed over and over
+///     20–30  the HUD is toggled every 0.25 s, as when its shortcut is pressed over and over
+///            (slow enough that each hide finishes fading out before the next show)
 ///     30–40  idle again
 ///     40–50  the menu bar panel is opened and closed every 0.3 s
 ///     50–60  idle again
@@ -89,7 +90,7 @@ enum PerfScenario {
             AppDelegate.updateActivationPolicy()
         }
         DebugHooks.after(10) { HUDController.shared.show() }
-        DebugHooks.after(20) { repeatEvery(0.1, for: 9.95) { HUDController.shared.toggle() } }
+        DebugHooks.after(20) { repeatEvery(0.25, for: 9.95) { HUDController.shared.toggle() } }
         DebugHooks.after(30) { HUDController.shared.hide() }
         DebugHooks.after(40) {
             repeatEvery(0.3, for: 9.95) {
