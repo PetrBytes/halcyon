@@ -1,0 +1,2 @@
+41:   |                                                                        `- warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
+30:/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:69:72: warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
