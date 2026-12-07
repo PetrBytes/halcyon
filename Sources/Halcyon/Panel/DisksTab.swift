@@ -210,7 +210,7 @@ struct DiskToolsModule: View {
         Task {
             // Unmounting blocks until the disk lets go, so it runs off the main thread.
             let failed = await Task.detached(priority: .userInitiated) { () -> [String] in
-                urls.compactMap { url in
+                urls.compactMap { url -> String? in
                     do {
                         try NSWorkspace.shared.unmountAndEjectDevice(at: url)
                         return nil

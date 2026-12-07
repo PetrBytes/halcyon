@@ -4,15 +4,15 @@ import SwiftUI
 
 /// Sidebar sections of the main window.
 enum PaneGroup: String, CaseIterable, Identifiable {
-    case fanControl, essentials, overlay, safety, app
+    case fanControl, monitoring, essentials, safety, app
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .fanControl: return "Fan Control"
+        case .monitoring: return "Monitoring"
         case .essentials: return "Essentials"
-        case .overlay: return "Overlay"
         case .safety: return "Profiles and Safety"
         case .app: return "Halcyon"
         }
@@ -22,8 +22,8 @@ enum PaneGroup: String, CaseIterable, Identifiable {
 /// Every page of the main window, fan pages and settings alike, in sidebar order.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case fans, curves, sensors
+    case activity, widgets
     case general, appearance, menuBar
-    case widgets
     case profiles, safety
     case updates, about
 
@@ -34,6 +34,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .fans: return "Fans"
         case .curves: return "Curves"
         case .sensors: return "Sensors"
+        case .activity: return "Activity"
         case .general: return "General"
         case .appearance: return "Appearance"
         case .menuBar: return "Menu Bar"
@@ -50,6 +51,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .fans: return "fanblades"
         case .curves: return "chart.xyaxis.line"
         case .sensors: return "thermometer.medium"
+        case .activity: return "list.bullet.rectangle"
         case .general: return "gearshape"
         case .appearance: return "paintpalette"
         case .menuBar: return "menubar.rectangle"
@@ -64,8 +66,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var group: PaneGroup {
         switch self {
         case .fans, .curves, .sensors: return .fanControl
+        case .activity, .widgets: return .monitoring
         case .general, .appearance, .menuBar: return .essentials
-        case .widgets: return .overlay
         case .profiles, .safety: return .safety
         case .updates, .about: return .app
         }
@@ -77,10 +79,11 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .fans: return ["fan", "speed", "rpm", "boost", "manual", "auto", "fixed"]
         case .curves: return ["curve", "graph", "hysteresis", "response", "smoothing", "mix"]
         case .sensors: return ["sensor", "temperature", "smc", "thermometer", "heat"]
+        case .activity: return ["activity", "task manager", "process", "app", "cpu", "memory", "ram", "quit", "force quit"]
         case .general: return ["login", "startup", "launch", "unit", "celsius", "fahrenheit", "interval", "shortcut", "keyboard", "window"]
         case .appearance: return ["theme", "dark", "light", "auto", "accent", "colour", "color", "mode", "midnight"]
         case .menuBar: return ["menu bar", "dock", "icon", "panel", "tabs", "rpm", "system", "disks"]
-        case .widgets: return ["overlay", "hud", "hotkey", "widget"]
+        case .widgets: return ["overlay", "hud", "hotkey", "widget", "sticky", "note"]
         case .profiles: return ["profile", "import", "export", "rename", "duplicate", "delete"]
         case .safety: return ["emergency", "alert", "notification", "overheat", "safety", "limit"]
         case .updates: return ["update", "version", "release", "download"]
@@ -104,7 +107,6 @@ struct MainWindow: View {
 
     @EnvironmentObject var model: AppModel
     @ObservedObject var nav: Navigator
-    @Environment(\.openWindow) private var openWindow
     @State private var search = ""
     @AppStorage("sidebar.collapsedGroups") private var collapsedGroups = ""
 
@@ -162,10 +164,7 @@ struct MainWindow: View {
         .themed(background: false)
         .frame(minWidth: 860, minHeight: 540)
         // Dock visibility is handled by AppDelegate.updateActivationPolicy (Settings › Menu Bar).
-        .onAppear {
-            let open = openWindow
-            AppDelegate.openMainWindowAction = { open(id: MainWindow.sceneID) }
-        }
+        .capturesOpenWindow()
     }
 
     @ViewBuilder private func page(_ pane: SettingsPane) -> some View {
@@ -173,6 +172,7 @@ struct MainWindow: View {
         case .fans: FansView()
         case .curves: CurvesView()
         case .sensors: SensorsView()
+        case .activity: ActivityView()
         case .general: GeneralPane()
         case .appearance: AppearancePane()
         case .menuBar: MenuBarPane()

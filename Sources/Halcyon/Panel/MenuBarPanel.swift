@@ -140,6 +140,7 @@ struct MenuBarPanel: View {
             model.popoverVisible = isActive
             if !isActive { AppIconCache.clear() }
         }
+        .capturesOpenWindow()
     }
 }
 

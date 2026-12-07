@@ -54,6 +54,14 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+      # Screenshots of the running app (demo mode), published in ci-results/<branch>/shots.
+      # Only for commits whose message contains [shots]: they add a few minutes of macOS time.
+      - name: UI screenshots
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[shots]')
+        continue-on-error: true
+        timeout-minutes: 10
+        run: ./scripts/ci-screenshots.sh
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -103,6 +111,7 @@ jobs:
             grep -nE "warning:" "$log" | sort -u -t: -k2 | head -n 200 > "$name-warnings.txt" || true
             tail -n 300 "$log" > "$name-tail.txt"
           done
+          if [ -d "$GITHUB_WORKSPACE/shots" ]; then cp -R "$GITHUB_WORKSPACE/shots" shots; fi
           git init -q
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

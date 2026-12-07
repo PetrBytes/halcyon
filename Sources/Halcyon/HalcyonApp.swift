@@ -3,8 +3,8 @@ import FanControlCore
 import SwiftUI
 
 /// App entry point. Two scenes:
-///  - a menu bar item (can be hidden in Settings) with a compact status popover,
-///  - the main window with the full fan / curve / sensor / settings UI.
+///  - a menu bar item (can be hidden in Settings) that opens the tabbed panel,
+///  - the main window: fan pages and every setting, in one searchable sidebar.
 @main
 struct HalcyonApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -22,13 +22,13 @@ struct HalcyonApp: App {
         }
         .defaultSize(width: 980, height: 640)
         .commands {
-            // ⌘, opens Settings, ⌘1–⌘4 jump between pages (View menu).
+            // ⌘, opens Settings, ⌘1–⌘3 jump to the fan pages (View menu).
             CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { AppDelegate.show(.settings) }.keyboardShortcut(",")
+                Button("Settings…") { AppDelegate.show(.general) }.keyboardShortcut(",")
             }
             CommandGroup(before: .sidebar) {
-                ForEach(Array(MainWindow.Page.allCases.enumerated()), id: \.element) { i, page in
-                    Button(page.rawValue) { AppDelegate.show(page) }
+                ForEach(Array(SettingsPane.shortcutPanes.enumerated()), id: \.element) { i, pane in
+                    Button(pane.title) { AppDelegate.show(pane) }
                         .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                 }
                 Divider()
@@ -41,7 +41,7 @@ struct HalcyonApp: App {
         }
 
         MenuBarExtra(isInserted: $showMenuBarIcon) {
-            MenuBarView()
+            MenuBarPanel(model: appDelegate.model)
                 .environmentObject(appDelegate.model)
                 .themed(background: false)
         } label: {
@@ -93,15 +93,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
         AppDelegate.updateActivationPolicy()
         ThemePreferences.apply()
-        // SwiftUI opens the main window at launch. Close it again if the user prefers
-        // to start in the menu bar only (e.g. when launched at login).
+        // SwiftUI opens the main window at launch. Hide it again if the user prefers to start
+        // in the menu bar only (e.g. when launched at login). Ordered out, not closed: a closed
+        // SwiftUI window can't be brought back by AppKit with its content intact.
         if !AppPreferences.showWindowAtLaunch {
             DispatchQueue.main.async {
-                for window in NSApp.windows where window.identifier?.rawValue.contains(MainWindow.sceneID) == true {
-                    window.close()
+                MainActor.assumeIsolated {
+                    for window in NSApp.windows where AppDelegate.isMainWindow(window) {
+                        window.orderOut(nil)
+                        AppDelegate.launchHiddenWindow = window
+                    }
+                    AppDelegate.updateActivationPolicy()
                 }
             }
         }
+        DebugHooks.run()
     }
 
     @MainActor
@@ -120,26 +126,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Set by the main window the first time it appears (SwiftUI's openWindow action), so the
-    /// window can be reopened even when no menu bar icon or Dock icon exists.
+    /// SwiftUI's openWindow action for the main window, set when the window or the menu bar
+    /// panel appears (see `capturesOpenWindow()`).
     @MainActor static var openMainWindowAction: (() -> Void)?
 
     /// Opens the main window on a given page.
     @MainActor
-    static func show(_ page: MainWindow.Page) {
-        shared?.nav.go(page)
+    static func show(_ pane: SettingsPane) {
+        shared?.nav.go(pane)
         showMainWindow()
     }
 
+    /// Brings the main window to the front, opening it again if it was closed.
+    ///
+    /// A window the user closed must come back through SwiftUI (`openWindow`): SwiftUI tears
+    /// down a closed window's content, so ordering the old NSWindow front again would show an
+    /// empty window with just its title bar and toolbar.
     @MainActor
     static func showMainWindow() {
-        if let w = NSApp.windows.first(where: isMainWindow) {
-            w.makeKeyAndOrderFront(nil)
-        } else {
-            openMainWindowAction?()
+        let windows = NSApp.windows.filter(isMainWindow)
+        if let open = windows.first(where: { $0.isVisible || $0.isMiniaturized }) {
+            if open.isMiniaturized { open.deminiaturize(nil) }
+            open.makeKeyAndOrderFront(nil)
+        } else if let hidden = launchHiddenWindow, windows.contains(hidden) {
+            // Hidden at launch, never closed: its content is intact.
+            launchHiddenWindow = nil
+            hidden.makeKeyAndOrderFront(nil)
+        } else if let reopen = openMainWindowAction {
+            reopen()
+        } else if let any = windows.first {
+            any.makeKeyAndOrderFront(nil)
         }
         NSApp.activate(ignoringOtherApps: true)
     }
+
+    /// The main window when it was hidden at launch ("Show this window when Halcyon starts" off).
+    @MainActor static weak var launchHiddenWindow: NSWindow?
 
     static func isMainWindow(_ w: NSWindow) -> Bool {
         w.identifier?.rawValue.contains(MainWindow.sceneID) == true
@@ -164,6 +186,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
         }
     }
+}
+
+/// Hands SwiftUI's openWindow action to `AppDelegate.showMainWindow`, which runs outside any
+/// view (menu commands, the Dock, Spotlight, widgets). Both the window and the menu bar panel
+/// pass it on, so it is there even when the window was hidden before it ever appeared.
+private struct OpenWindowCapture: ViewModifier {
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        content.onAppear {
+            let open = openWindow
+            AppDelegate.openMainWindowAction = { open(id: MainWindow.sceneID) }
+        }
+    }
+}
+
+extension View {
+    func capturesOpenWindow() -> some View { modifier(OpenWindowCapture()) }
 }
 
 /// Small UserDefaults-backed preferences that are about the app, not about fan profiles.
