@@ -17,6 +17,8 @@ enum HUDSetup {
         for n in 1...StickyNote.count { registry.register(StickyNote.kind(n)) }
         registry.register(IntegrationWidgets.all)   // Claude, Dev Tasks, Downloads, …
         registry.register(RemotePCWidget.self)       // the paired Windows PC (Halcyon Link)
+        registry.register(NetworkWidget.self)
+        registry.register(PowerWidget.self)
         registry.register(ClipboardWidget.self)
         registry.register(FocusWidget.self)
     }

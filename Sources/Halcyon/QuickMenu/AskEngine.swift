@@ -43,7 +43,7 @@ enum AskEngine: String, CaseIterable, Identifiable {
         }
     }
 
-    var placeholder: String {
+    @MainActor var placeholder: String {
         switch self {
         case .claude, .chatGPT, .claudeCode: return "Ask \(title)…"
         case .shortcut: return QuickMenu.askShortcut.isEmpty ? "Pick a Shortcut in Settings" : "Ask \(QuickMenu.askShortcut)…"
@@ -76,7 +76,7 @@ enum AskEngine: String, CaseIterable, Identifiable {
     }
 
     /// Runs Claude Code or the chosen Shortcut and returns what it printed.
-    func run(_ text: String) async -> Result<String, Failure> {
+    @MainActor func run(_ text: String) async -> Result<String, Failure> {
         switch self {
         case .claudeCode:
             let home = FileManager.default.homeDirectoryForCurrentUser.path
