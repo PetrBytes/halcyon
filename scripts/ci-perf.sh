@@ -5,7 +5,8 @@
 #
 # Launches build/Halcyon.app in demo mode with HALCYON_DEBUG_PERF=1, which plays a fixed
 # timeline (PerfScenario in Sources/Halcyon/DebugHooks.swift): idle, HUD shown, HUD toggled
-# every 0.25 s, idle, menu bar panel opened and closed every 0.3 s, idle. The first run records
+# every 0.25 s, idle, menu bar panel opened and closed every 0.3 s, idle, the main window in
+# front with its stars twinkling, then still, and idle once more. The first run records
 # the CPU time Halcyon, Control Center and the WindowServer use in each phase (cpu.txt), and
 # the app logs what is on screen at the end of each (app-cpu.log). Then each phase is played
 # again in a launch of its own for a `sample` call graph (sample-*.txt), with Halcyon's own
@@ -64,9 +65,10 @@ WS_PID=$(pgrep -x WindowServer | head -n 1)
 echo "ControlCenter pid ${CC_PID:-none}, WindowServer pid ${WS_PID:-none}" > "$OUT/processes.txt"
 
 # --- Run 1: CPU per phase -----------------------------------------------------------------
-NAMES=("idle" "hud shown" "hud toggled every 0.25 s" "idle after hud" "panel opened and closed every 0.3 s" "idle after panel")
-STARTS=(4 11 20 32 40 52)
-ENDS=(10 20 30 40 50 60)
+NAMES=("idle" "hud shown" "hud toggled every 0.25 s" "idle after hud" "panel opened and closed every 0.3 s" "idle after panel"
+       "main window, stars twinkling" "main window, stars still" "idle after window")
+STARTS=(4 11 20 32 40 52 62 72 82)
+ENDS=(10 20 30 40 50 60 70 80 90)
 
 launch cpu
 {
@@ -96,7 +98,8 @@ cat "$OUT/cpu.txt"
 # --- Run 2: where the time goes ---------------------------------------------------------
 # One launch per phase (PerfScenario.single), sampled 6 s from its start time. `sample` takes
 # a while to name frames after it stops; with a launch of its own, no phase runs late.
-PHASES=("idle 4" "hud-shown 4" "hud-toggling 4" "idle-after-hud 7" "panel-toggling 4" "idle-after-panel 7")
+PHASES=("idle 4" "hud-shown 4" "hud-toggling 4" "idle-after-hud 7" "panel-toggling 4" "idle-after-panel 7"
+        "window 4" "window-still 4")
 for entry in "${PHASES[@]}"; do
   read -r name start <<<"$entry"
   launch "sample-$name" "$name"

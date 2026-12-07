@@ -105,10 +105,12 @@ struct GeneralPane: View {
 
 struct AppearancePane: View {
     @AppStorage(ThemePreferences.appearanceKey) private var appearance = AppAppearance.system.rawValue
-    @AppStorage(ThemePreferences.themeKey) private var themeID = "system"
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
+    @AppStorage(StarfieldPreferences.twinkleKey) private var twinkle = true
 
     var body: some View {
-        let forcedDark = AppTheme.named(themeID).forcesDark
+        let theme = AppTheme.named(themeID)
+        let forcedDark = theme.forcesDark
         SettingsPage(title: "Appearance", subtitle: "Changes Halcyon's own window and panel, not the rest of your Mac.") {
             SettingsCard(title: "Mode") {
                 HStack(spacing: 14) {
@@ -120,12 +122,19 @@ struct AppearancePane: View {
                 }
                 .disabled(forcedDark)
                 if forcedDark {
-                    RowNote(text: "The Midnight theme is always dark.", symbol: "moon.fill").padding(.leading, -42)
+                    RowNote(text: "The \(theme.name) theme is always dark.", symbol: "moon.fill").padding(.leading, -42)
                         .padding(.top, 8)
                 }
             }
-            SettingsCard(title: "Theme", footer: "A theme sets the accent colour used for highlights, meters and charts.") {
+            SettingsCard(title: "Theme", footer: "A theme sets the accent colour used for highlights, meters and charts. Halcyon is the app's own look: a night sky, kingfisher blues and an orange for the main action.") {
                 ThemePicker()
+            }
+            if theme.branded {
+                SettingsCard(footer: "The stars twinkle only while Halcyon's window is in front, and never with Reduce Motion on. Off, they stay still.") {
+                    SettingsRow(symbol: "sparkles", title: "Twinkling stars") {
+                        RowSwitch(title: "Twinkling stars", isOn: $twinkle)
+                    }
+                }
             }
         }
     }

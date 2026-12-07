@@ -91,20 +91,21 @@ enum DebugHooks {
 ///     30–40  idle again
 ///     40–50  the menu bar panel is opened and closed every 0.3 s
 ///     50–60  idle again
+///     60–70  the main window is in front, its stars twinkling
+///     70–80  the same with "Twinkling stars" off
+///     80–90  idle again, the window closed
 ///
 /// With `HALCYON_DEBUG_PERF_PHASE` set to one phase (`idle`, `hud-shown`, `hud-toggling`,
-/// `idle-after-hud`, `panel-toggling`, `idle-after-panel`) it plays just that one, so the
-/// script can take a call graph of each phase in a launch of its own (see `single(_:)`).
+/// `idle-after-hud`, `panel-toggling`, `idle-after-panel`, `window`, `window-still`) it plays
+/// just that one, so the script can take a call graph of each phase in a launch of its own
+/// (see `single(_:)`).
 @MainActor
 enum PerfScenario {
     private static var repeating: Timer?
 
     static func run() {
-        // The main window would cost something of its own; the phases are about the HUD and panel.
-        DebugHooks.after(1) {
-            for window in NSApp.windows where AppDelegate.isMainWindow(window) { window.orderOut(nil) }
-            AppDelegate.updateActivationPolicy()
-        }
+        // The main window costs something of its own: hidden until its own phase.
+        DebugHooks.after(1) { hideWindow() }
         if let phase = ProcessInfo.processInfo.environment["HALCYON_DEBUG_PERF_PHASE"], !phase.isEmpty {
             single(phase)
             return
@@ -115,9 +116,13 @@ enum PerfScenario {
         at(40) { repeatEvery(0.3) { DebugHooks.openPanel() } }
         at(50) { stopRepeating() }
         closePanelIfOpen(at: 50.3)
+        at(60) { showWindow() }
+        at(70) { UserDefaults.standard.set(false, forKey: StarfieldPreferences.twinkleKey) }
+        at(80) { hideWindow() }
         // What should be on screen at the end of each phase, and what the app thinks is.
         for (seconds, phase) in [(2.0, "launched"), (9.5, "idle"), (19.5, "hud shown"), (31.0, "hud toggled"),
-                                 (39.5, "idle after hud"), (52.0, "panel toggled"), (58.0, "idle after panel")] {
+                                 (39.5, "idle after hud"), (52.0, "panel toggled"), (58.0, "idle after panel"),
+                                 (69.5, "window"), (79.5, "window, stars still"), (88.0, "idle after window")] {
             at(seconds) { report(phase) }
         }
     }
@@ -139,6 +144,11 @@ enum PerfScenario {
             at(1.5) { repeatEvery(0.3) { DebugHooks.openPanel() } }
             at(3.6) { stopRepeating() }
             closePanelIfOpen(at: 3.9)
+        case "window":
+            at(2) { showWindow() }
+        case "window-still":
+            UserDefaults.standard.set(false, forKey: StarfieldPreferences.twinkleKey)
+            at(2) { showWindow() }
         default:
             break   // "idle"
         }
@@ -147,6 +157,17 @@ enum PerfScenario {
 
     private static func at(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {
         DebugHooks.after(seconds, work)
+    }
+
+    /// The main window in front and key, as when it is opened from the menu bar.
+    private static func showWindow() {
+        AppDelegate.showMainWindow()
+        DebugHooks.after(0.3) { AppDelegate.updateActivationPolicy() }
+    }
+
+    private static func hideWindow() {
+        for window in NSApp.windows where AppDelegate.isMainWindow(window) { window.orderOut(nil) }
+        AppDelegate.updateActivationPolicy()
     }
 
     /// Clicks the menu bar icon again if the clicks left the panel open, and checks once more a

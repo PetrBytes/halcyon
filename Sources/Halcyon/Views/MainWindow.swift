@@ -1,5 +1,6 @@
 import AppKit
 import FanControlCore
+import HUDKit
 import SwiftUI
 
 /// Sidebar sections of the main window.
@@ -88,7 +89,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .sensors: return ["sensor", "temperature", "smc", "thermometer", "heat"]
         case .activity: return ["activity", "task manager", "process", "app", "cpu", "memory", "ram", "quit", "force quit"]
         case .general: return ["login", "startup", "launch", "unit", "celsius", "fahrenheit", "interval", "shortcut", "keyboard", "window"]
-        case .appearance: return ["theme", "dark", "light", "auto", "accent", "colour", "color", "mode", "midnight"]
+        case .appearance: return ["theme", "dark", "light", "auto", "accent", "colour", "color", "mode", "midnight", "halcyon", "stars", "twinkle"]
         case .menuBar: return ["menu bar", "dock", "icon", "panel", "tabs", "rpm", "system", "disks"]
         case .widgets: return ["overlay", "hud", "hotkey", "widget", "sticky", "note"]
         case .keepAwake: return ["awake", "sleep", "caffeinate", "caffeine", "insomnia", "display", "screen", "timer", "battery"]
@@ -110,7 +111,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     static let shortcutPanes: [SettingsPane] = [.fans, .curves, .sensors]
 }
 
-/// The main window: a searchable, grouped sidebar on the left, the selected page on the right.
+/// The main window: a searchable, grouped sidebar on the left (the app's name and a live status
+/// card on top, quick actions at the bottom), the selected page on the right.
 struct MainWindow: View {
     static let sceneID = "main"
 
@@ -123,11 +125,11 @@ struct MainWindow: View {
 
     var body: some View {
         NavigationSplitView {
-            // The footer sits below the list, not over it: rows scrolled under a see-through
+            // The actions sit below the list, not over it: rows scrolled under a see-through
             // footer showed through it.
             VStack(spacing: 0) {
                 sidebarList
-                SidebarFooter().padding(10)
+                SidebarQuickActions(nav: nav).padding(10)
             }
             .searchable(text: $search, placement: .sidebar, prompt: "Search settings")
             .onSubmit(of: .search) {
@@ -141,6 +143,7 @@ struct MainWindow: View {
                 // frame as the click, which is what makes the sidebar feel instant.
                 page(nav.pane)
                     .navigationTitle(nav.pane.title)
+                    .environment(\.pageSymbol, nav.pane.symbol)
             }
             // minHeight 0: the window decides the page's height. Without it, the page's own
             // minimum (worked out for a zero-width page, where wrapped text is very tall) could
@@ -181,6 +184,12 @@ struct MainWindow: View {
     private var sidebarList: some View {
         List(selection: Binding<SettingsPane?>(get: { nav.pane }, set: { if let p = $0 { nav.go(p) } })) {
             let panes = matchingPanes
+            if search.isEmpty {
+                Section {
+                    SidebarIdentity()
+                    SidebarStatusCard()
+                }
+            }
             ForEach(PaneGroup.allCases) { group in
                 let members = panes.filter { $0.group == group }
                 if !members.isEmpty {
@@ -341,26 +350,141 @@ struct UpdateBanner: View {
     }
 }
 
-/// Bottom of the sidebar: CPU temperature and helper status at a glance.
-struct SidebarFooter: View {
+// MARK: - Sidebar
+
+/// Top of the sidebar: the app icon, name and version, like the account row at the top of
+/// System Settings.
+struct SidebarIdentity: View {
+    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Halcyon").font(.system(size: 17, weight: .bold, design: .rounded))
+                Text(version.isEmpty ? "Fans and system" : "Version \(version)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Under it, a live status card: the CPU's temperature, the fans, and who is driving them.
+struct SidebarStatusCard: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let hot = model.sensor(id: "virtual.cpu.max")?.celsius {
-                HStack(spacing: 6) {
-                    Image(systemName: "thermometer.medium").foregroundStyle(temperatureColor(hot))
-                    Text("CPU \(Format.temp(hot))").monospacedDigit()
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                let cpu = model.sensor(id: "virtual.cpu.max")?.celsius
+                Text(Format.temp(cpu))
+                    .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(cpu.map(temperatureColor) ?? Color.secondary)
+                Text("CPU").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                stateTag
             }
             HStack(spacing: 6) {
-                Circle().fill(model.canControlFans ? Color.green : Color.orange).frame(width: 7, height: 7)
+                Image(systemName: "fanblades").foregroundStyle(.secondary)
+                Text(fansLine).monospacedDigit()
+            }
+            .font(.caption)
+            HStack(spacing: 6) {
+                Circle().fill(model.isMock || model.canControlFans ? Color.green : Color.orange).frame(width: 7, height: 7)
                 Text(model.isMock ? "Demo mode" : model.canControlFans ? "Helper connected" : "Helper not installed")
             }
+            .font(.caption).foregroundStyle(.secondary)
         }
-        .font(.caption).foregroundStyle(.secondary)
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous).fill(Theme.hoverFill))
+        .padding(12)
+        .background(CardSurface(cornerRadius: 12))
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var stateTag: some View {
+        if model.emergencyActive {
+            Tag(text: "Emergency", tint: .red)
+        } else if model.boostActive {
+            Tag(text: "Boost", tint: Brand.ember)
+        } else if model.fans.contains(where: \.isManual) {
+            Tag(text: "Your curves", tint: .accentColor)
+        } else {
+            Tag(text: "Auto", tint: .secondary)
+        }
+    }
+
+    private var fansLine: String {
+        guard let fastest = model.fans.map(\.currentRPM).max() else { return "No fans found" }
+        let count = model.fans.count
+        return "\(count) fan\(count == 1 ? "" : "s") · " + (fastest < 1 ? "stopped" : Format.rpm(fastest))
+    }
+}
+
+/// Bottom of the sidebar: what people reach for most, one click each.
+struct SidebarQuickActions: View {
+    @EnvironmentObject var model: AppModel
+    let nav: Navigator
+
+    var body: some View {
+        HStack(spacing: 8) {
+            SidebarActionButton(title: model.boostActive ? "Stop" : "Boost", symbol: "wind",
+                                isOn: model.boostActive, warm: true) { model.toggleBoost() }
+                .disabled(!model.canControlFans && !model.boostActive)
+                .help("Every fan at full speed until you stop it (⇧⌘B).")
+            SidebarActionButton(title: "Awake", symbol: "sun.max", isOn: KeepAwake.shared.isActive) {
+                KeepAwake.shared.toggle()
+            }
+            .help("Keep Awake: stop the Mac from sleeping on its own.")
+            SidebarActionButton(title: "Widgets", symbol: "square.grid.2x2", isOn: HUDController.shared.isVisible) {
+                if HUDStore.shared.settings.isEnabled { HUDController.shared.toggle() } else { nav.go(.widgets) }
+            }
+            .help("Show or hide the floating widgets.")
+        }
+    }
+}
+
+/// A square button with a symbol over a short label; filled while its feature is on.
+struct SidebarActionButton: View {
+    let title: String
+    let symbol: String
+    let isOn: Bool
+    var warm = false
+    let action: () -> Void
+    @Environment(\.branded) private var branded
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .symbolVariant(isOn ? .fill : .none)
+                Text(title).font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(isOn ? Color.white : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isOn ? Color.white.opacity(0.22) : Theme.border, lineWidth: isOn ? 0.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { h in withAnimation(Theme.hoverAnimation) { hovering = h && enabled } }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private var fill: AnyShapeStyle {
+        if isOn {
+            if branded { return warm ? AnyShapeStyle(Brand.emberGradient) : AnyShapeStyle(Brand.wingGradient) }
+            return AnyShapeStyle(warm ? Color.orange : Color.accentColor)
+        }
+        return AnyShapeStyle(hovering ? Theme.hoverFill.opacity(1.8) : Theme.hoverFill)
     }
 }

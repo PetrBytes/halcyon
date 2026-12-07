@@ -116,6 +116,7 @@ struct PanelModule<Content: View, Accessory: View>: View {
     var symbol: String?
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
+    @Environment(\.branded) private var branded
 
     init(_ title: String, symbol: String? = nil,
          @ViewBuilder content: () -> Content,
@@ -140,8 +141,14 @@ struct PanelModule<Content: View, Accessory: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panelModuleFill))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+        .background {
+            if branded {
+                CardSurface(cornerRadius: 14)
+            } else {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panelModuleFill)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+            }
+        }
     }
 }
 

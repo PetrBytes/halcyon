@@ -35,6 +35,23 @@ On quit the app calls `setAllAuto()`.
 - App preferences (show window at launch, RPM in menu bar): `UserDefaults`.
 - Open at login uses `SMAppService.mainApp` (macOS 13+).
 
+## The look
+
+The default theme, Halcyon, takes its colours from the kingfisher in the app icon (`Brand` in
+`Views/Brand.swift`): a night-blue backdrop with stars, the wing blues for selection, meters
+and icon chips, and the bird's orange for the one call to action on a page (buttons styled
+`.prominentPremium`). The other themes in Settings › Appearance keep the system look with an
+accent colour of their own.
+
+- `Backdrop` draws the night sky behind the main window, the Remote PC and mixer windows and,
+  without twinkling, the menu bar panel. Each star is a small Core Animation layer. The few
+  that twinkle are animated by the render server at about ten frames a second, and only while
+  their window is the key window and on screen with Reduce Motion off. "Twinkling stars" in
+  Settings › Appearance turns it off.
+- `CardSurface` is every card's fill and edge, `IconChip` the icon of each page header,
+  `HeroState` the welcome on an empty page (no curves yet, no PC paired).
+- A view that looks different under the Halcyon theme reads `@Environment(\.branded)`.
+
 ## Trying the UI without hardware
 
 Run with `--mock` or `HALCYON_MOCK=1` to use `MockFanService`:

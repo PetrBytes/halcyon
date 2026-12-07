@@ -85,6 +85,7 @@ struct WidgetsSettingsPane: View {
             }
         }
         .formStyle(.grouped)
+        .seeThroughUnderBrand()
         .navigationTitle("Widgets")
         .onAppear {
             if let focus = Self.focusedWidget { expanded = focus }
