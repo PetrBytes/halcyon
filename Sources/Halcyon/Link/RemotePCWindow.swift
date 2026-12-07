@@ -242,7 +242,7 @@ private struct GaugeCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            Sparkline(values: history, maxValue: 1, tint: tint)
+            PCSparkline(values: history, maxValue: 1, tint: tint)
         }
         .card()
     }
@@ -260,7 +260,7 @@ private struct NetworkCard: View {
                 rate("Upload", stats?.netTx, symbol: "arrow.up", tint: .pink)
                 Spacer()
             }
-            Sparkline(values: history.netRx.values, second: history.netTx.values, tint: .blue, secondTint: .pink, height: 70)
+            PCSparkline(values: history.netRx.values, second: history.netTx.values, tint: .blue, secondTint: .pink, height: 70)
         }
         .card()
     }
@@ -278,7 +278,7 @@ private struct CoresCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle(title: "Cores", symbol: "square.grid.3x3", trailing: "\(cores.count) threads")
-            CoreGrid(cores: cores)
+            PCCoreGrid(cores: cores)
         }
         .card()
     }

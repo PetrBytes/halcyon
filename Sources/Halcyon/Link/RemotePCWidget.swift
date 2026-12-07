@@ -83,7 +83,7 @@ struct RemotePCWidgetView: View {
                 }
             }
             if features.contains("graphs") {
-                Sparkline(values: history, maxValue: 1, tint: tint, height: 22)
+                PCSparkline(values: history, maxValue: 1, tint: tint, height: 22)
             } else {
                 MeterBar(fraction: value ?? 0, tint: tint)
             }

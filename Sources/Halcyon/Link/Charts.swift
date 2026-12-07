@@ -32,7 +32,7 @@ struct RingGauge: View {
 
 /// Filled line chart of recent values (oldest first), drawn in one Canvas pass.
 /// A second series (e.g. upload under download) can be overlaid.
-struct Sparkline: View {
+struct PCSparkline: View {
     let values: [Double]
     var second: [Double]?
     var maxValue: Double?
@@ -73,7 +73,7 @@ struct Sparkline: View {
 }
 
 /// Per-core load as a grid of small bars.
-struct CoreGrid: View {
+struct PCCoreGrid: View {
     let cores: [Double]
 
     var body: some View {
