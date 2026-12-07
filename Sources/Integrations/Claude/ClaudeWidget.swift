@@ -71,22 +71,38 @@ private struct ClaudeWidgetView: View {
                            message: "Connect Claude Code to see your 5-hour and weekly limits here.",
                            actionTitle: "Connect Claude Code") { monitor.connectClaudeCode() }
         } else {
-            Text("Plan limits appear after Claude Code's next reply.")
+            Text("Plan limits update when Claude Code next replies on this Mac. Use in the cloud or on other computers doesn't reach it.")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                .lineLimit(3)
         }
     }
 
     private func today(_ usage: ClaudeUsageSnapshot, _ showCost: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(IntegrationFormat.tokens(usage.today.tokens.total))
-                .font(.system(size: 22, weight: .semibold)).monospacedDigit()
-            Text("tokens today").foregroundStyle(.secondary)
-            Spacer(minLength: 4)
-            if showCost {
-                Text(IntegrationFormat.cost(usage.today.cost)).fontWeight(.semibold).monospacedDigit()
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(IntegrationFormat.tokens(usage.today.tokens.total))
+                    .font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                Text("tokens today on this Mac").foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                if showCost {
+                    Text(IntegrationFormat.cost(usage.today.cost)).fontWeight(.semibold).monospacedDigit()
+                }
+            }
+            // With nothing today, say when Claude Code last ran here, so a quiet day doesn't
+            // look like a widget that stopped updating.
+            if usage.today.tokens.total == 0, let last = usage.sessions.map(\.lastActivity).max() {
+                Text("Last used here \(Self.relative.localizedString(for: last, relativeTo: Date())). Cloud sessions and other computers aren't counted.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
         }
     }
+
+    private static let relative: RelativeDateTimeFormatter = {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return f
+    }()
 
     private func totals(_ usage: ClaudeUsageSnapshot, _ showCost: Bool) -> some View {
         HStack(spacing: 6) {
