@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppDelegate.shared = self
         Updater.cleanUpCaches()   // old update downloads, HTTP cache: nothing there is needed
         model.start()
+        HUDSetup.start(model: model)
         // Update check now (if due) and then once a day while running.
         model.updater.checkIfDue()
         updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in
