@@ -3,12 +3,26 @@ import SwiftUI
 
 /// The PC's mixer, controlled from the Mac: SteelSeries Sonar channels and ChatMix when
 /// Sonar is running, then each output device with the apps playing on it.
+///
+/// This mirrors the mixer in Halcyon Link on the PC and nothing else. Windows is the source
+/// of truth: while linked, changes flow both ways at once; without a link the PC carries on
+/// alone, and whatever it has when the link returns is what shows here. The Mac's own
+/// per-app mixer (`MixerPanel`) is a different thing and never syncs with the PC.
 struct PCMixerView: View {
     let link: LinkSession
+
+    private var pcName: String { link.info?.host ?? link.activePC?.name ?? "your PC" }
 
     var body: some View {
         if let audio = link.audio {
             VStack(alignment: .leading, spacing: Theme.spacing) {
+                Label {
+                    Text("This is \(pcName)’s mixer, live from Windows. What you change here changes on the PC, and what changes on the PC shows up here. This Mac’s own sound is separate: Window › Mac Sound Mixer.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
+                }
                 if let sonar = audio.sonar, !sonar.channels.isEmpty {
                     SonarCard(link: link, sonar: sonar)
                 }
@@ -21,8 +35,15 @@ struct PCMixerView: View {
             .frame(maxWidth: .infinity)
         } else {
             VStack(spacing: 10) {
-                ProgressView()
-                Text("Loading the PC's mixer…").foregroundStyle(.secondary)
+                if link.phase == .connected {
+                    ProgressView()
+                    Text("Loading the PC's mixer…").foregroundStyle(.secondary)
+                } else {
+                    Image(systemName: "wifi.slash").font(.title2).foregroundStyle(.secondary)
+                    Text("Not connected to \(pcName)").font(.headline)
+                    Text("The PC's mixer keeps working by itself. When the link is back, this shows whatever Windows has.")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 240)
         }

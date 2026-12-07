@@ -25,10 +25,8 @@ public final class LinkSession {
     public enum Pairing: Equatable, Sendable {
         case none
         case connecting(String)
-        /// Both screens show `code`; waiting for the person to compare and confirm.
-        case confirm(code: String, pcName: String)
-        /// Confirmed on the Mac; waiting for "Allow" on the PC.
-        case waitingForPC(code: String, pcName: String)
+        /// Showing the 12-digit `code` for the person to type into Halcyon Link on the PC.
+        case showCode(code: String, pcName: String)
         case done(String)
         case failed(String)
     }
@@ -53,14 +51,19 @@ public final class LinkSession {
     @ObservationIgnored private var link: ActiveLink?
     @ObservationIgnored private var runGeneration = 0
     @ObservationIgnored private var sentSubscription: Subscription?
-    @ObservationIgnored private var pairEvents: AsyncStream<PairEvent>.Continuation?
+    @ObservationIgnored private var pairConnection: FramedConnection?
+    @ObservationIgnored private var pairAttempt = 0
     @ObservationIgnored private var pendingSets: [String: SetCommand] = [:]
     @ObservationIgnored private var flushScheduled = false
     @ObservationIgnored private var localEdits: [String: Date] = [:]
+    @ObservationIgnored private var settleScheduled = false
+    /// The mixer exactly as the PC last reported it. Windows is the source of truth: `audio`
+    /// only differs from this for a moment, while a slider is being dragged here.
+    @ObservationIgnored private var pcAudio: PCAudio?
+    /// App icons arrive once per session and connection; later updates leave them out.
+    @ObservationIgnored private var sessionIcons: [String: String] = [:]
     @ObservationIgnored private var loadedPCs = false
     private let keys = LinkKeyStore.shared
-
-    private enum PairEvent { case userConfirmed, userCancelled, pcConfirmed, pcCancelled(String?), failed(Error) }
 
     /// One live session: its connection and cipher. Replaced wholesale on reconnect, so a
     /// session that is winding down can never touch the next one's state.
@@ -162,6 +165,7 @@ public final class LinkSession {
         link?.connection.close()
         link = nil
         sentSubscription = nil
+        forgetMixerState()
     }
 
     // MARK: Connection loop
@@ -240,6 +244,9 @@ public final class LinkSession {
             if link === session {
                 link = nil
                 sentSubscription = nil
+                // Without a link the PC's mixer carries on by itself, and whatever it has
+                // when the link returns is what counts. Never show or resend stale values.
+                forgetMixerState()
             }
         }
         try await conn.open()
@@ -250,17 +257,21 @@ public final class LinkSession {
         let macStatic = identity.publicKeyData
         let macEphemeral = ephemeral.publicKey.x963Representation
         try await conn.send(Wire.encode(Hello(id: macStatic.base64EncodedString(),
-                                              e: macEphemeral.base64EncodedString(), name: Self.macName)))
+                                              e: macEphemeral.base64EncodedString())))
 
         let reply = try await conn.receive(timeout: 8)
         switch try Wire.type(of: reply) {
         case "hello": break
         case "error":
-            let e = try Wire.decode(Bare.self, reply)
-            if e.code == "unknown-device" {
+            // Nothing is authenticated yet, so only the fixed codes are believed, never free text.
+            switch try Wire.decode(Bare.self, reply).code {
+            case "unknown-device":
                 throw LinkError.rejected("\(pc.name) doesn't know this Mac any more. Forget it here and pair again.")
+            case "version":
+                throw LinkError.rejected("\(pc.name) runs a different version of Halcyon Link. Update both apps.")
+            default:
+                throw LinkError.rejected("\(pc.name) refused the connection.")
             }
-            throw LinkError.rejected(e.message ?? "\(pc.name) refused the connection.")
         default: throw LinkError.badFrame
         }
         let hello = try Wire.decode(Hello.self, reply)
@@ -333,6 +344,18 @@ public final class LinkSession {
             if list != processes { processes = list }
         case "audio":
             var a = try Wire.decode(PCAudio.self, frame)
+            for i in a.sessions.indices {
+                if let icon = a.sessions[i].icon {
+                    sessionIcons[a.sessions[i].id] = icon
+                } else {
+                    a.sessions[i].icon = sessionIcons[a.sessions[i].id]
+                }
+            }
+            if sessionIcons.count > 128 {
+                let live = Set(a.sessions.map(\.id))
+                sessionIcons = sessionIcons.filter { live.contains($0.key) }
+            }
+            pcAudio = a
             keepLocalEdits(&a, now: now)
             if a != audio { audio = a }
         case "levels":
@@ -373,6 +396,35 @@ public final class LinkSession {
             if localEdits["chatmix:"] != nil { sonar.chatMix = oldSonar.chatMix }
             a.sonar = sonar
         }
+    }
+
+    /// Once a drag here has ended, show what the PC really has. Its report may have arrived
+    /// while the slider was still held, and Windows wins any disagreement.
+    private func settleMixer() {
+        settleScheduled = false
+        let now = Date()
+        localEdits = localEdits.filter { now.timeIntervalSince($0.value) < 0.8 }
+        if !localEdits.isEmpty { scheduleSettle() }
+        guard var a = pcAudio else { return }
+        keepLocalEdits(&a, now: now)
+        if a != audio { audio = a }
+    }
+
+    private func scheduleSettle() {
+        guard !settleScheduled else { return }
+        settleScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
+            MainActor.assumeIsolated { LinkSession.shared.settleMixer() }
+        }
+    }
+
+    private func forgetMixerState() {
+        audio = nil
+        levels = nil
+        pcAudio = nil
+        sessionIcons.removeAll()
+        pendingSets.removeAll()
+        localEdits.removeAll()
     }
 
     // MARK: Outgoing
@@ -456,7 +508,9 @@ public final class LinkSession {
 
     /// Slider drags fire many changes; send at most ~25 a second per control, always the latest.
     private func queue(_ command: SetCommand, key: String, editKey: String? = nil) {
+        guard link?.cipher != nil else { return }   // no link: the PC is on its own, nothing is queued
         localEdits[editKey ?? key] = Date()
+        scheduleSettle()
         pendingSets[key] = command
         guard !flushScheduled else { return }
         flushScheduled = true
@@ -479,22 +533,23 @@ public final class LinkSession {
     /// Pairs with a PC found on the network (or typed in). The PC must have its
     /// "Pair a Mac" window open.
     public func pair(endpoint: NWEndpoint, displayName: String) {
-        pairTask?.cancel()
-        pairTask = Task { await self.runPairing(endpoint: endpoint, displayName: displayName) }
-    }
-
-    /// The person compared the codes: true = they match.
-    public func confirmPairing(_ matches: Bool) {
-        pairEvents?.yield(matches ? .userConfirmed : .userCancelled)
+        cancelPairing()
+        let attempt = pairAttempt
+        pairTask = Task { await self.runPairing(endpoint: endpoint, displayName: displayName, attempt: attempt) }
     }
 
     public func cancelPairing() {
-        if pairEvents != nil {
-            pairEvents?.yield(.userCancelled)
-        } else {
-            pairTask?.cancel()
-            pairing = .none
+        pairAttempt += 1   // whatever the running attempt still does is ignored from here on
+        pairTask?.cancel()
+        pairTask = nil
+        if let conn = pairConnection {
+            pairConnection = nil
+            Task {
+                try? await conn.send(Wire.encode(Bare(t: "pair-cancel", code: "cancelled")))
+                conn.close()
+            }
         }
+        pairing = .none
     }
 
     public func dismissPairingResult() {
@@ -502,104 +557,122 @@ public final class LinkSession {
         if case .failed = pairing { pairing = .none }
     }
 
-    private func runPairing(endpoint: NWEndpoint, displayName: String) async {
+    /// The Mac's half of pairing (docs/PC_LINK.md). Nothing is trusted or stored until the PC
+    /// has proven that the person typed this Mac's code into it.
+    private func runPairing(endpoint: NWEndpoint, displayName: String, attempt: Int) async {
+        func current() -> Bool { attempt == pairAttempt }
         pairing = .connecting(displayName)
         let conn = FramedConnection(endpoint: endpoint)
-        defer { conn.close() }
+        pairConnection = conn
+        defer {
+            conn.close()
+            if pairConnection === conn { pairConnection = nil }
+        }
         do {
             try await conn.open()
             let identity = try keys.identity()
             let macKey = identity.publicKeyData
             try await conn.send(Wire.encode(PairHello(id: macKey.base64EncodedString(), name: Self.macName)))
 
+            // The PC commits to its nonce before it sees ours, so neither side can steer the code.
             let first = try await conn.receive(timeout: 10)
-            if try Wire.type(of: first) == "error" {
-                let e = try Wire.decode(Bare.self, first)
-                throw LinkError.rejected(e.message ?? "\(displayName) isn't accepting new Macs. Click “Pair a Mac” in Halcyon Link on the PC, then try again.")
-            }
+            guard try Wire.type(of: first) == "pair-commit" else { throw Self.refusal(first, pcName: displayName) }
             let commit = try Wire.decode(PairCommit.self, first)
             let pcKey = try Wire.base64(commit.id, expect: 65)
-            _ = try P256.KeyAgreement.PublicKey(x963Representation: pcKey)   // reject junk keys early
+            _ = try P256.KeyAgreement.PublicKey(x963Representation: pcKey)   // must be a real point on the curve
             let commitment = try Wire.base64(commit.c, expect: 32)
+            let pcName = Self.cleanName(commit.name, fallback: displayName)
 
             let macNonce = LinkCrypto.random(16)
             try await conn.send(Wire.encode(PairNonce(n: macNonce.base64EncodedString())))
-            let reveal = try Wire.decode(PairNonce.self, try await conn.receive(timeout: 10))
-            let pcNonce = try Wire.base64(reveal.n, expect: 16)
+            let second = try await conn.receive(timeout: 10)
+            guard try Wire.type(of: second) == "pair-nonce" else { throw Self.refusal(second, pcName: pcName) }
+            let pcNonce = try Wire.base64(try Wire.decode(PairNonce.self, second).n, expect: 16)
             guard LinkCrypto.equal(LinkCrypto.commitment(nonce: pcNonce, pcKey: pcKey, macKey: macKey), commitment) else {
                 throw LinkError.protocolError("The PC's pairing answer didn't check out, so pairing stopped. Try again.")
             }
-            let code = LinkCrypto.pairingCode(macKey: macKey, pcKey: pcKey, macNonce: macNonce, pcNonce: pcNonce)
-            let pcName = String(commit.name.prefix(64))
-            pairing = .confirm(code: code, pcName: pcName)
 
-            // Wait for both people-facing confirmations: here and on the PC.
-            let (events, continuation) = AsyncStream<PairEvent>.makeStream()
-            pairEvents = continuation
-            let reader = Task.detached {
-                do {
-                    while true {
-                        let frame = try await conn.receive(timeout: 180)
-                        switch try Wire.type(of: frame) {
-                        case "pair-confirm": continuation.yield(.pcConfirmed)
-                        case "pair-cancel", "error":
-                            continuation.yield(.pcCancelled((try? Wire.decode(Bare.self, frame))?.message))
-                            return
-                        default: continue
-                        }
-                    }
-                } catch {
-                    continuation.yield(.failed(error))
-                }
-            }
-            defer {
-                reader.cancel()
-                pairEvents = nil
-                continuation.finish()
-            }
-            var macConfirmed = false, pcConfirmed = false
-            for await event in events {
-                switch event {
-                case .userConfirmed:
-                    macConfirmed = true
-                    try await conn.send(Wire.encode(Bare(t: "pair-confirm")))
-                    if !pcConfirmed { pairing = .waitingForPC(code: code, pcName: pcName) }
-                case .userCancelled:
-                    try? await conn.send(Wire.encode(Bare(t: "pair-cancel")))
-                    throw CancellationError()
-                case .pcConfirmed:
-                    pcConfirmed = true
-                case let .pcCancelled(message):
-                    throw LinkError.rejected(message ?? "Pairing was declined on \(pcName).")
-                case let .failed(error):
-                    throw error
-                }
-                if macConfirmed && pcConfirmed { break }
-            }
-            guard macConfirmed && pcConfirmed else { throw CancellationError() }
+            // The code: 6 digits both sides computed (they only agree when nobody sits in
+            // between) and 6 secret digits that never touch the network.
+            let transcript = LinkCrypto.pairingTranscript(macKey: macKey, pcKey: pcKey, macNonce: macNonce, pcNonce: pcNonce)
+            let secret = LinkCrypto.pairingSecret()
+            guard current() else { return }
+            pairing = .showCode(code: LinkCrypto.pairingCheck(transcript) + secret, pcName: pcName)
 
+            // The PC proves the person typed our code there.
+            let third = try await conn.receive(timeout: 150)
+            guard try Wire.type(of: third) == "pair-confirm" else { throw Self.refusal(third, pcName: pcName) }
+            let proof = try Wire.base64(try Wire.decode(PairConfirm.self, third).m, expect: 32)
+            guard LinkCrypto.equal(proof, LinkCrypto.pairingConfirm(transcript: transcript, side: .pc, secret: secret)) else {
+                try? await conn.send(Wire.encode(Bare(t: "pair-cancel", code: "wrong-code")))
+                throw LinkError.rejected("The code typed on \(pcName) didn't match, so pairing stopped. Try again.")
+            }
+            guard current() else { return }
+
+            // Trust the PC, then prove ourselves so that it trusts this Mac.
             let address = conn.remoteHostPort
             let pc = PairedPC(publicKey: pcKey, name: pcName, lastHost: address?.0, lastPort: address?.1, pairedAt: Date())
             try keys.savePC(pc)
+            do {
+                let mine = LinkCrypto.pairingConfirm(transcript: transcript, side: .mac, secret: secret)
+                try await conn.send(Wire.encode(PairConfirm(m: mine.base64EncodedString())))
+            } catch {
+                try? keys.forgetPC(pc.fingerprint)
+                throw error
+            }
             UserDefaults.standard.set(pc.fingerprint, forKey: "link.activePC")
             loadedPCs = true
             reloadPCs()
             clearState()
             pairing = .done(pcName)
             restart()
-        } catch is CancellationError {
-            pairing = .none
         } catch {
+            guard current() else { return }   // cancelled here; the screen has already moved on
             pairing = .failed((error as? LinkError)?.description ?? error.localizedDescription)
         }
+    }
+
+    /// Why the PC stopped pairing. Only the fixed codes are believed: free text from a peer
+    /// that hasn't been authenticated is never shown.
+    private static func refusal(_ frame: Data, pcName: String) -> LinkError {
+        guard let bare = try? Wire.decode(Bare.self, frame), bare.t == "error" || bare.t == "pair-cancel" else {
+            return .badFrame
+        }
+        switch bare.code {
+        case "not-pairing":
+            return .rejected("\(pcName) isn't accepting new Macs right now. Open Halcyon Link on the PC, choose “Pair a Mac”, then try again.")
+        case "busy":
+            return .rejected("\(pcName) is in the middle of pairing with another device. Try again in a moment.")
+        case "version":
+            return .rejected("\(pcName) runs a different version of Halcyon Link. Update both apps.")
+        case "wrong-code":
+            return .rejected("The code typed on \(pcName) didn't match, so pairing stopped. Try again.")
+        case "timeout":
+            return .rejected("The code wasn't typed on \(pcName) in time. Try again.")
+        case "cancelled":
+            return .rejected("Pairing was cancelled on \(pcName).")
+        default:
+            return .rejected("\(pcName) stopped pairing. Try again.")
+        }
+    }
+
+    /// A peer-supplied name made safe to show: one line, no control characters, 64 at most.
+    nonisolated static func cleanName(_ raw: String, fallback: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for scalar in raw.unicodeScalars {
+            if CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar) { continue }
+            scalars.append(scalar)
+            if scalars.count >= 64 { break }
+        }
+        let name = String(scalars).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? fallback : name
     }
 
     private func clearState() {
         info = nil
         stats = nil
         processes = []
-        audio = nil
-        levels = nil
+        forgetMixerState()
         latency = nil
         history = PCHistory()
     }

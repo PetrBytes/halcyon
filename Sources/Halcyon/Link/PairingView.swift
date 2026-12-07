@@ -2,8 +2,8 @@ import HalcyonLink
 import Network
 import SwiftUI
 
-/// Setup for the PC link: find Halcyon Link PCs on the network, pair by comparing a code on
-/// both screens, and manage (revoke) paired PCs.
+/// Setup for the PC link: find Halcyon Link PCs on the network, pair by typing this Mac's
+/// one-time code into the PC, and manage (revoke) paired PCs.
 struct PairingView: View {
     var onDone: () -> Void = {}
     @State private var manualHost = ""
@@ -19,8 +19,7 @@ struct PairingView: View {
                 switch link.pairing {
                 case .none: finder
                 case let .connecting(name): progress("Contacting \(name)…")
-                case let .confirm(code, pcName): codeCheck(code: code, pcName: pcName, waiting: false)
-                case let .waitingForPC(code, pcName): codeCheck(code: code, pcName: pcName, waiting: true)
+                case let .showCode(code, pcName): codeCard(code: code, pcName: pcName)
                 case let .done(name): success(name)
                 case let .failed(message): failure(message)
                 }
@@ -96,8 +95,8 @@ struct PairingView: View {
     private var steps: some View {
         VStack(alignment: .leading, spacing: 6) {
             step(1, "Install and open Halcyon Link on your PC.")
-            step(2, "In its tray menu, choose “Pair a Mac”.")
-            step(3, "Click Pair next to your PC below, then check that both screens show the same code.")
+            step(2, "Click its tray icon and choose “Pair a Mac”.")
+            step(3, "Click Pair next to your PC below, then type the code this Mac shows into the PC.")
         }
         .padding(.bottom, 4)
     }
@@ -120,37 +119,42 @@ struct PairingView: View {
         .card()
     }
 
-    private func codeCheck(code: String, pcName: String, waiting: Bool) -> some View {
+    private func codeCard(code: String, pcName: String) -> some View {
         VStack(spacing: 14) {
-            Text("Does \(pcName) show this code?").font(.headline)
-            HStack(spacing: 8) {
-                ForEach(Array(code.enumerated()), id: \.offset) { i, digit in
-                    Text(String(digit))
-                        .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
-                        .frame(width: 44, height: 56)
+            Text("Type this code into Halcyon Link on \(pcName)").font(.headline)
+            HStack(spacing: 12) {
+                ForEach(Array(Self.groups(of: code).enumerated()), id: \.offset) { _, group in
+                    Text(group)
+                        .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
+                        .tracking(3)
+                        .padding(.horizontal, 14)
+                        .frame(height: 56)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.hoverFill))
-                        .padding(.leading, i == 3 ? 10 : 0)
                 }
             }
-            if waiting {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Now click Allow on \(pcName).").foregroundStyle(.secondary)
-                }
-                Button("Cancel") { link.cancelPairing() }
-            } else {
-                Text("Only continue if the codes match. A different code means something else is answering, so cancel.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                HStack {
-                    Button("Cancel") { link.confirmPairing(false) }
-                    Button("The Codes Match") { link.confirmPairing(true) }
-                        .buttonStyle(.prominentPremium)
-                        .keyboardShortcut(.defaultAction)
-                }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Pairing code \(Self.groups(of: code).joined(separator: " "))")
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Waiting for the code to be typed on the PC…").foregroundStyle(.secondary)
             }
+            Text("Both computers check the code, so nothing else on your network can slip in between. It works once and expires after two minutes.")
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Cancel") { link.cancelPairing() }
         }
         .frame(maxWidth: .infinity)
         .card(padding: 22)
+    }
+
+    /// "901965357716" → ["9019", "6535", "7716"]
+    static func groups(of code: String) -> [String] {
+        var groups: [String] = []
+        var rest = Substring(code)
+        while !rest.isEmpty {
+            groups.append(String(rest.prefix(4)))
+            rest = rest.dropFirst(4)
+        }
+        return groups
     }
 
     private func success(_ name: String) -> some View {
@@ -207,7 +211,7 @@ struct PairingView: View {
 
     private var securityNote: some View {
         Label {
-            Text("End-to-end encrypted (P-256 key exchange, AES-256-GCM). Pairing needs you at both screens, so nobody else on the network can pair, read or change anything. Halcyon Link can only report stats and change volumes: it can't run programs or read files.")
+            Text("End-to-end encrypted (P-256 key exchange, AES-256-GCM). Pairing needs a one-time code typed at the PC, so nobody else on the network can pair, read or change anything. Halcyon Link can only report stats and change volumes: it can't run programs or read files.")
                 .font(.caption).foregroundStyle(.secondary)
         } icon: {
             Image(systemName: "lock.shield").foregroundStyle(.green)

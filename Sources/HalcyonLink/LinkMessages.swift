@@ -15,7 +15,6 @@ struct Hello: Codable {
     var id: String
     /// Ephemeral public key for this session (base64 X9.63).
     var e: String
-    var name: String?
 }
 
 struct PairHello: Codable {
@@ -38,6 +37,15 @@ struct PairNonce: Codable {
     var n: String
 }
 
+/// Sent by the PC once the person typed the code there, then by the Mac in return.
+struct PairConfirm: Codable {
+    var t = "pair-confirm"
+    /// HMAC-SHA256(key: pairing transcript, label ‖ secret digits), base64.
+    var m: String
+}
+
+/// Just the type, and the reason on `error` and `pair-cancel`. `message` is never shown:
+/// before the session is authenticated the Mac only trusts the fixed `code` values.
 struct Bare: Codable {
     var t: String
     var code: String?

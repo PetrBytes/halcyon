@@ -5,11 +5,12 @@ import Foundation
 //
 //  - Each side has a long-term P-256 identity key. The Mac's private key never leaves the
 //    Keychain (or the Secure Enclave where the Mac allows it).
-//  - Pairing is numeric comparison with a commitment, like Bluetooth: both screens show the
-//    same 6-digit code only if nobody is in the middle, and the PC commits to its nonce
-//    before it sees the Mac's, so an attacker can't grind for a matching code. There is no
-//    PIN to brute-force offline. The PC only accepts pairing while its pairing window is open,
-//    and both people-facing sides must confirm.
+//  - Pairing is a commit-then-reveal exchange (as Bluetooth does) that gives both sides the
+//    same 6 digits only if nobody is in the middle, plus 6 secret digits the Mac makes up.
+//    The Mac shows all 12; the person types them into the PC. The PC checks the first half
+//    itself and proves it knows the second half, and the Mac proves the same back, so there
+//    is no "Allow" button to click by mistake and nothing to brute-force offline. The PC only
+//    pairs while its pairing window is open. docs/PC_LINK.md has the whole protocol.
 //  - Every session does a fresh ephemeral ECDH mixed with both identity keys (ee, es, se),
 //    so it is authenticated both ways and past traffic stays safe if a key leaks later.
 //  - After the handshake every frame is AES-256-GCM with a per-direction key and a counter
@@ -19,6 +20,8 @@ import Foundation
 public enum LinkCrypto {
     public static let protocolVersion = 1
     static let pairLabel = Data("halcyon-pair".utf8)
+    static let pairPCLabel = Data("halcyon-pair-pc".utf8)
+    static let pairMacLabel = Data("halcyon-pair-mac".utf8)
     static let sessionLabel = Data("halcyon-link-v1".utf8)
     static let keysInfo = Data("halcyon-link-v1 keys".utf8)
 
@@ -38,11 +41,32 @@ public enum LinkCrypto {
         Data(HMAC<SHA256>.authenticationCode(for: pcKey + macKey, using: SymmetricKey(data: nonce)))
     }
 
-    /// The 6-digit code both screens show while pairing.
-    public static func pairingCode(macKey: Data, pcKey: Data, macNonce: Data, pcNonce: Data) -> String {
-        let digest = Array(SHA256.hash(data: pairLabel + macKey + pcKey + macNonce + pcNonce))
-        let value = UInt32(digest[0]) << 24 | UInt32(digest[1]) << 16 | UInt32(digest[2]) << 8 | UInt32(digest[3])
+    /// What pairing binds together: SHA-256("halcyon-pair" ‖ PKmac ‖ PKpc ‖ Na ‖ Nb).
+    public static func pairingTranscript(macKey: Data, pcKey: Data, macNonce: Data, pcNonce: Data) -> Data {
+        Data(SHA256.hash(data: pairLabel + macKey + pcKey + macNonce + pcNonce))
+    }
+
+    /// The public half of the pairing code: 6 digits both sides work out from the transcript.
+    /// They only agree when both sides saw the same keys and nonces.
+    public static func pairingCheck(_ transcript: Data) -> String {
+        let d = Array(transcript.prefix(4))
+        guard d.count == 4 else { return "000000" }
+        let value = UInt32(d[0]) << 24 | UInt32(d[1]) << 16 | UInt32(d[2]) << 8 | UInt32(d[3])
         return String(format: "%06u", value % 1_000_000)
+    }
+
+    /// The secret half: 6 random digits that only travel by eye and keyboard.
+    public static func pairingSecret() -> String {
+        var g = SystemRandomNumberGenerator()
+        return String(format: "%06u", UInt32.random(in: 0..<1_000_000, using: &g))
+    }
+
+    public enum PairingSide: Sendable { case pc, mac }
+
+    /// Proof that a side knows the secret half: HMAC-SHA256(key: transcript, label ‖ secret).
+    public static func pairingConfirm(transcript: Data, side: PairingSide, secret: String) -> Data {
+        let label = side == .pc ? pairPCLabel : pairMacLabel
+        return Data(HMAC<SHA256>.authenticationCode(for: label + Data(secret.utf8), using: SymmetricKey(data: transcript)))
     }
 
     /// Session keys from the three ECDH results (ee, es, se) and the transcript.
@@ -121,7 +145,11 @@ public struct FrameCipher {
     public mutating func seal(_ plaintext: Data) throws -> Data {
         let box = try AES.GCM.seal(plaintext, using: sendKey, nonce: Self.nonce(sendCounter))
         sendCounter += 1
-        return box.ciphertext + box.tag
+        // A fresh buffer: `box.ciphertext` is a slice whose indices don't start at zero.
+        var frame = Data(capacity: plaintext.count + Self.tagSize)
+        frame.append(box.ciphertext)
+        frame.append(box.tag)
+        return frame
     }
 
     public mutating func open(_ frame: Data) throws -> Data {

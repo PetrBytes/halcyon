@@ -2,8 +2,9 @@ import CryptoKit
 import XCTest
 @testable import HalcyonLink
 
-/// Known-answer vectors, generated independently with Python's `cryptography` package
-/// (docs/PC_LINK_VECTORS.md has the same values for the Windows side).
+/// Known-answer vectors from docs/PC_LINK.md, generated independently by
+/// windows/tools/link_reference.py (Python `cryptography`). The Windows app's tests pin the
+/// same values, so the two implementations can't drift apart unnoticed.
 private enum Vector {
     static let mac_static_priv = "b24ce8dc08d469385b0dcd19793eda537f1e736f26826162ede66c3144440e2c"
     static let mac_ephemeral_priv = "d72b91157c47ee8a30186c05ac1c6e085b22e7de37f6c305ce19ccdafb4ef899"
@@ -27,8 +28,13 @@ private enum Vector {
     static let pair_mac_nonce = "000102030405060708090a0b0c0d0e0f"
     static let pair_pc_nonce = "101112131415161718191a1b1c1d1e1f"
     static let pair_commitment = "1758ef7b2c23e65e3ecbed32d01e4fecf5285409ca318d2dca671c0da2afadf1"
-    static let pair_code = "901965"
+    static let pair_transcript = "cc9ded4df461183bb7712ce8ed9122c024a35a7e4d1c34cad7f8b6352a4887d0"
+    static let pair_check = "901965"
+    static let pair_secret = "357716"
+    static let pair_confirm_pc = "720f75bd116f5060daeb46f98c43e17b30c31b86dcee9a2aaf4174f72072c01f"
+    static let pair_confirm_mac = "8a45d10fc25f3af436cefcb983c576a24aabf5f52bdf5b15c0f93ac5ea5b0940"
     static let pc_fingerprint = "9eb747f6"
+    static let mac_fingerprint = "c2159f05"
 }
 
 private extension Data {
@@ -101,8 +107,9 @@ final class LinkCryptoTests: XCTestCase {
         var reorder = pc
         XCTAssertThrowsError(try reorder.open(f1))
         // Tampered: one flipped bit fails.
+        XCTAssertEqual(f0.startIndex, 0, "sealed frames must be ordinary zero-based Data")
         var tampered = f0
-        tampered[3] ^= 0x01
+        tampered[tampered.startIndex + 3] ^= 0x01
         var t = pc
         XCTAssertThrowsError(try t.open(tampered))
         // In order works, and a replay of frame 0 then fails.
@@ -116,18 +123,48 @@ final class LinkCryptoTests: XCTestCase {
         XCTAssertThrowsError(try mac.open(Data([1, 2, 3])), "shorter than a tag")
     }
 
-    func testPairingCodeCommitmentAndFingerprint() throws {
+    func testPairingMatchesVectors() throws {
         let macKey = Data(hex: Vector.mac_static_pub), pcKey = Data(hex: Vector.pc_static_pub)
         let na = Data(hex: Vector.pair_mac_nonce), nb = Data(hex: Vector.pair_pc_nonce)
         XCTAssertEqual(LinkCrypto.commitment(nonce: nb, pcKey: pcKey, macKey: macKey).hex, Vector.pair_commitment)
-        XCTAssertEqual(LinkCrypto.pairingCode(macKey: macKey, pcKey: pcKey, macNonce: na, pcNonce: nb), Vector.pair_code)
+        let t = LinkCrypto.pairingTranscript(macKey: macKey, pcKey: pcKey, macNonce: na, pcNonce: nb)
+        XCTAssertEqual(t.hex, Vector.pair_transcript)
+        XCTAssertEqual(LinkCrypto.pairingCheck(t), Vector.pair_check)
+        XCTAssertEqual(LinkCrypto.pairingConfirm(transcript: t, side: .pc, secret: Vector.pair_secret).hex, Vector.pair_confirm_pc)
+        XCTAssertEqual(LinkCrypto.pairingConfirm(transcript: t, side: .mac, secret: Vector.pair_secret).hex, Vector.pair_confirm_mac)
         XCTAssertEqual(LinkCrypto.fingerprint(pcKey), Vector.pc_fingerprint)
-        // A different nonce gives a different code (with overwhelming probability).
-        XCTAssertNotEqual(LinkCrypto.pairingCode(macKey: macKey, pcKey: pcKey, macNonce: na, pcNonce: na), Vector.pair_code)
-        XCTAssertEqual(LinkCrypto.pairingCode(macKey: macKey, pcKey: pcKey, macNonce: na, pcNonce: nb).count, 6)
+        XCTAssertEqual(LinkCrypto.fingerprint(macKey), Vector.mac_fingerprint)
+    }
+
+    func testPairingProofsDependOnEverything() throws {
+        let macKey = Data(hex: Vector.mac_static_pub), pcKey = Data(hex: Vector.pc_static_pub)
+        let na = Data(hex: Vector.pair_mac_nonce), nb = Data(hex: Vector.pair_pc_nonce)
+        let t = LinkCrypto.pairingTranscript(macKey: macKey, pcKey: pcKey, macNonce: na, pcNonce: nb)
+        // Someone in the middle swaps a key or a nonce: the transcript, and so the proofs, change.
+        let other = LinkCrypto.pairingTranscript(macKey: macKey, pcKey: Data(hex: Vector.pc_ephemeral_pub), macNonce: na, pcNonce: nb)
+        XCTAssertNotEqual(other, t)
+        XCTAssertNotEqual(LinkCrypto.pairingTranscript(macKey: macKey, pcKey: pcKey, macNonce: na, pcNonce: na), t)
+        XCTAssertNotEqual(LinkCrypto.pairingConfirm(transcript: other, side: .pc, secret: Vector.pair_secret).hex, Vector.pair_confirm_pc)
+        // A wrong secret doesn't verify, and one side's proof can't be replayed as the other's.
+        XCTAssertNotEqual(LinkCrypto.pairingConfirm(transcript: t, side: .pc, secret: "357717").hex, Vector.pair_confirm_pc)
+        XCTAssertNotEqual(Vector.pair_confirm_pc, Vector.pair_confirm_mac)
+
+        XCTAssertEqual(LinkCrypto.pairingCheck(t).count, 6)
+        for _ in 0..<200 {
+            let secret = LinkCrypto.pairingSecret()
+            XCTAssertEqual(secret.count, 6)
+            XCTAssertTrue(secret.allSatisfy { $0.isASCII && $0.isNumber })
+        }
         XCTAssertTrue(LinkCrypto.equal(Data([1, 2]), Data([1, 2])))
         XCTAssertFalse(LinkCrypto.equal(Data([1, 2]), Data([1, 3])))
         XCTAssertFalse(LinkCrypto.equal(Data([1, 2]), Data([1, 2, 3])))
+    }
+
+    func testPeerNamesAreMadeSafeToShow() {
+        XCTAssertEqual(LinkSession.cleanName("DESKTOP-ABC", fallback: "PC"), "DESKTOP-ABC")
+        XCTAssertEqual(LinkSession.cleanName("  Gaming\nPC\u{7}\t ", fallback: "PC"), "GamingPC")
+        XCTAssertEqual(LinkSession.cleanName("\n\r", fallback: "PC"), "PC")
+        XCTAssertEqual(LinkSession.cleanName(String(repeating: "x", count: 500), fallback: "PC").count, 64)
     }
 }
 
@@ -188,6 +225,22 @@ final class WireTests: XCTestCase {
         XCTAssertThrowsError(try Wire.decode(PCAudio.self, Data(#"{"t":"audio","devices":"oops"}"#.utf8)))
         XCTAssertThrowsError(try Wire.base64("AAAA", expect: 65), "wrong key length")
         XCTAssertThrowsError(try Wire.base64("%%%"))
+    }
+
+    func testPairingMessagesMatchTheSpec() throws {
+        let confirm = try JSONSerialization.jsonObject(with: Wire.encode(PairConfirm(m: "AAAA"))) as? [String: Any]
+        XCTAssertEqual(confirm?["t"] as? String, "pair-confirm")
+        XCTAssertEqual(confirm?["m"] as? String, "AAAA")
+        XCTAssertEqual(try Wire.decode(PairConfirm.self, Data(#"{"t":"pair-confirm","m":"QUJD","extra":1}"#.utf8)).m, "QUJD")
+        XCTAssertThrowsError(try Wire.decode(PairConfirm.self, Data(#"{"t":"pair-confirm"}"#.utf8)), "a confirm without its proof is malformed")
+
+        // The session hello carries the two keys and the version, and nothing else.
+        let hello = try JSONSerialization.jsonObject(with: Wire.encode(Hello(id: "a", e: "b"))) as? [String: Any]
+        XCTAssertEqual(Set((hello ?? [:]).keys), Set(["t", "v", "id", "e"]))
+        XCTAssertEqual(hello?["v"] as? Int, 1)
+
+        let cancel = try Wire.decode(Bare.self, Data(#"{"t":"pair-cancel","code":"wrong-code"}"#.utf8))
+        XCTAssertEqual(cancel.code, "wrong-code")
     }
 
     func testAudioAndCommandsRoundTrip() throws {

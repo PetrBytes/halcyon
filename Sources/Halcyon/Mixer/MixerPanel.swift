@@ -1,8 +1,9 @@
 import HalcyonAudio
 import SwiftUI
 
-/// The Mac's volume mixer: output device, master volume and a row per app.
+/// The Mac's own volume mixer: output device, master volume and a row per app.
 /// Self-contained, so it can sit in the menu bar panel's Sound tab or in its own window.
+/// It only ever touches this Mac's sound; the PC's mixer is `PCMixerView` in the Remote PC window.
 struct MixerPanel: View {
     var showsHeader = true
     private var mixer: AudioMixer { .shared }
@@ -11,7 +12,7 @@ struct MixerPanel: View {
         VStack(alignment: .leading, spacing: 10) {
             if showsHeader {
                 HStack {
-                    Text("Sound").font(.system(size: 15, weight: .semibold, design: .rounded))
+                    Text("This Mac’s Sound").font(.system(size: 15, weight: .semibold, design: .rounded))
                     Spacer()
                     OutputPicker(mixer: mixer)
                 }
@@ -136,7 +137,7 @@ struct Notice: View {
     }
 }
 
-/// The mixer in its own small window (Window › Sound Mixer, ⌥⌘M).
+/// The mixer in its own small window (Window › Mac Sound Mixer, ⌥⌘M).
 struct MixerWindow: View {
     static let sceneID = "mixer"
 

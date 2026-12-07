@@ -26,7 +26,7 @@ struct LinkCommands: Commands {
         CommandGroup(before: .windowList) {
             Button("Remote PC") { WindowRouter.open(RemotePCWindow.sceneID) }
                 .keyboardShortcut("p", modifiers: [.command, .option])
-            Button("Sound Mixer") { WindowRouter.open(MixerWindow.sceneID) }
+            Button("Mac Sound Mixer") { WindowRouter.open(MixerWindow.sceneID) }
                 .keyboardShortcut("m", modifiers: [.command, .option])
             Divider()
         }

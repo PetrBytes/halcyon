@@ -48,7 +48,7 @@ struct HalcyonApp: App {
         .defaultSize(width: 1040, height: 720)
         .commands { LinkCommands() }
 
-        Window("Sound Mixer", id: MixerWindow.sceneID) {
+        Window("Mac Sound Mixer", id: MixerWindow.sceneID) {
             MixerWindow()
         }
         .defaultSize(width: 380, height: 480)
