@@ -24,8 +24,11 @@ import SwiftUI
 //     WidgetRegistry.shared.register(ClockWidget.self)
 //
 // Performance rules: the HUD builds a widget's view only while it is on screen and throws the
-// view away when the HUD hides, so a data source tied to the view's lifetime (for example
-// `.task { await SomeMonitor.shared.demand() }`) costs nothing while the HUD is hidden.
+// view away two seconds after the HUD hides (so quick toggles reuse it), so a data source tied
+// to the view's lifetime (for example `.task { await SomeMonitor.shared.demand() }`) costs
+// nothing while the HUD is hidden. Don't animate values that change every second: an implicit
+// animation redraws the panel at the display's refresh rate (see `HUDMeter`). Draw icons from
+// `NSWorkspace` through `NSImage.bitmap(points:)`.
 
 /// One switchable part of a widget, shown as a toggle in the app's Widgets settings.
 public struct WidgetFeature: Identifiable, Hashable, Sendable {

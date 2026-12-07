@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 import SystemMetrics
 import UniformTypeIdentifiers
@@ -356,27 +357,20 @@ struct PanelOptionsMenu<Content: View>: View {
 
 // MARK: - App icons
 
-/// Icons for the process list, cached per app and dropped when the panel closes.
+/// App icons for process lists (the menu bar panel, the HUD, the Activity page), cached per app.
 @MainActor
 enum AppIconCache {
+    /// Icons are drawn once into 16 pt bitmaps (see `NSImage.bitmap(points:)`): a few KB each,
+    /// so they are kept while the app runs, up to a few hundred.
     private static var icons: [String: NSImage] = [:]
-    private static var executableIcon: NSImage?
+    private static let executableIcon = NSWorkspace.shared.icon(for: .unixExecutable).bitmap(points: 16)
 
     static func icon(for bundle: URL?) -> NSImage {
-        guard let bundle else {
-            if let cached = executableIcon { return cached }
-            let generic = NSWorkspace.shared.icon(for: .unixExecutable)
-            executableIcon = generic
-            return generic
-        }
+        guard let bundle else { return executableIcon }
         if let cached = icons[bundle.path] { return cached }
-        let image = NSWorkspace.shared.icon(forFile: bundle.path)
+        if icons.count >= 300 { icons.removeAll() }
+        let image = NSWorkspace.shared.icon(forFile: bundle.path).bitmap(points: 16)
         icons[bundle.path] = image
         return image
-    }
-
-    static func clear() {
-        icons.removeAll()
-        executableIcon = nil
     }
 }

@@ -11,10 +11,23 @@ import HUDKit
 ///  - `HALCYON_DEBUG_HUD=1`: shows the widget overlay.
 ///  - `HALCYON_DEBUG_OPEN_WINDOW=<scene id>`: opens another window, e.g. `remote-pc` or `mixer`.
 ///  - `HALCYON_DEBUG_PERF=1`: plays `PerfScenario`'s timeline of HUD and panel use, which
-///    scripts/ci-perf.sh measures.
+///    scripts/ci-perf.sh measures, and writes what is on screen to the log (`log(_:)`).
 @MainActor
 enum DebugHooks {
+    /// Writes `log(_:)` lines to stderr, which the CI scripts keep.
+    static let logging = ProcessInfo.processInfo.environment["HALCYON_DEBUG_PERF"] == "1"
+    private static let launchedAt = ProcessInfo.processInfo.systemUptime
+
+    /// One line in the app's log, stamped with seconds since launch, when a debug scenario is
+    /// on. Costs nothing otherwise: the message isn't even built.
+    static func log(_ message: @autoclosure () -> String) {
+        guard logging else { return }
+        let seconds = String(format: "%6.2f", ProcessInfo.processInfo.systemUptime - launchedAt)
+        FileHandle.standardError.write(Data("[\(seconds) s] \(message())\n".utf8))
+    }
+
     static func run() {
+        _ = launchedAt
         let env = ProcessInfo.processInfo.environment
         if env["HALCYON_DEBUG_ACTIVATE"] == "1" {
             after(1) { NSApp.activate(ignoringOtherApps: true) }
@@ -99,9 +112,29 @@ enum PerfScenario {
             }
         }
         DebugHooks.after(50.2) {
-            // Each click opens or closes the panel: an odd count left it open.
-            if panelClicks % 2 == 1 { DebugHooks.openPanel() }
+            // Close the panel if the clicks left it open.
+            DebugHooks.log("panel clicks: \(panelClicks), panel on screen: \(MenuBarPanel.isOnScreen)")
+            if MenuBarPanel.isOnScreen { DebugHooks.openPanel() }
         }
+        // What should be on screen at the end of each phase, and what the app thinks is.
+        for (seconds, phase) in [(2.0, "launched"), (9.5, "idle"), (19.5, "hud shown"), (31.0, "hud toggled"),
+                                 (39.5, "idle after hud"), (52.0, "panel toggled"), (59.5, "idle after panel")] {
+            DebugHooks.after(seconds) { report(phase) }
+        }
+    }
+
+    /// Logs the model's visibility flags (any of them on makes every view that reads the model
+    /// redraw each second) and the windows on screen.
+    private static func report(_ phase: String) {
+        guard let model = AppDelegate.shared?.model else { return }
+        let windows = NSApp.windows.filter(\.isVisible).map { window in
+            let id = window.identifier?.rawValue ?? "no id"
+            let seen = window.occlusionState.contains(.visible) ? "visible" : "occluded"
+            return "\(type(of: window)) (\(id), \(seen))"
+        }
+        DebugHooks.log("end of \(phase): window \(model.windowVisible), panel \(model.popoverVisible), "
+                       + "hud \(model.hudVisible), ui \(model.uiVisible); HUD shown \(HUDController.shared.isVisible); "
+                       + "windows on screen: \(windows.isEmpty ? "none" : windows.joined(separator: "; "))")
     }
 
     private static func repeatEvery(_ interval: TimeInterval, for duration: TimeInterval,

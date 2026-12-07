@@ -35,6 +35,10 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
     reopen and migration checks. They land in `ci-results/<branch>/shots/`.
   - `[ui]` runs `scripts/ui-snapshot.sh`: the app writes down its own view tree and
     accessibility tree (`ui-snapshot/`). Use it for layout bugs that screenshots can't explain.
+  - `[perf]` runs `scripts/ci-perf.sh`: a fixed timeline (idle, HUD shown, HUD toggled every
+    0.25 s, menu bar panel opened and closed every 0.3 s) with the CPU use of Halcyon, Control
+    Center and the WindowServer per phase (`perf/cpu.txt`) and `sample` call graphs with
+    Halcyon's frames named (`perf/sample-*.txt`). Compare before and after a change.
 - Changes only under `docs/`, `windows/` or `*.md` don't start the macOS build.
 - Debug hooks for screenshots live in `Sources/Halcyon/DebugHooks.swift`
   (`HALCYON_DEBUG_*` environment variables), plus `HALCYON_MOCK=1` and `HALCYON_START_PAGE`.
@@ -76,6 +80,18 @@ and a row in Settings › Menu Bar. Adding a widget: implement `HUDWidget` and r
 - A `MenuBarExtra` label shows one image and one text; extra views are dropped.
 - macOS 26 puts icons that don't fill the standard squircle inside a grey frame. The icon
   keeps the 824 pt body on the 1024 canvas with no outside shadow.
+- **CPU when toggling (v0.2.1).** Icons from `NSWorkspace.icon(forFile:)` ask the icon
+  service for pixels, over a blocking round trip, every time SwiftUI draws them: in a list
+  that refreshes, draw them once with `NSImage.bitmap(points:)` (HUDKit). An implicit
+  `.animation` on a value that changes every second redraws the window at the display's
+  refresh rate; live numbers and meters don't animate. Every menu bar item change is work
+  for Control Center too, so `MenuBarState` changes the text only on real moves. The HUD keeps
+  its panels for two seconds after hiding and the menu bar panel stays active two seconds
+  after closing, so pressing a shortcut or clicking the icon over and over reuses them.
+  SwiftUI builds the menu bar panel's views at launch and keeps them after it closes, so the
+  panel counts as open only when its window is on screen (`WindowVisibilityReader`). When any
+  of `AppModel`'s visibility flags is wrongly on, every view that reads the model (the hidden
+  main window too) redraws each second; `[perf]` runs log the flags at each phase.
 
 ## The icon
 

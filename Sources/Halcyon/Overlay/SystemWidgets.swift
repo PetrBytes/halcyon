@@ -27,7 +27,6 @@ struct SystemWidget: HUDWidget {
 
 private struct SystemWidgetView: View {
     let context: WidgetContext
-    @EnvironmentObject private var model: AppModel
     private var cpu: CPUMonitor { .shared }
     private var gpu: GPUMonitor { .shared }
     private var memory: MemoryMonitor { .shared }
@@ -55,11 +54,7 @@ private struct SystemWidgetView: View {
                 .help("\(HUDFormat.bytes(memory.used)) of \(HUDFormat.bytes(memory.total)) used")
             }
             if context.isOn("temps") {
-                HStack(spacing: 6) {
-                    HUDStat("CPU", Format.temp(model.sensor(id: "virtual.cpu.max")?.celsius))
-                    HUDStat("GPU", Format.temp(model.sensor(id: "virtual.gpu.max")?.celsius))
-                }
-                .padding(.top, 2)
+                TemperatureTiles()
             }
         } accessory: {
             if context.isOn("memory"), memory.pressure != .normal {
@@ -85,6 +80,20 @@ private struct SystemWidgetView: View {
         case .warning: return .yellow
         case .critical: return .red
         }
+    }
+}
+
+/// CPU and GPU temperature tiles. A view of their own, so a fan model update (every second)
+/// redraws just these two tiles, not the whole widget.
+private struct TemperatureTiles: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            HUDStat("CPU", Format.temp(model.sensor(id: "virtual.cpu.max")?.celsius))
+            HUDStat("GPU", Format.temp(model.sensor(id: "virtual.gpu.max")?.celsius))
+        }
+        .padding(.top, 2)
     }
 }
 
@@ -120,8 +129,7 @@ private struct CoreBars: View {
                 }
             }
         }
-        .frame(height: 18)
-        .animation(.easeOut(duration: 0.4), value: cores)
+        .frame(height: 18)   // not animated: see HUDMeter
     }
 }
 
@@ -224,19 +232,11 @@ enum HUDFormat {
     }
 }
 
-/// App icons for process rows, cached because icon lookups hit the disk.
+/// App icons for process rows: the panel's bitmap cache (`AppIconCache`).
 @MainActor
 enum ProcessIcons {
-    private static var cache: [URL: NSImage] = [:]
-    private static let generic = NSWorkspace.shared.icon(for: .unixExecutable)
-
     static func icon(for process: ProcessUsage) -> NSImage {
-        guard let url = process.bundleURL else { return generic }
-        if let icon = cache[url] { return icon }
-        if cache.count > 256 { cache.removeAll() }
-        let icon = NSWorkspace.shared.icon(forFile: url.path)
-        cache[url] = icon
-        return icon
+        AppIconCache.icon(for: process.bundleURL)
     }
 }
 

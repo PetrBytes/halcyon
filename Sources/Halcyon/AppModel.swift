@@ -184,7 +184,13 @@ final class AppModel: ObservableObject {
     /// True while the widget HUD is on screen (set by HUDSetup).
     var hudVisible = false { didSet { uiVisible = windowVisible || popoverVisible || hudVisible } }
     private(set) var uiVisible = true {
-        didSet { if uiVisible && !oldValue { publish(sensors: latestSensors, fans: latestFans, percents: latestPercents, force: true) } }
+        // Catch up on what changed while nothing showed it. Not forced: re-publishing equal
+        // values would redraw every view that reads the model each time a panel opens.
+        didSet {
+            guard uiVisible != oldValue else { return }
+            DebugHooks.log("model publishing \(uiVisible ? "on" : "off") (window \(windowVisible), panel \(popoverVisible), hud \(hudVisible))")
+            if uiVisible { publish(sensors: latestSensors, fans: latestFans, percents: latestPercents) }
+        }
     }
     /// Small separate object so the menu bar label doesn't re-render on every model change.
     let menuBar = MenuBarState()
@@ -440,15 +446,35 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// What the menu bar item shows. Publishes only when the rounded text would change.
+/// What the menu bar item shows. Publishes only when the shown text would change.
+///
+/// Each change redraws the menu bar item, which costs Control Center and the WindowServer as
+/// well as Halcyon, so the text follows real moves only: a reading must move most of a degree
+/// (or 30 rpm) away from the one shown, and the text changes at most every two seconds. Plain
+/// rounding redrew it every second while a reading hovered around a half degree.
 @MainActor
 final class MenuBarState: ObservableObject {
     @Published private(set) var temperature: Int?
     @Published private(set) var rpm: Int?
+    private var lastChange: TimeInterval = -.infinity
 
-    func update(temperature t: Double?, rpm r: Double?) {
-        let ti = t.map { Int($0.rounded()) }, ri = r.map { Int(($0 / 10).rounded()) * 10 }
+    static let minimumInterval: TimeInterval = 2
+
+    func update(temperature t: Double?, rpm r: Double?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard now - lastChange >= Self.minimumInterval else { return }
+        let ti = Self.shown(t, current: temperature, step: 1, margin: 0.8)
+        let ri = Self.shown(r, current: rpm, step: 10, margin: 30)
+        guard ti != temperature || ri != rpm else { return }
+        lastChange = now
         if ti != temperature { temperature = ti }
         if ri != rpm { rpm = ri }
+    }
+
+    /// The value to show: `current` while `value` stays within `margin` of it, otherwise
+    /// `value` rounded to `step`.
+    nonisolated static func shown(_ value: Double?, current: Int?, step: Double, margin: Double) -> Int? {
+        guard let value else { return nil }
+        if let current, abs(value - Double(current)) < margin { return current }
+        return Int((value / step).rounded() * step)
     }
 }

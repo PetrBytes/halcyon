@@ -1,3 +1,5 @@
+import AppKit
+import UniformTypeIdentifiers
 import XCTest
 @testable import HUDKit
 
@@ -69,5 +71,19 @@ final class HUDGeometryTests: XCTestCase {
         let loaded = try XCTUnwrap(decodeMerged(data, over: HUDSettings()))
         XCTAssertEqual(loaded.opacity, 0.5)
         XCTAssertEqual(loaded.fadeDistance, HUDSettings().fadeDistance)
+    }
+}
+
+final class IconBitmapTests: XCTestCase {
+    func testIconsBecomeSmallBitmapsAtTwiceTheSize() throws {
+        let icon = NSWorkspace.shared.icon(for: .applicationBundle)
+        let bitmap = icon.bitmap(points: 16)
+        XCTAssertEqual(bitmap.size, NSSize(width: 16, height: 16))
+        XCTAssertEqual(bitmap.representations.count, 1)
+        let rep = try XCTUnwrap(bitmap.representations.first as? NSBitmapImageRep)
+        XCTAssertEqual(rep.pixelsWide, 32)
+        XCTAssertEqual(rep.pixelsHigh, 32)
+        // The icon was drawn into it: the middle isn't transparent.
+        XCTAssertGreaterThan(rep.colorAt(x: 16, y: 16)?.alphaComponent ?? 0, 0.5)
     }
 }

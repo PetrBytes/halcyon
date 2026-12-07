@@ -97,6 +97,10 @@ extension HUDCard where Accessory == EmptyView {
 }
 
 /// A slim capsule meter, 0...1.
+///
+/// Not animated on purpose: values arrive about once a second, and an implicit animation would
+/// redraw the HUD at the display's refresh rate (120 Hz on ProMotion) for half of every second,
+/// in Halcyon and in the WindowServer, which re-blurs what is behind the panel each frame.
 public struct HUDMeter: View {
     private let value: Double
     private let tint: Color
@@ -116,7 +120,6 @@ public struct HUDMeter: View {
             }
         }
         .frame(height: 6)
-        .animation(.easeOut(duration: 0.5), value: value)
     }
 }
 

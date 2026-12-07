@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -146,7 +147,8 @@ struct MixerRow<Icon: View>: View {
     }
 }
 
-/// App icons by bundle path, cached (icons are the most expensive thing in a mixer row).
+/// App icons by bundle path, cached as bitmaps (icons are the most expensive thing in a
+/// mixer row, whose meters redraw it many times a second).
 enum AppIcons {
     private static let cache = NSCache<NSString, NSImage>()
 
@@ -154,8 +156,7 @@ enum AppIcons {
         guard let url else { return generic }
         let key = url.path as NSString
         if let hit = cache.object(forKey: key) { return hit }
-        let image = NSWorkspace.shared.icon(forFile: url.path)
-        image.size = NSSize(width: 32, height: 32)
+        let image = NSWorkspace.shared.icon(forFile: url.path).bitmap(points: 32)
         cache.setObject(image, forKey: key)
         return image
     }
@@ -174,11 +175,7 @@ enum AppIcons {
         return image
     }
 
-    static let generic: NSImage = {
-        let image = NSWorkspace.shared.icon(for: .applicationBundle)
-        image.size = NSSize(width: 32, height: 32)
-        return image
-    }()
+    static let generic = NSWorkspace.shared.icon(for: .applicationBundle).bitmap(points: 32)
 }
 
 /// A rounded tile holding an SF Symbol, for devices and channels.
