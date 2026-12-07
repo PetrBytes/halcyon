@@ -8,7 +8,8 @@ struct FansView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: Theme.spacing) {
+                PageHeader(title: "Fans", subtitle: subtitle)
                 if model.fans.isEmpty {
                     Text("No fans found on this Mac.").foregroundStyle(.secondary).padding(.top, 40)
                 }
@@ -16,9 +17,15 @@ struct FansView: View {
                     FanCard(fan: fan, setting: model.fanSettingBinding(fan.id))
                 }
             }
-            .padding(18)
+            .padding(Theme.pagePadding)
         }
         .navigationTitle("Fans")
+    }
+
+    private var subtitle: String {
+        let manual = model.fans.filter(\.isManual).count
+        if model.fans.isEmpty { return "" }
+        return manual == 0 ? "macOS is controlling every fan" : "\(manual) of \(model.fans.count) fans under your control"
     }
 }
 
@@ -30,46 +37,56 @@ struct FanCard: View {
     private var input: FanInput { FanInput(key: String(fan.id), minRPM: fan.minRPM, maxRPM: fan.maxRPM) }
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Image(systemName: "fanblades.fill").font(.title2)
-                    Text(fan.name).font(.title3.bold())
-                    Spacer()
-                    Text(Format.rpm(fan.currentRPM)).font(.title2.monospacedDigit())
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.14))
+                        .frame(width: 40, height: 40)
+                    Image(systemName: "fanblades.fill").font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
                 }
-                ProgressView(value: (fan.currentRPM - fan.minRPM).clampedTo(0...max(1, fan.maxRPM - fan.minRPM)),
-                             total: max(1, fan.maxRPM - fan.minRPM))
-                HStack {
-                    Text("Range \(Int(fan.minRPM))–\(Int(fan.maxRPM)) rpm")
-                    Spacer()
-                    if let t = fan.targetRPM { Text("Target \(Format.rpm(t))") }
-                    Text(fan.isManual ? "Manual" : "System").padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(Capsule().fill((fan.isManual ? Color.accentColor : Color.gray).opacity(0.2)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(fan.name).font(.headline)
+                    Text("Range \(Int(fan.minRPM))–\(Int(fan.maxRPM)) rpm").font(.caption).foregroundStyle(.secondary)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(fan.currentRPM < 1 ? "Stopped" : Format.rpm(fan.currentRPM))
+                        .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
+                    HStack(spacing: 6) {
+                        if let t = fan.targetRPM, fan.isManual { Text("target \(Format.rpm(t))").font(.caption).foregroundStyle(.secondary) }
+                        Tag(text: fan.isManual ? "Manual" : "System", tint: fan.isManual ? .accentColor : .secondary)
+                    }
+                }
+            }
 
-                Picker("Mode", selection: $setting.mode) {
-                    ForEach(FanMode.allCases) { m in Text(m.displayName).tag(m) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+            MeterBar(fraction: fan.maxRPM > 0 ? fan.currentRPM / fan.maxRPM : 0)
 
+            PillPicker(options: [(FanMode.auto, "Auto", "sparkles"),
+                                 (FanMode.fixed, "Fixed", "slider.horizontal.3"),
+                                 (FanMode.curve, "Curve", "chart.xyaxis.line")],
+                       selection: $setting.mode)
+
+            Group {
                 switch setting.mode {
                 case .auto:
-                    Text("macOS controls this fan.").foregroundStyle(.secondary)
+                    Label("macOS controls this fan and stops it when the Mac is cool.", systemImage: "applelogo")
+                        .font(.callout).foregroundStyle(.secondary)
                 case .fixed:
-                    HStack {
+                    HStack(spacing: 12) {
                         Slider(value: $setting.fixedPercent, in: 0...100, step: 1)
                         Text("\(Format.percent(setting.fixedPercent)) · \(Format.rpm(input.rpm(forPercent: setting.fixedPercent)))")
-                            .monospacedDigit().frame(width: 140, alignment: .trailing)
+                            .monospacedDigit().foregroundStyle(.secondary).frame(width: 130, alignment: .trailing)
                     }
                 case .curve:
                     curveControls
                 }
             }
-            .padding(6)
+            .transition(.opacity)
+            .animation(.easeOut(duration: 0.15), value: setting.mode)
         }
+        .card(padding: 18)
     }
 
     @ViewBuilder private var curveControls: some View {
@@ -77,7 +94,7 @@ struct FanCard: View {
         if curves.isEmpty {
             HStack {
                 Text("No curves yet.").foregroundStyle(.secondary)
-                Button("Create Curve") { setting.curveID = model.addCurve() }
+                Button("Create Curve") { setting.curveID = model.addCurve() }.buttonStyle(.prominentPremium)
             }
         } else {
             HStack {

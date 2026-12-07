@@ -85,12 +85,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening the app again (Finder, Spotlight, Launchpad, Dock) while it is running
     /// brings the main window back. This is the way in when the menu bar icon is hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if let w = NSApp.windows.first(where: AppDelegate.isMainWindow) {
+        MainActor.assumeIsolated { AppDelegate.showMainWindow() }
+        return false
+    }
+
+    /// Set by the main window the first time it appears (SwiftUI's openWindow action), so the
+    /// window can be reopened even when no menu bar icon or Dock icon exists.
+    @MainActor static var openMainWindowAction: (() -> Void)?
+
+    @MainActor
+    static func showMainWindow() {
+        if let w = NSApp.windows.first(where: isMainWindow) {
             w.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return false
+        } else {
+            openMainWindowAction?()
         }
-        return true   // SwiftUI opens the main window scene again
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     static func isMainWindow(_ w: NSWindow) -> Bool {
@@ -98,13 +108,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Dock icon rules:
-    ///  - menu bar icon hidden: always in the Dock, so there is always a way back in;
-    ///  - otherwise: in the Dock while the main window is open, unless "Hide from Dock" is on.
+    ///  - "Hide from the Dock" on: never in the Dock;
+    ///  - otherwise in the Dock while the main window is open, and always when the menu bar
+    ///    icon is hidden (so there is a visible way back in).
+    /// With both hidden the app runs in the background; opening it again from Applications,
+    /// Spotlight or Launchpad shows the window (applicationShouldHandleReopen).
     @MainActor
     static func updateActivationPolicy(closing: NSWindow? = nil) {
         let windowOpen = NSApp.windows.contains { isMainWindow($0) && $0 !== closing && $0.isVisible }
         shared?.model.windowVisible = windowOpen
-        let showDock = !AppPreferences.showMenuBarIcon || (!AppPreferences.hideFromDock && windowOpen)
+        let showDock = !AppPreferences.hideFromDock && (windowOpen || !AppPreferences.showMenuBarIcon)
         let policy: NSApplication.ActivationPolicy = showDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)

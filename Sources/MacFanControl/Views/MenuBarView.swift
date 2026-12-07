@@ -27,14 +27,12 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "fanblades.fill").foregroundStyle(Color.accentColor)
                 Text("Mac Fan Control").font(.headline)
                 Spacer()
-                if model.isMock {
-                    Text("DEMO").font(.caption2.bold()).padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.orange.opacity(0.25)))
-                }
+                if model.isMock { Tag(text: "DEMO", tint: .orange) }
             }
 
             if model.emergencyActive {
@@ -46,62 +44,81 @@ struct MenuBarView: View {
                     .font(.caption).lineLimit(3)
             }
 
-            // Key temperatures
+            // Key temperatures as three compact tiles
             let headline = model.sensors.filter(\.isVirtual)
             if !headline.isEmpty {
-                VStack(spacing: 4) {
+                HStack(spacing: 8) {
                     ForEach(headline) { s in
-                        HStack {
-                            Text(s.name)
-                            Spacer()
-                            Text(Format.temp(s.celsius)).monospacedDigit()
+                        VStack(spacing: 2) {
+                            Text(Format.temp(s.celsius))
+                                .font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(temperatureColor(s.celsius))
+                            Text(shortName(s)).font(.caption2).foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous).fill(Theme.hoverFill))
                     }
                 }
-                Divider()
             }
 
             // Fans
-            if model.fans.isEmpty {
-                Text("No fans found on this Mac.").foregroundStyle(.secondary)
-            }
-            ForEach(model.fans) { fan in
-                let setting = model.activeProfile.setting(for: String(fan.id))
-                HStack {
-                    Image(systemName: "fanblades")
-                    VStack(alignment: .leading) {
-                        Text(fan.name)
-                        Text(modeDescription(setting)).font(.caption).foregroundStyle(.secondary)
+            VStack(spacing: 4) {
+                if model.fans.isEmpty {
+                    Text("No fans found on this Mac.").foregroundStyle(.secondary)
+                }
+                ForEach(model.fans) { fan in
+                    let setting = model.activeProfile.setting(for: String(fan.id))
+                    HStack(spacing: 10) {
+                        Image(systemName: "fanblades").foregroundStyle(.secondary).frame(width: 18)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(fan.name)
+                            Text(modeDescription(setting)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(fan.currentRPM < 1 ? "Stopped" : Format.rpm(fan.currentRPM))
+                            .monospacedDigit()
                     }
-                    Spacer()
-                    Text(Format.rpm(fan.currentRPM)).monospacedDigit()
+                    .padding(.vertical, 4)
+                    .hoverHighlight(inset: -4)
                 }
             }
-            Divider()
 
-            // Profile switcher
+            Divider().opacity(0.5)
+
             Picker("Profile", selection: Binding(
                 get: { model.activeProfile.id },
                 set: { model.selectProfile($0) })) {
                 ForEach(model.library.profiles) { p in Text(p.name).tag(p.id) }
             }
 
-            HStack {
+            HStack(spacing: 6) {
                 Button("Open Window") {
                     openWindow(id: MainWindow.sceneID)
                     NSApp.activate(ignoringOtherApps: true)
                 }
+                .buttonStyle(.prominentPremium)
                 Button("All Auto") { model.setAllFansAuto() }
                     .help("Give every fan back to macOS in the current profile")
                 Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
+                Button("Quit") { NSApp.terminate(nil) }.buttonStyle(.plainPremium)
             }
+            .buttonStyle(.premium)
+            .controlSize(.small)
         }
-        .padding(14)
-        .frame(width: 300)
+        .padding(16)
+        .frame(width: 320)
         .onAppear { model.popoverVisible = true }
         .onDisappear { model.popoverVisible = false }
+    }
+
+    private func shortName(_ s: Sensor) -> String {
+        switch s.id {
+        case "virtual.cpu.max": return "CPU"
+        case "virtual.gpu.max": return "GPU"
+        case "virtual.all.max": return "Hottest"
+        default: return s.name
+        }
     }
 
     private func modeDescription(_ s: FanSetting) -> String {

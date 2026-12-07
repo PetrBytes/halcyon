@@ -91,11 +91,18 @@ struct SettingsView: View {
                 Toggle("Show fan RPM in the menu bar", isOn: $menuBarShowsRPM)
                     .disabled(!showMenuBarIcon)
                 Toggle("Hide from the Dock", isOn: $hideFromDock)
-                    .disabled(!showMenuBarIcon)
-                Text(showMenuBarIcon
-                     ? "The app is in the Dock only while this window is open. Turn on \"Hide from the Dock\" to keep it out of the Dock completely."
-                     : "With the menu bar icon hidden, the app stays in the Dock so you can always get back to it. Opening the app again from Finder, Spotlight or Launchpad also shows this window.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if !showMenuBarIcon && hideFromDock {
+                    Label("Mac Fan Control will keep running in the background with no icons. To get back here, open it again from Applications, Spotlight or Launchpad.",
+                          systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(.orange)
+                } else {
+                    Text(hideFromDock
+                         ? "The app stays out of the Dock. Use the menu bar icon to open this window."
+                         : showMenuBarIcon
+                            ? "The app is in the Dock only while this window is open."
+                            : "With the menu bar icon hidden, the app stays in the Dock.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             Section("Updates") {
@@ -120,6 +127,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .buttonStyle(.premium)
         .navigationTitle("Settings")
         .onAppear { refreshLoginItemMessage() }
     }

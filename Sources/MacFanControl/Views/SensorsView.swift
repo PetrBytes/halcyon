@@ -94,6 +94,8 @@ struct SensorsView: View {
                         .help("Hottest sensor in this package")
                 }
             }
+            .padding(.vertical, 2)
+            .hoverHighlight(inset: -3)
         }
     }
 
@@ -101,15 +103,12 @@ struct SensorsView: View {
         HStack {
             Text(s.name)
             Text(s.id).font(.caption.monospaced()).foregroundStyle(.tertiary)
-            if !s.isReliable {
-                Text("ignored").font(.caption).foregroundStyle(.secondary)
-                    .padding(.horizontal, 5).padding(.vertical, 1)
-                    .background(.quaternary, in: Capsule())
-            }
+            if !s.isReliable { Tag(text: "ignored") }
             Spacer()
             Text(Format.temp(s.celsius)).monospacedDigit()
                 .foregroundStyle(s.isReliable ? temperatureColor(s.celsius) : .secondary)
         }
         .opacity(s.isReliable ? 1 : 0.55)
+        .hoverHighlight(inset: -3)
     }
 }

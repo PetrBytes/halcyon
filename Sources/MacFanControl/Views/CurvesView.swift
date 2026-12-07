@@ -11,13 +11,16 @@ struct CurvesView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 List(model.activeProfile.curves, selection: $selected) { c in
-                    VStack(alignment: .leading) {
-                        Text(c.name)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.name).font(.body.weight(.medium))
                         if let out = model.curveOutputs[c.id] {
                             Text("\(Format.temp(model.curveTemperatures[c.id])) → \(Format.percent(out))")
                                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .hoverHighlight(inset: -4)
                     .tag(c.id)
                 }
                 Divider()
@@ -83,6 +86,7 @@ struct CurveDetailView: View {
                                 liveTemperature: model.curveTemperatures[curveID],
                                 liveOutput: model.curveOutputs[curveID])
                     .frame(height: 300)
+                    .card(padding: 10)
 
                 pointEditor(curve)
 
@@ -91,7 +95,8 @@ struct CurveDetailView: View {
 
                 usedBy
 
-                GroupBox("Response") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Response").font(.headline)
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("Combine sensors", selection: curve.mix) {
                             ForEach(MixFunction.allCases) { m in Text(m.displayName).tag(m) }
@@ -104,15 +109,19 @@ struct CurveDetailView: View {
                                       format: { $0 == 0 ? "Instant" : String(format: "%.1f s", $0) },
                                       help: "How gradually the fan moves to a new speed. Higher is smoother and quieter.")
                     }
-                    .padding(6)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
 
-                GroupBox("Sensors") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Sensors").font(.headline)
                     SensorPicker(selection: curve.sensorIDs)
-                        .padding(6)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
             }
-            .padding(18)
+            .padding(Theme.pagePadding)
+            .buttonStyle(.premium)
         }
     }
 
@@ -202,6 +211,8 @@ struct SensorPicker: View {
                                     .foregroundStyle(temperatureColor(s.celsius))
                             }
                         }
+                        .padding(.vertical, 1)
+                        .hoverHighlight(inset: -3)
                     }
                 }
             }

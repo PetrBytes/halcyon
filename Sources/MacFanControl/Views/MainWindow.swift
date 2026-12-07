@@ -23,6 +23,7 @@ struct MainWindow: View {
     }
 
     @EnvironmentObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
     // MACFANCONTROL_START_PAGE=curves opens a given page first (handy for screenshots).
     @State private var page: Page? = Page.allCases.first {
         $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["MACFANCONTROL_START_PAGE"]
@@ -30,20 +31,30 @@ struct MainWindow: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Page.allCases, selection: $page) { p in
-                Label(p.rawValue, systemImage: p.symbol).tag(p)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Page.allCases) { p in SidebarRow(page: p, selection: $page) }
+                Spacer()
+                SidebarFooter()
             }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 180)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
             VStack(spacing: 0) {
                 StatusBanners()
-                switch page ?? .fans {
-                case .fans: FansView()
-                case .curves: CurvesView()
-                case .sensors: SensorsView()
-                case .settings: SettingsView()
+                Group {
+                    switch page ?? .fans {
+                    case .fans: FansView()
+                    case .curves: CurvesView()
+                    case .sensors: SensorsView()
+                    case .settings: SettingsView()
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity)
+                .id(page)
             }
+            .animation(.easeOut(duration: 0.15), value: page)
+            .buttonStyle(.premium)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -58,6 +69,10 @@ struct MainWindow: View {
         }
         .frame(minWidth: 820, minHeight: 520)
         // Dock visibility is handled by AppDelegate.updateActivationPolicy (Settings › Menu bar and Dock).
+        .onAppear {
+            let open = openWindow
+            AppDelegate.openMainWindowAction = { open(id: MainWindow.sceneID) }
+        }
     }
 }
 
@@ -81,26 +96,33 @@ struct StatusBanners: View {
                            symbol: "lock", color: .orange)
                     if model.installHelper != nil {
                         Button(model.helperBusy ? "Installing…" : "Install Helper…") { model.runHelperInstall() }
+                            .buttonStyle(.prominentPremium)
                             .disabled(model.helperBusy)
-                            .padding(.trailing, 12)
+                            .padding(.top, 10)
                     }
                 }
             }
             if let err = model.lastError {
                 HStack {
                     banner(err, symbol: "exclamationmark.circle", color: .orange)
-                    Button("Dismiss") { model.clearError() }.padding(.trailing, 12)
+                    Button("Dismiss") { model.clearError() }.padding(.top, 10)
                 }
             }
         }
+        .padding(.horizontal, Theme.pagePadding)
     }
 
     private func banner(_ text: String, symbol: String, color: Color) -> some View {
-        Label(text, systemImage: symbol)
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(color.opacity(0.15))
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).fill(color.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).strokeBorder(color.opacity(0.25), lineWidth: 1))
+        .padding(.top, 10)
     }
 }
 
@@ -116,11 +138,12 @@ struct UpdateBanner: View {
                       systemImage: "arrow.down.circle")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Link("What's new", destination: r.pageURL)
-                Button("Install and Relaunch") { updater.install(r) }
+                Button("Install and Relaunch") { updater.install(r) }.buttonStyle(.prominentPremium)
             }
             .font(.callout)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color.accentColor.opacity(0.15))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).fill(Color.accentColor.opacity(0.12)))
+            .padding(.top, 10)
         case .installing(let msg):
             HStack {
                 ProgressView().controlSize(.small)
@@ -128,10 +151,71 @@ struct UpdateBanner: View {
                 Spacer()
             }
             .font(.callout)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Color.accentColor.opacity(0.15))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).fill(Color.accentColor.opacity(0.12)))
+            .padding(.top, 10)
         default:
             EmptyView()
         }
+    }
+}
+
+/// Sidebar item with a Windows 11 / macOS style rounded highlight: soft on hover,
+/// accent-tinted when selected, with a small accent bar marking the current page.
+struct SidebarRow: View {
+    let page: MainWindow.Page
+    @Binding var selection: MainWindow.Page?
+    @State private var hovering = false
+
+    var body: some View {
+        let selected = (selection ?? .fans) == page
+        HStack(spacing: 10) {
+            Image(systemName: page.symbol)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(width: 20)
+            Text(page.rawValue).font(.body.weight(selected ? .semibold : .regular))
+            Spacer()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.14) : hovering ? Theme.hoverFill : .clear)
+        )
+        .overlay(alignment: .leading) {
+            if selected {
+                Capsule().fill(Color.accentColor).frame(width: 3, height: 16).offset(x: 1)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(Theme.hoverAnimation) { hovering = h } }
+        .onTapGesture { selection = page }
+        .animation(Theme.hoverAnimation, value: selected)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(page.rawValue)
+    }
+}
+
+/// Bottom of the sidebar: hottest temperature and helper status at a glance.
+struct SidebarFooter: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let hot = model.sensor(id: "virtual.cpu.max")?.celsius {
+                HStack(spacing: 6) {
+                    Image(systemName: "thermometer.medium").foregroundStyle(temperatureColor(hot))
+                    Text("CPU \(Format.temp(hot))").monospacedDigit()
+                }
+            }
+            HStack(spacing: 6) {
+                Circle().fill(model.canControlFans ? Color.green : Color.orange).frame(width: 7, height: 7)
+                Text(model.canControlFans ? "Helper connected" : "Helper not installed")
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous).fill(Theme.hoverFill))
     }
 }
