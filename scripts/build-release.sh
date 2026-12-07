@@ -25,10 +25,14 @@ BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 rm -rf "$BUILD_DIR" "$DIST_DIR"
 mkdir -p "$BUILD_DIR" "$DIST_DIR"
+# Keep build copies out of Spotlight so only the installed app shows up.
+touch "$BUILD_DIR/.metadata_never_index" "$DIST_DIR/.metadata_never_index"
 
 echo "==> Building $APP_NAME $VERSION (build $BUILD_NUMBER), universal"
-swift build -c release --arch arm64 --arch x86_64
-BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+# -Osize: this app is I/O-bound, so smaller code beats the last bit of speed.
+SWIFT_FLAGS=(-c release --arch arm64 --arch x86_64 -Xswiftc -Osize)
+swift build "${SWIFT_FLAGS[@]}"
+BIN_DIR="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
 
 for exe in "$APP_NAME" "$HELPER_NAME"; do
   [[ -f "$BIN_DIR/$exe" ]] || { echo "error: $BIN_DIR/$exe not found" >&2; exit 1; }
@@ -84,6 +88,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+
+echo "==> Stripping debug symbols"
+strip -x "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/Resources/$HELPER_NAME" 2>/dev/null
 
 echo "==> Ad-hoc signing"
 # Sign the nested helper first, then the bundle.

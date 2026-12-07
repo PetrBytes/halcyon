@@ -46,13 +46,23 @@ public final class SensorReader {
         var out: [Sensor] = []
         for key in temperatureKeys() {
             guard let c = try? smc.readDouble(key), c.isFinite else { continue }
-            let d = SensorCatalog.describe(key: key)
+            let d = describe(key)
+            let believable = Self.plausible(c) && c >= SensorCatalog.minimumPlausible(for: d.group)
             out.append(Sensor(id: key, name: d.name, celsius: c, group: d.group,
-                              isReliable: noteReading(key, c) && Self.plausible(c)))
+                              isReliable: noteReading(key, c) && believable))
         }
         // Aggregates only use sensors we trust.
         out += SensorCatalog.virtualSensors(from: out.filter(\.isReliable))
         return SensorCatalog.sorted(out)
+    }
+
+    private var descriptions: [String: (name: String, group: SensorGroup)] = [:]
+    private func describe(_ key: String) -> (name: String, group: SensorGroup) {
+        lock.lock(); defer { lock.unlock() }
+        if let d = descriptions[key] { return d }
+        let d = SensorCatalog.describe(key: key)
+        descriptions[key] = d
+        return d
     }
 
     /// Records a reading; returns true once the key's value has ever changed.
@@ -65,8 +75,16 @@ public final class SensorReader {
     }
 
     /// Hottest trusted CPU/GPU reading, used by the helper's overheat failsafe.
+    /// Reads only the CPU/GPU keys (the helper calls this every 2 s, so keep it light).
     public func hottestCPUorGPU() -> Double? {
-        sensors().filter { !$0.isVirtual && $0.isReliable && ($0.group == .cpu || $0.group == .gpu) }
-            .map(\.celsius).max()
+        var hottest: Double?
+        for key in temperatureKeys() {
+            let d = describe(key)
+            guard d.group == .cpu || d.group == .gpu,
+                  let c = try? smc.readDouble(key), c.isFinite else { continue }
+            guard noteReading(key, c), Self.plausible(c), c >= SensorCatalog.minimumPlausible(for: d.group) else { continue }
+            hottest = max(hottest ?? c, c)
+        }
+        return hottest
     }
 }

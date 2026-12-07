@@ -3,9 +3,30 @@ import Foundation
 import SwiftUI
 
 enum Format {
+    static let fahrenheitKey = "useFahrenheit"
+    /// Cached so formatting hundreds of readings doesn't hit UserDefaults each time.
+    /// Refreshed by AppDelegate when preferences change.
+    nonisolated(unsafe) static var fahrenheit = UserDefaults.standard.bool(forKey: fahrenheitKey)
+
     static func temp(_ c: Double?) -> String {
         guard let c else { return "--" }
-        return String(format: "%.0f°C", c)
+        return fahrenheit ? String(format: "%.0f°F", c * 9 / 5 + 32) : String(format: "%.0f°C", c)
+    }
+
+    /// Whole degrees in the user's unit, without the unit (menu bar).
+    static func degrees(_ c: Int) -> String {
+        fahrenheit ? "\(Int((Double(c) * 9 / 5 + 32).rounded()))°F" : "\(c)°C"
+    }
+
+    /// A temperature difference (hysteresis) in the user's unit.
+    static func tempDelta(_ c: Double) -> String {
+        String(format: "%.1f %@", fahrenheit ? c * 9 / 5 : c, fahrenheit ? "°F" : "°C")
+    }
+
+    /// Temperature in the user's unit, for sliders and fields that work in °C internally.
+    static func tempPrecise(_ c: Double, decimals: Int = 0) -> String {
+        let v = fahrenheit ? c * 9 / 5 + 32 : c
+        return String(format: "%.\(decimals)f %@", v, fahrenheit ? "°F" : "°C")
     }
 
     static func rpm(_ r: Double?) -> String {

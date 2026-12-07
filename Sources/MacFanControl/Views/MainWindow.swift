@@ -23,27 +23,33 @@ struct MainWindow: View {
     }
 
     @EnvironmentObject var model: AppModel
-    // MACFANCONTROL_START_PAGE=curves opens a given page first (handy for screenshots).
-    @State private var page: Page? = Page.allCases.first {
-        $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["MACFANCONTROL_START_PAGE"]
-    } ?? .fans
+    @ObservedObject var nav: Navigator
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationSplitView {
-            List(Page.allCases, selection: $page) { p in
-                Label(p.rawValue, systemImage: p.symbol).tag(p)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Page.allCases) { p in SidebarRow(page: p, nav: nav) }
+                Spacer()
+                SidebarFooter()
             }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 180)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
             VStack(spacing: 0) {
                 StatusBanners()
-                switch page ?? .fans {
+                // No transition or animation on purpose: the new page appears on the same
+                // frame as the click, which is what makes the sidebar feel instant.
+                switch nav.page {
                 case .fans: FansView()
                 case .curves: CurvesView()
                 case .sensors: SensorsView()
                 case .settings: SettingsView()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .buttonStyle(.premium)
+            .themed()
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -56,11 +62,31 @@ struct MainWindow: View {
                 .help("Active profile")
             }
         }
+        .themed(background: false)
         .frame(minWidth: 820, minHeight: 520)
-        // The app normally lives only in the menu bar. While the window is open, show it in
-        // the Dock and app switcher like a normal app.
-        .onAppear { NSApp.setActivationPolicy(.regular) }
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        // Dock visibility is handled by AppDelegate.updateActivationPolicy (Settings › Menu bar and Dock).
+        .onAppear {
+            let open = openWindow
+            AppDelegate.openMainWindowAction = { open(id: MainWindow.sceneID) }
+        }
+    }
+}
+
+/// Which page the main window shows. Lives outside the window so menu commands
+/// (⌘1–⌘4, ⌘,) and the menu bar popover can switch pages too.
+@MainActor
+final class Navigator: ObservableObject {
+    @Published var page: MainWindow.Page = MainWindow.Page.allCases.first {
+        // MACFANCONTROL_START_PAGE=curves opens a given page first (handy for screenshots).
+        $0.rawValue.lowercased() == ProcessInfo.processInfo.environment["MACFANCONTROL_START_PAGE"]
+    } ?? .fans
+
+    /// Switches page without any animation.
+    func go(_ p: MainWindow.Page) {
+        guard page != p else { return }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { page = p }
     }
 }
 
@@ -70,6 +96,13 @@ struct StatusBanners: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            UpdateBanner(updater: model.updater)
+            if model.boostActive {
+                HStack {
+                    banner("Boost is on: every fan is at full speed.", symbol: "wind", color: .accentColor)
+                    Button("Stop Boost") { model.toggleBoost() }.padding(.top, 10)
+                }
+            }
             if model.emergencyActive {
                 banner("A sensor reached the emergency temperature. All controlled fans are at full speed.",
                        symbol: "exclamationmark.triangle.fill", color: .red)
@@ -83,25 +116,131 @@ struct StatusBanners: View {
                            symbol: "lock", color: .orange)
                     if model.installHelper != nil {
                         Button(model.helperBusy ? "Installing…" : "Install Helper…") { model.runHelperInstall() }
+                            .buttonStyle(.prominentPremium)
                             .disabled(model.helperBusy)
-                            .padding(.trailing, 12)
+                            .padding(.top, 10)
                     }
                 }
             }
             if let err = model.lastError {
                 HStack {
                     banner(err, symbol: "exclamationmark.circle", color: .orange)
-                    Button("Dismiss") { model.clearError() }.padding(.trailing, 12)
+                    Button("Dismiss") { model.clearError() }.padding(.top, 10)
                 }
             }
         }
+        .padding(.horizontal, Theme.pagePadding)
     }
 
     private func banner(_ text: String, symbol: String, color: Color) -> some View {
-        Label(text, systemImage: symbol)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).fill(color.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).strokeBorder(color.opacity(0.25), lineWidth: 1))
+        .padding(.top, 10)
+    }
+}
+
+/// "Version x is available" with an Install button. Shows nothing otherwise.
+struct UpdateBanner: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        switch updater.state {
+        case .available(let r):
+            HStack {
+                Label("Mac Fan Control \(r.version) is available (you have \(updater.currentVersion)).",
+                      systemImage: "arrow.down.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Link("What's new", destination: r.pageURL)
+                Button("Install and Relaunch") { updater.install(r) }.buttonStyle(.prominentPremium)
+            }
             .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(color.opacity(0.15))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).fill(Color.accentColor.opacity(0.12)))
+            .padding(.top, 10)
+        case .installing(let msg):
+            HStack {
+                ProgressView().controlSize(.small)
+                Text(msg)
+                Spacer()
+            }
+            .font(.callout)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: Theme.smallRadius + 2, style: .continuous).fill(Color.accentColor.opacity(0.12)))
+            .padding(.top, 10)
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// Sidebar item with a Windows 11 / macOS style rounded highlight: soft on hover,
+/// accent-tinted when selected, with a small accent bar marking the current page.
+struct SidebarRow: View {
+    let page: MainWindow.Page
+    @ObservedObject var nav: Navigator
+    @State private var hovering = false
+
+    var body: some View {
+        let selected = nav.page == page
+        HStack(spacing: 10) {
+            Image(systemName: page.symbol)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(width: 20)
+            Text(page.rawValue).font(.body.weight(selected ? .semibold : .regular))
+            Spacer()
+            Text("⌘\((MainWindow.Page.allCases.firstIndex(of: page) ?? 0) + 1)")
+                .font(.caption2).foregroundStyle(.tertiary)
+                .opacity(hovering ? 1 : 0)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.14) : hovering ? Theme.hoverFill : .clear)
+        )
+        .overlay(alignment: .leading) {
+            if selected {
+                Capsule().fill(Color.accentColor).frame(width: 3, height: 16).offset(x: 1)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { h in hovering = h }
+        // Select on mouse-down, like Finder and System Settings, instead of waiting for
+        // the button to come back up.
+        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in nav.go(page) })
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(page.rawValue)
+        .accessibilityAction { nav.go(page) }
+    }
+}
+
+/// Bottom of the sidebar: hottest temperature and helper status at a glance.
+struct SidebarFooter: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let hot = model.sensor(id: "virtual.cpu.max")?.celsius {
+                HStack(spacing: 6) {
+                    Image(systemName: "thermometer.medium").foregroundStyle(temperatureColor(hot))
+                    Text("CPU \(Format.temp(hot))").monospacedDigit()
+                }
+            }
+            HStack(spacing: 6) {
+                Circle().fill(model.canControlFans ? Color.green : Color.orange).frame(width: 7, height: 7)
+                Text(model.canControlFans ? "Helper connected" : "Helper not installed")
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous).fill(Theme.hoverFill))
     }
 }

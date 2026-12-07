@@ -11,13 +11,16 @@ struct CurvesView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 List(model.activeProfile.curves, selection: $selected) { c in
-                    VStack(alignment: .leading) {
-                        Text(c.name)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.name).font(.body.weight(.medium))
                         if let out = model.curveOutputs[c.id] {
                             Text("\(Format.temp(model.curveTemperatures[c.id])) → \(Format.percent(out))")
                                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
+                    .padding(.vertical, 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .hoverHighlight(inset: -4)
                     .tag(c.id)
                 }
                 Divider()
@@ -83,36 +86,42 @@ struct CurveDetailView: View {
                                 liveTemperature: model.curveTemperatures[curveID],
                                 liveOutput: model.curveOutputs[curveID])
                     .frame(height: 300)
+                    .card(padding: 10)
 
                 pointEditor(curve)
 
-                Text("Double-click the graph to add a point, drag points to move them, right-click a point to delete it. At 0% the fan is off (macOS may stop it); use 1% to keep it at its minimum speed.")
+                Text("Click the graph to add a point, drag points to move them, right-click a point (or select it and press Delete) to remove it. Select a point to type its exact temperature and speed. At 0% the fan is off (macOS may stop it); use 1% to keep it at its minimum speed.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 usedBy
 
-                GroupBox("Response") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Response").font(.headline)
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("Combine sensors", selection: curve.mix) {
                             ForEach(MixFunction.allCases) { m in Text(m.displayName).tag(m) }
                         }
                         .frame(maxWidth: 320)
                         LabeledSlider(title: "Hysteresis", value: curve.hysteresis, range: 0...10, step: 0.5,
-                                      format: { String(format: "%.1f °C", $0) },
+                                      format: { Format.tempDelta($0) },
                                       help: "Fans speed up right away, but only slow down after the temperature has dropped this much. Stops fans revving up and down.")
                         LabeledSlider(title: "Response time", value: curve.responseTime, range: 0...20, step: 0.5,
                                       format: { $0 == 0 ? "Instant" : String(format: "%.1f s", $0) },
                                       help: "How gradually the fan moves to a new speed. Higher is smoother and quieter.")
                     }
-                    .padding(6)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
 
-                GroupBox("Sensors") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Sensors").font(.headline)
                     SensorPicker(selection: curve.sensorIDs)
-                        .padding(6)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
             }
-            .padding(18)
+            .padding(Theme.pagePadding)
+            .buttonStyle(.premium)
         }
     }
 
@@ -123,16 +132,12 @@ struct CurveDetailView: View {
             let upper = i < pts.count - 1 ? pts[i + 1].temperature - 1 : FanCurve.temperatureRange.upperBound
             HStack(spacing: 16) {
                 Text("Point \(i + 1)").bold()
-                Stepper(value: Binding(get: { pts[i].temperature },
-                                       set: { curve.wrappedValue.points[i].temperature = $0.clampedTo(lower...max(lower, upper)) }),
-                        in: lower...max(lower, upper), step: 1) {
-                    Text("Temperature \(Int(pts[i].temperature)) °C").monospacedDigit()
-                }
-                Stepper(value: Binding(get: { pts[i].percent },
-                                       set: { curve.wrappedValue.points[i].percent = $0.clampedTo(0...100) }),
-                        in: 0...100, step: 1) {
-                    Text("Speed \(Int(pts[i].percent)) %").monospacedDigit()
-                }
+                let temp = Binding(get: { pts[i].temperature },
+                                   set: { curve.wrappedValue.points[i].temperature = $0.rounded().clampedTo(lower...max(lower, upper)) })
+                let speed = Binding(get: { pts[i].percent },
+                                    set: { curve.wrappedValue.points[i].percent = $0.rounded().clampedTo(0...100) })
+                NumberField(title: "Temperature", unit: "°C", value: temp, range: lower...max(lower, upper))
+                NumberField(title: "Speed", unit: "%", value: speed, range: 0...100)
                 Spacer()
                 Button("Delete Point") {
                     curve.wrappedValue.points.remove(at: i)
@@ -193,7 +198,8 @@ struct SensorPicker: View {
                 }
             }
             ForEach(SensorGroup.allCases, id: \.self) { group in
-                let items = model.sensors.filter { $0.group == group }
+                // Junk keys are left out unless a curve already uses them.
+                let items = model.sensors.filter { $0.group == group && ($0.isReliable || selection.contains($0.id)) }
                 if !items.isEmpty {
                     Text(group.displayName).font(.caption.bold()).foregroundStyle(.secondary).padding(.top, 4)
                     ForEach(items) { s in
@@ -205,6 +211,8 @@ struct SensorPicker: View {
                                     .foregroundStyle(temperatureColor(s.celsius))
                             }
                         }
+                        .padding(.vertical, 1)
+                        .hoverHighlight(inset: -3)
                     }
                 }
             }
@@ -242,6 +250,28 @@ enum CurvePreset: String, CaseIterable, Identifiable {
                     .init(temperature: 70, percent: 80), .init(temperature: 80, percent: 100)]
         case .flat50:
             return [.init(temperature: 30, percent: 50), .init(temperature: 100, percent: 50)]
+        }
+    }
+}
+
+/// A label, a number you can type into (Return or clicking away applies it) and a stepper.
+struct NumberField: View {
+    let title: String
+    let unit: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title)
+            TextField(title, value: $value, format: .number.precision(.fractionLength(0)))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 52)
+                .monospacedDigit()
+            Text(unit).foregroundStyle(.secondary)
+            Stepper(title, value: $value, in: range, step: 1).labelsHidden()
         }
     }
 }

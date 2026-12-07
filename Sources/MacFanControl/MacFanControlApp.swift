@@ -12,17 +12,35 @@ struct MacFanControlApp: App {
 
     var body: some Scene {
         Window("Mac Fan Control", id: MainWindow.sceneID) {
-            MainWindow()
+            MainWindow(nav: appDelegate.nav)
                 .environmentObject(appDelegate.model)
         }
         .defaultSize(width: 980, height: 640)
+        .commands {
+            // ⌘, opens Settings, ⌘1–⌘4 jump between pages (View menu).
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { AppDelegate.show(.settings) }.keyboardShortcut(",")
+            }
+            CommandGroup(before: .sidebar) {
+                ForEach(Array(MainWindow.Page.allCases.enumerated()), id: \.element) { i, page in
+                    Button(page.rawValue) { AppDelegate.show(page) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                }
+                Divider()
+            }
+            CommandMenu("Fans") {
+                Button("Boost: All Fans to Full Speed") { appDelegate.model.toggleBoost() }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                Button("Give All Fans Back to macOS") { appDelegate.model.setAllFansAuto() }
+            }
+        }
 
         MenuBarExtra(isInserted: $showMenuBarIcon) {
             MenuBarView()
                 .environmentObject(appDelegate.model)
+                .themed(background: false)
         } label: {
-            MenuBarLabel()
-                .environmentObject(appDelegate.model)
+            MenuBarLabel(state: appDelegate.model.menuBar)
         }
         .menuBarExtraStyle(.window)
     }
@@ -37,11 +55,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         startupMessage: made.startupMessage)
     }()
 
+    @MainActor let nav = Navigator()
     private var observers: [NSObjectProtocol] = []
+    @MainActor static weak var shared: AppDelegate?
+    private var updateTimer: Timer?
 
     @MainActor
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppDelegate.shared = self
+        Updater.cleanUpCaches()   // old update downloads, HTTP cache: nothing there is needed
         model.start()
+        // Update check now (if due) and then once a day while running.
+        model.updater.checkIfDue()
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in
+            MainActor.assumeIsolated { AppDelegate.shared?.model.updater.checkIfDue() }
+        }
         // Keep the Dock icon in step with the main window and the user's preferences.
         let nc = NotificationCenter.default
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification] {
@@ -51,9 +79,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             })
         }
         observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AppDelegate.updateActivationPolicy() }
+            MainActor.assumeIsolated {
+                AppDelegate.updateActivationPolicy()
+                ThemePreferences.apply()
+                Format.fahrenheit = UserDefaults.standard.bool(forKey: Format.fahrenheitKey)
+            }
         })
         AppDelegate.updateActivationPolicy()
+        ThemePreferences.apply()
         // SwiftUI opens the main window at launch. Close it again if the user prefers
         // to start in the menu bar only (e.g. when launched at login).
         if !AppPreferences.showWindowAtLaunch {
@@ -77,12 +110,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opening the app again (Finder, Spotlight, Launchpad, Dock) while it is running
     /// brings the main window back. This is the way in when the menu bar icon is hidden.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if let w = NSApp.windows.first(where: AppDelegate.isMainWindow) {
+        MainActor.assumeIsolated { AppDelegate.showMainWindow() }
+        return false
+    }
+
+    /// Set by the main window the first time it appears (SwiftUI's openWindow action), so the
+    /// window can be reopened even when no menu bar icon or Dock icon exists.
+    @MainActor static var openMainWindowAction: (() -> Void)?
+
+    /// Opens the main window on a given page.
+    @MainActor
+    static func show(_ page: MainWindow.Page) {
+        shared?.nav.go(page)
+        showMainWindow()
+    }
+
+    @MainActor
+    static func showMainWindow() {
+        if let w = NSApp.windows.first(where: isMainWindow) {
             w.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return false
+        } else {
+            openMainWindowAction?()
         }
-        return true   // SwiftUI opens the main window scene again
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     static func isMainWindow(_ w: NSWindow) -> Bool {
@@ -90,12 +140,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Dock icon rules:
-    ///  - menu bar icon hidden: always in the Dock, so there is always a way back in;
-    ///  - otherwise: in the Dock while the main window is open, unless "Hide from Dock" is on.
+    ///  - "Hide from the Dock" on: never in the Dock;
+    ///  - otherwise in the Dock while the main window is open, and always when the menu bar
+    ///    icon is hidden (so there is a visible way back in).
+    /// With both hidden the app runs in the background; opening it again from Applications,
+    /// Spotlight or Launchpad shows the window (applicationShouldHandleReopen).
     @MainActor
     static func updateActivationPolicy(closing: NSWindow? = nil) {
         let windowOpen = NSApp.windows.contains { isMainWindow($0) && $0 !== closing && $0.isVisible }
-        let showDock = !AppPreferences.showMenuBarIcon || (!AppPreferences.hideFromDock && windowOpen)
+        shared?.model.windowVisible = windowOpen
+        let showDock = !AppPreferences.hideFromDock && (windowOpen || !AppPreferences.showMenuBarIcon)
         let policy: NSApplication.ActivationPolicy = showDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)

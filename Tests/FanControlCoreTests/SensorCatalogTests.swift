@@ -8,6 +8,27 @@ final class SensorCatalogTests: XCTestCase {
         XCTAssertEqual(SensorCatalog.describe(key: "Tg0f").group, .gpu)
     }
 
+    func testFamilies() {
+        XCTAssertEqual(SensorCatalog.family(key: "Tp0A"), "Performance cores")
+        XCTAssertEqual(SensorCatalog.family(key: "Te05"), "Efficiency cores")
+        XCTAssertEqual(SensorCatalog.family(key: "Tg0f"), "Graphics (GPU)")
+        XCTAssertEqual(SensorCatalog.family(key: "Th01"), "Unlabelled (Th…)")
+    }
+
+    func testColdChipReadingIsIgnored() {
+        let smc = FakeSMC.appleSilicon()
+        smc.set("Tp0c", "flt ", 4, 5.3)   // M2 Pro: "core" key hovering at 5-8 °C
+        let r = SensorReader(smc: smc)
+        for i in 0..<3 {
+            smc.set("Tp0c", "flt ", 4, 5.3 + Double(i))
+            smc.set("Tp01", "flt ", 4, 60 + Double(i))
+            _ = r.sensors()
+        }
+        let s = r.sensors()
+        XCTAssertEqual(s.first { $0.id == "Tp0c" }?.isReliable, false)
+        XCTAssertEqual(s.first { $0.id == "Tp01" }?.isReliable, true)
+    }
+
     func testVirtualSensors() {
         let s = [Sensor(id: "Tp01", name: "a", celsius: 50, group: .cpu),
                  Sensor(id: "Tp02", name: "b", celsius: 70, group: .cpu),

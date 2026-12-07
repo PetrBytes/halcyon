@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage(AppPreferences.menuBarShowsRPMKey) private var menuBarShowsRPM = false
     @AppStorage(AppPreferences.showMenuBarIconKey) private var showMenuBarIcon = true
     @AppStorage(AppPreferences.hideFromDockKey) private var hideFromDock = false
+    @AppStorage(Format.fahrenheitKey) private var fahrenheit = false
+    @AppStorage(TemperatureAlerts.thresholdKey) private var alertTemperature = 0.0
+    @State private var alertMessage: String?
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var loginItemMessage: String?
     @State private var renaming: UUID?
@@ -17,6 +20,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Appearance") {
+                LabeledContent("Theme") { ThemePicker() }
+                LabeledContent("Appearance") { AppearancePicker() }
+                Picker("Temperature unit", selection: $fahrenheit) {
+                    Text("Celsius (°C)").tag(false)
+                    Text("Fahrenheit (°F)").tag(true)
+                }
+            }
+
             Section("Profiles") {
                 ForEach(model.library.profiles) { p in
                     HStack {
@@ -56,10 +68,35 @@ struct SettingsView: View {
                     value: Binding(get: { model.activeProfile.emergencyTemperature },
                                    set: { model.activeProfile.emergencyTemperature = $0 }),
                     range: 70...105, step: 1,
-                    format: { String(format: "%.0f °C", $0) },
+                    format: { Format.tempPrecise($0) },
                     help: "If any sensor reaches this temperature, every fan this app controls goes to full speed. Applies to the current profile.")
                 Text("When the app quits, every fan is handed back to macOS automatically.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Alerts") {
+                Picker("Notify me when any sensor reaches", selection: Binding(
+                    get: { alertTemperature },
+                    set: { v in
+                        alertTemperature = v
+                        if v > 0 { Task { alertMessage = await TemperatureAlerts.requestPermission() } }
+                    })) {
+                    Text("Off").tag(0.0)
+                    ForEach([80.0, 85, 90, 95, 100], id: \.self) { t in Text(Format.tempPrecise(t)).tag(t) }
+                }
+                if let alertMessage {
+                    Text(alertMessage).font(.caption).foregroundStyle(.orange)
+                } else if alertTemperature > 0 {
+                    HStack {
+                        Text("You'll get one notification, then another only after it cools \(Format.tempDelta(TemperatureAlerts.rearmBelow).replacingOccurrences(of: ".0", with: "")) below the limit.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Send Test") {
+                            TemperatureAlerts.post(title: "Mac Fan Control", body: "Temperature alerts are working.")
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
 
             Section("Startup") {
@@ -91,11 +128,22 @@ struct SettingsView: View {
                 Toggle("Show fan RPM in the menu bar", isOn: $menuBarShowsRPM)
                     .disabled(!showMenuBarIcon)
                 Toggle("Hide from the Dock", isOn: $hideFromDock)
-                    .disabled(!showMenuBarIcon)
-                Text(showMenuBarIcon
-                     ? "The app is in the Dock only while this window is open. Turn on \"Hide from the Dock\" to keep it out of the Dock completely."
-                     : "With the menu bar icon hidden, the app stays in the Dock so you can always get back to it. Opening the app again from Finder, Spotlight or Launchpad also shows this window.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if !showMenuBarIcon && hideFromDock {
+                    Label("Mac Fan Control will keep running in the background with no icons. To get back here, open it again from Applications, Spotlight or Launchpad.",
+                          systemImage: "info.circle")
+                        .font(.caption).foregroundStyle(.orange)
+                } else {
+                    Text(hideFromDock
+                         ? "The app stays out of the Dock. Use the menu bar icon to open this window."
+                         : showMenuBarIcon
+                            ? "The app is in the Dock only while this window is open."
+                            : "With the menu bar icon hidden, the app stays in the Dock.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Updates") {
+                UpdateSettings(updater: model.updater)
             }
 
             Section("About") {
@@ -116,6 +164,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .buttonStyle(.premium)
         .navigationTitle("Settings")
         .onAppear { refreshLoginItemMessage() }
     }
@@ -159,5 +208,37 @@ struct SettingsView: View {
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = model.activeProfile.name + ".json"
         if panel.runModal() == .OK, let url = panel.url { model.exportActiveProfile(to: url) }
+    }
+}
+
+struct UpdateSettings: View {
+    @ObservedObject var updater: Updater
+    @AppStorage(Updater.autoCheckKey) private var autoCheck = true
+
+    var body: some View {
+        Toggle("Check for updates automatically", isOn: $autoCheck)
+        HStack {
+            Text(status).foregroundStyle(.secondary)
+            Spacer()
+            if case .available(let r) = updater.state {
+                Button("Install \(r.version) and Relaunch") { updater.install(r) }
+            } else {
+                Button("Check Now") { updater.check() }
+                    .disabled(updater.state == .checking || isInstalling)
+            }
+        }
+    }
+
+    private var isInstalling: Bool { if case .installing = updater.state { return true } else { return false } }
+
+    private var status: String {
+        switch updater.state {
+        case .idle: return "Version \(updater.currentVersion)"
+        case .checking: return "Checking…"
+        case .upToDate: return "Version \(updater.currentVersion) is the latest."
+        case .available(let r): return "Version \(r.version) is available."
+        case .installing(let m): return m
+        case .failed(let m): return m
+        }
     }
 }
