@@ -77,6 +77,11 @@ enum DebugHooks {
                 after(5) {
                     NSLog("PC session: full screen %@, activation policy %d",
                           PCSessionController.shared.isFullScreen ? "yes" : "no", NSApp.activationPolicy().rawValue)
+                    // The icon Command-Tab and the Dock show while the session is open.
+                    if let path = env["HALCYON_DEBUG_ICON_OUT"], let tiff = NSApp.applicationIconImage.tiffRepresentation,
+                       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: path))
+                    }
                 }
                 if mode.contains("customize") { after(2) { PCSessionStore.shared.customizing = true } }
                 // A device page, e.g. "cpu" or "disk-1", optionally following one thing on it.

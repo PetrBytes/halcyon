@@ -149,7 +149,9 @@ shot "migrated-settings" "2 8" HALCYON_DEBUG_REOPEN=1
 # customise panel open, then another palette with compact spacing (an older saved layout,
 # with the mixer tile this version no longer has).
 reset_prefs; pref showWindowAtLaunch -bool false
-shot "pc-session" "9" $MOCK HALCYON_DEBUG_PC_SESSION=demo
+# "Foreground" in lsappinfo means Command-Tab lists Halcyon while the session is open.
+CHECK="lsappinfo info -only ApplicationType Halcyon" \
+  shot "pc-session" "9" $MOCK HALCYON_DEBUG_PC_SESSION=demo HALCYON_DEBUG_ICON_OUT="$OUT/pc-session-icon.png"
 reset_prefs; pref showWindowAtLaunch -bool false
 shot "pc-session-customise" "8" $MOCK HALCYON_DEBUG_PC_SESSION=demo-window-customize
 reset_prefs; pref showWindowAtLaunch -bool false
