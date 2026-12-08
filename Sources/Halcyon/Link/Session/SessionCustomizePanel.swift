@@ -114,8 +114,11 @@ struct SessionCustomizePanel: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             }
-            Toggle("Live audio meters in the mixer", isOn: binding(\.liveMeters))
+            Toggle("Device list on the left", isOn: binding(\.sidebar))
                 .font(.system(size: 13))
+            Toggle("Game frame rate", isOn: binding(\.gameStats))
+                .font(.system(size: 13))
+                .help("The PC watches the frames of the game in front only while this is on and a game view is shown")
             Text(estimate)
                 .font(.system(size: 11.5))
                 .foregroundStyle(palette.muted)
@@ -129,7 +132,7 @@ struct SessionCustomizePanel: View {
         let shown = Set(s.tiles.filter(\.visible).map(\.kind))
         var bytes = 700.0 / Double(s.every)                                    // stats
         if shown.contains(.processes) { bytes += 4_800 / Double(max(2, s.every * 2)) }
-        if shown.contains(.mixer), s.liveMeters { bytes += 20 * 120 }
+        if s.gameStats, shown.contains(.game) { bytes += 260 }
         let rate = LinkFormat.rate(bytes)
         return "About \(rate) from the PC with these settings. Everything stays on your local network."
     }

@@ -6,7 +6,7 @@ import SwiftUI
 /// here, saved as one JSON value in UserDefaults (`pcSession.settings`).
 struct PCSessionSettings: Codable, Equatable {
     enum TileKind: String, Codable, CaseIterable, Identifiable {
-        case cpu, gpu, power, memory, network, disks, temps, cores, processes, mixer, claude, system, battery, clock
+        case cpu, gpu, power, memory, network, disks, temps, cores, processes, game, claude, system, battery, clock
         var id: String { rawValue }
 
         var title: String {
@@ -17,10 +17,10 @@ struct PCSessionSettings: Codable, Equatable {
             case .memory: return "Memory"
             case .network: return "Network"
             case .disks: return "Disks"
-            case .temps: return "Temperatures"
+            case .temps: return "Temperatures and fans"
             case .cores: return "Cores"
             case .processes: return "Processes"
-            case .mixer: return "Volume mixer"
+            case .game: return "Game"
             case .claude: return "Claude usage"
             case .system: return "This PC"
             case .battery: return "Battery"
@@ -39,7 +39,7 @@ struct PCSessionSettings: Codable, Equatable {
             case .temps: return "thermometer.medium"
             case .cores: return "square.grid.3x3"
             case .processes: return "list.bullet"
-            case .mixer: return "slider.vertical.3"
+            case .game: return "gamecontroller.fill"
             case .claude: return "sparkle"
             case .system: return "pc"
             case .battery: return "battery.75percent"
@@ -75,6 +75,20 @@ struct PCSessionSettings: Codable, Equatable {
         var size: TileSize
         var visible: Bool
         var id: TileKind { kind }
+
+        init(kind: TileKind, size: TileSize, visible: Bool) {
+            self.kind = kind
+            self.size = size
+            self.visible = visible
+        }
+    }
+
+    /// A saved tile whose kind this version doesn't have (the old mixer) is dropped, not fatal.
+    private struct LossyTile: Decodable {
+        let tile: Tile?
+        init(from decoder: Decoder) throws {
+            tile = try? Tile(from: decoder)
+        }
     }
 
     enum Backdrop: String, Codable, CaseIterable, Identifiable {
@@ -101,22 +115,40 @@ struct PCSessionSettings: Codable, Equatable {
     var density: Density = .comfortable
     /// Seconds between updates from the PC: 1 (live), 2 or 5 (light on the network).
     var every: Int = 1
-    /// Live audio meters in the mixer (about 20 small messages a second).
-    var liveMeters = false
     /// How much history the graphs show, in seconds.
     var graphSeconds: Int = 120
     /// Opens in full screen (otherwise in a window).
     var fullScreen = true
+    /// The list of devices down the left side.
+    var sidebar = true
+    /// The frame rate of the game in front (the PC listens for frames only while this is on).
+    var gameStats = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = PCSessionSettings()
+        tiles = (try? c.decode([LossyTile].self, forKey: .tiles))?.compactMap(\.tile) ?? defaults.tiles
+        palette = (try? c.decode(String.self, forKey: .palette)) ?? defaults.palette
+        backdrop = (try? c.decode(Backdrop.self, forKey: .backdrop)) ?? defaults.backdrop
+        density = (try? c.decode(Density.self, forKey: .density)) ?? defaults.density
+        every = (try? c.decode(Int.self, forKey: .every)) ?? defaults.every
+        graphSeconds = (try? c.decode(Int.self, forKey: .graphSeconds)) ?? defaults.graphSeconds
+        fullScreen = (try? c.decode(Bool.self, forKey: .fullScreen)) ?? defaults.fullScreen
+        sidebar = (try? c.decode(Bool.self, forKey: .sidebar)) ?? defaults.sidebar
+        gameStats = (try? c.decode(Bool.self, forKey: .gameStats)) ?? defaults.gameStats
+    }
 
     static let defaultTiles: [Tile] = [
         Tile(kind: .cpu, size: .wide, visible: true),
         Tile(kind: .gpu, size: .wide, visible: true),
         Tile(kind: .power, size: .small, visible: true),
         Tile(kind: .memory, size: .small, visible: true),
+        Tile(kind: .game, size: .wide, visible: true),
         Tile(kind: .network, size: .wide, visible: true),
         Tile(kind: .temps, size: .small, visible: true),
         Tile(kind: .disks, size: .small, visible: true),
-        Tile(kind: .mixer, size: .tall, visible: true),
         Tile(kind: .processes, size: .tall, visible: true),
         Tile(kind: .cores, size: .wide, visible: true),
         Tile(kind: .claude, size: .small, visible: true),
@@ -150,6 +182,36 @@ final class PCSessionStore {
     /// The customise panel is open (Esc closes it before leaving the session).
     var customizing = false
     var isFullScreen = false
+    /// What the session shows: the overview, or one device in depth.
+    var page: SessionPage = .overview
+    /// Pages visited, for Back (and Esc).
+    var trail: [SessionPage] = []
+    /// What a page should open on arrival, such as one program on the Processes page.
+    var focus: String?
+
+    func open(_ next: SessionPage) {
+        guard next != page else { return }
+        if next == .overview {
+            trail = []
+            page = next
+            return
+        }
+        trail.append(page)
+        if trail.count > 20 { trail.removeFirst() }
+        page = next
+    }
+
+    /// One step back. False when already on the overview.
+    @discardableResult func back() -> Bool {
+        focus = nil
+        if let last = trail.popLast() {
+            page = last
+            return true
+        }
+        guard page != .overview else { return false }
+        page = .overview
+        return true
+    }
 
     private init() {
         var loaded = PCSessionSettings()
@@ -200,26 +262,27 @@ struct SessionPalette: Identifiable, Equatable {
 
     static func == (a: SessionPalette, b: SessionPalette) -> Bool { a.id == b.id }
 
+    // Display P3: on a Mac's wide-gamut screen these go beyond what sRGB can show.
     static let kingfisher = SessionPalette(
         id: "kingfisher", name: "Kingfisher",
-        sky: [Color(hex: 0x050A16), Color(hex: 0x0B1630), Color(hex: 0x102247)],
-        primary: Color(hex: 0x37D4FF), secondary: Color(hex: 0x8F7BFF), tertiary: Color(hex: 0x3BE0B0),
-        warm: Color(hex: 0xFF8A2B), cool: Color(hex: 0x2F8CFF),
-        text: Color(hex: 0xEEF3FF), muted: Color(hex: 0x9FB0CF))
+        sky: [Color(p3: 0x040817), Color(p3: 0x0A1533), Color(p3: 0x10204E)],
+        primary: Color(p3: 0x1FD3FF), secondary: Color(p3: 0x8C6BFF), tertiary: Color(p3: 0x1FE6A8),
+        warm: Color(p3: 0xFF7A1A), cool: Color(p3: 0x2E7BFF),
+        text: Color(p3: 0xEEF3FF), muted: Color(p3: 0x9FB0CF))
 
     static let aurora = SessionPalette(
         id: "aurora", name: "Aurora",
-        sky: [Color(hex: 0x02100F), Color(hex: 0x06201F), Color(hex: 0x0D2B3A)],
-        primary: Color(hex: 0x5CF2B0), secondary: Color(hex: 0xB28CFF), tertiary: Color(hex: 0x4FD1FF),
-        warm: Color(hex: 0xFFD166), cool: Color(hex: 0x38E8D8),
-        text: Color(hex: 0xEFFFF8), muted: Color(hex: 0x98C3B6))
+        sky: [Color(p3: 0x010F0E), Color(p3: 0x051F1F), Color(p3: 0x0B2A3D)],
+        primary: Color(p3: 0x3DFFA6), secondary: Color(p3: 0xB27BFF), tertiary: Color(p3: 0x33CCFF),
+        warm: Color(p3: 0xFFD03D), cool: Color(p3: 0x1FF0DC),
+        text: Color(p3: 0xEFFFF8), muted: Color(p3: 0x98C3B6))
 
     static let ember = SessionPalette(
         id: "ember", name: "Ember",
-        sky: [Color(hex: 0x0F0605), Color(hex: 0x1E0B08), Color(hex: 0x2E120B)],
-        primary: Color(hex: 0xFF8A2B), secondary: Color(hex: 0xFF4F7B), tertiary: Color(hex: 0xFFC145),
-        warm: Color(hex: 0xFF5A36), cool: Color(hex: 0x5AB8FF),
-        text: Color(hex: 0xFFF3EA), muted: Color(hex: 0xD1A894))
+        sky: [Color(p3: 0x0F0505), Color(p3: 0x1F0A07), Color(p3: 0x30110A)],
+        primary: Color(p3: 0xFF7A14), secondary: Color(p3: 0xFF3D6E), tertiary: Color(p3: 0xFFC22E),
+        warm: Color(p3: 0xFF4A24), cool: Color(p3: 0x4AAEFF),
+        text: Color(p3: 0xFFF3EA), muted: Color(p3: 0xD1A894))
 
     static let mono = SessionPalette(
         id: "mono", name: "Mono",
@@ -232,7 +295,67 @@ struct SessionPalette: Identifiable, Equatable {
     static func named(_ id: String) -> SessionPalette { all.first { $0.id == id } ?? kingfisher }
 }
 
+/// Where the session is: the overview, or one device in depth. Pages can go one level deeper
+/// (a core, a sensor, a program), which the page keeps itself.
+enum SessionPage: Hashable {
+    case overview, cpu, gpu, memory, disk(Int), network, power, sensors, game, processes, claude, system
+
+    var title: String {
+        switch self {
+        case .overview: return "Overview"
+        case .cpu: return "Processor"
+        case .gpu: return "Graphics"
+        case .memory: return "Memory"
+        case let .disk(i): return "Disk \(i)"
+        case .network: return "Network"
+        case .power: return "Power"
+        case .sensors: return "Temperatures and fans"
+        case .game: return "Game"
+        case .processes: return "Processes"
+        case .claude: return "Claude"
+        case .system: return "This PC"
+        }
+    }
+
+    /// "cpu", "disk-1": for the screenshot hooks.
+    init?(debugName: String) {
+        if debugName.hasPrefix("disk-"), let i = Int(debugName.dropFirst(5)) {
+            self = .disk(i)
+            return
+        }
+        let all: [SessionPage] = [.overview, .cpu, .gpu, .memory, .network, .power, .sensors, .game, .processes,
+                                  .claude, .system]
+        guard let page = all.first(where: { "\($0)" == debugName }) else { return nil }
+        self = page
+    }
+}
+
+extension PCSessionSettings.TileKind {
+    /// The page a tile opens.
+    var page: SessionPage {
+        switch self {
+        case .cpu, .cores: return .cpu
+        case .gpu: return .gpu
+        case .power, .battery: return .power
+        case .memory: return .memory
+        case .network: return .network
+        case .disks: return .disk(0)
+        case .temps: return .sensors
+        case .processes: return .processes
+        case .game: return .game
+        case .claude: return .claude
+        case .system, .clock: return .system
+        }
+    }
+}
+
 extension Color {
+    /// A colour in Display P3, the wide gamut of a Mac's screen.
+    init(p3 hex: UInt32) {
+        self.init(.displayP3, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255)
+    }
+
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
                   blue: Double(hex & 0xFF) / 255)

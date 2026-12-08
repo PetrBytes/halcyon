@@ -222,7 +222,7 @@ final class WireTests: XCTestCase {
     func testMalformedFramesAreRejected() {
         XCTAssertThrowsError(try Wire.type(of: Data("not json".utf8)))
         XCTAssertThrowsError(try Wire.type(of: Data(#"{"no":"type"}"#.utf8)))
-        XCTAssertThrowsError(try Wire.decode(PCAudio.self, Data(#"{"t":"audio","devices":"oops"}"#.utf8)))
+        XCTAssertThrowsError(try Wire.decode(PCGame.self, Data(#"{"t":"game","state":7}"#.utf8)))
         XCTAssertThrowsError(try Wire.base64("AAAA", expect: 65), "wrong key length")
         XCTAssertThrowsError(try Wire.base64("%%%"))
     }
@@ -243,18 +243,22 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(cancel.code, "wrong-code")
     }
 
-    func testAudioAndCommandsRoundTrip() throws {
-        let json = #"{"t":"audio","devices":[{"id":"d1","name":"Speakers","volume":0.5,"muted":false,"default":true}],"sessions":[{"id":"s1","dev":"d1","name":"Spotify","volume":0.8,"muted":true}],"sonar":{"mode":"classic","channels":[{"id":"game","volume":1,"muted":false}],"chatMix":-0.2}}"#
-        let a = try Wire.decode(PCAudio.self, Data(json.utf8))
-        XCTAssertEqual(a.devices.first?.isDefault, true)
-        XCTAssertEqual(a.sessions.first?.muted, true)
-        XCTAssertEqual(a.sonar?.channels.first?.title, "Game")
-        XCTAssertEqual(a.sonar?.chatMix, -0.2)
+    func testGameAndSensorsDecode() throws {
+        let json = #"{"t":"game","state":"playing","name":"Minecraft","exe":"javaw.exe","pid":4,"api":"Other","fps":143.9,"avg":141,"low1":96.5,"low01":71,"ft":6.95,"ftMax":21.4,"stutters":2,"frames":51000,"since":1796670000,"last":{"name":"Valorant","until":1796660000,"avg":240,"low1":180}}"#
+        let g = try Wire.decode(PCGame.self, Data(json.utf8))
+        XCTAssertTrue(g.isPlaying)
+        XCTAssertEqual(g.name, "Minecraft")
+        XCTAssertEqual(g.low1, 96.5)
+        XCTAssertEqual(g.last?.name, "Valorant")
+        let denied = try Wire.decode(PCGame.self, Data(#"{"t":"game","state":"denied"}"#.utf8))
+        XCTAssertFalse(denied.isPlaying)
 
-        let cmd = SetCommand(target: "device", id: "d1", makeDefault: true)
-        let obj = try JSONSerialization.jsonObject(with: Wire.encode(cmd)) as? [String: Any]
-        XCTAssertEqual(obj?["t"] as? String, "set")
-        XCTAssertEqual(obj?["default"] as? Bool, true)
-        XCTAssertNil(obj?["volume"])
+        let stats = #"{"t":"stats","temps":[{"n":"CPU Package","k":"c","v":61.5}],"fans":[{"n":"CPU fan","k":"o","v":1240}],"disks":[{"i":0,"letters":"C:","r":100,"w":5,"a":0.25,"temp":38}],"nets":[{"name":"Wi-Fi","kind":"w","rx":1000,"tx":20,"speed":866000000,"ip":"192.168.1.20"}],"processes":250,"commit":1,"commitLimit":2}"#
+        let s = try Wire.decode(PCStats.self, Data(stats.utf8))
+        XCTAssertEqual(s.temps?.first?.kind, .cpu)
+        XCTAssertEqual(s.fans?.first?.v, 1240)
+        XCTAssertEqual(s.disks?.first?.a, 0.25)
+        XCTAssertEqual(s.nets?.first?.ip, "192.168.1.20")
+        XCTAssertEqual(s.processes, 250)
     }
 }

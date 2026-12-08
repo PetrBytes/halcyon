@@ -5,8 +5,11 @@ import SwiftUI
 /// The PC session: a full-screen dashboard of the paired PC. Tiles, sizes, order, colours,
 /// backdrop and update rate are all the person's to change (the customise panel).
 ///
-/// Light on the network: only what the visible tiles need is subscribed, stats come every
-/// 1, 2 or 5 seconds, and the mixer's live meters are off unless asked for.
+/// The overview is a grid of tiles; a click on a tile, or on a device in the list on the left,
+/// opens that device in depth. Back (or Esc) returns.
+///
+/// Light on the network: only what is on screen is subscribed (processes and the game's frame
+/// rate only while something shows them), and stats come every 1, 2 or 5 seconds.
 struct PCSessionView: View {
     let onLeave: () -> Void
     let onToggleFullScreen: () -> Void
@@ -37,12 +40,15 @@ struct PCSessionView: View {
         }
     }
 
-    /// Only what the visible tiles show.
+    /// Only what is on screen.
     private func demand(_ s: PCSessionSettings) -> Subscription {
-        let shown = Set(s.tiles.filter(\.visible).map(\.kind))
-        let mixer = shown.contains(.mixer)
-        return Subscription(stats: true, procs: shown.contains(.processes), audio: mixer,
-                            levels: mixer && s.liveMeters, claude: shown.contains(.claude), every: s.every)
+        let page = store.page
+        let overview = page == .overview
+        let shown = overview ? Set(s.tiles.filter(\.visible).map(\.kind)) : []
+        let procs = shown.contains(.processes) || [.cpu, .gpu, .memory, .processes].contains(page)
+        let claude = shown.contains(.claude) || page == .claude || (s.sidebar && link.claude?.shared == true)
+        let game = s.gameStats && (shown.contains(.game) || page == .game || s.sidebar)
+        return Subscription(stats: true, procs: procs, claude: claude, game: game, every: s.every)
     }
 
     @ViewBuilder private func content(_ settings: PCSessionSettings, _ palette: SessionPalette) -> some View {
@@ -52,9 +58,20 @@ struct PCSessionView: View {
         } else if link.stats == nil {
             SessionConnecting(palette: palette)
         } else {
-            SessionGrid(tiles: settings.tiles.filter(\.visible), gap: gap, palette: palette, settings: settings)
-                .padding(.horizontal, gap + 8)
-                .padding(.bottom, gap + 8)
+            HStack(spacing: 0) {
+                if settings.sidebar {
+                    SessionSidebar(palette: palette, settings: settings)
+                        .padding(.bottom, gap + 8)
+                }
+                if store.page == .overview {
+                    SessionGrid(tiles: settings.tiles.filter(\.visible), gap: gap, palette: palette, settings: settings)
+                        .padding(.horizontal, gap + 8)
+                        .padding(.bottom, gap + 8)
+                } else {
+                    SessionPageView(page: store.page, palette: palette, settings: settings)
+                        .padding(.top, 4)
+                }
+            }
         }
     }
 }
@@ -124,6 +141,9 @@ private struct SessionHeader: View {
 
     var body: some View {
         HStack(spacing: 14) {
+            if store.page != .overview {
+                SessionIconButton(symbol: "chevron.left", help: "Back (Esc)", palette: palette) { _ = store.back() }
+            }
             Image(nsImage: Self.glyph)
                 .renderingMode(.template)
                 .foregroundStyle(palette.primary)

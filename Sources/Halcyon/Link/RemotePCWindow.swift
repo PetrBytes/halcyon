@@ -2,19 +2,18 @@ import AppKit
 import HalcyonLink
 import SwiftUI
 
-/// Window › Remote PC: live stats of a paired Windows PC, its processes and its mixer.
+/// Window › Remote PC: live stats of a paired Windows PC and its processes.
 /// Goes full screen like any window (⌃⌘F), and the grid grows to fill it.
 struct RemotePCWindow: View {
     static let sceneID = "remote-pc"
 
     enum Page: String, CaseIterable, Identifiable {
-        case overview = "Overview", processes = "Processes", mixer = "Mixer"
+        case overview = "Overview", processes = "Processes"
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .overview: return "gauge.with.dots.needle.33percent"
             case .processes: return "list.bullet.rectangle"
-            case .mixer: return "slider.vertical.3"
             }
         }
     }
@@ -38,8 +37,7 @@ struct RemotePCWindow: View {
         .themed()
         .task(id: page) {
             // Stream only what this page shows.
-            await link.demand(Subscription(stats: true, procs: page != .mixer,
-                                           audio: page == .mixer, levels: page == .mixer))
+            await link.demand(Subscription(stats: true, procs: true))
         }
     }
 
@@ -53,7 +51,7 @@ struct RemotePCWindow: View {
             }
             Spacer(minLength: 12)
             PillPicker(options: Page.allCases.map { (value: $0, title: $0.rawValue, symbol: Optional($0.symbol)) }, selection: $page)
-                .frame(width: 330)
+                .frame(width: 240)
             Spacer(minLength: 12)
             if let ms = link.latency, link.phase == .connected {
                 Text(String(format: "%.0f ms", ms)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -105,7 +103,6 @@ struct RemotePCWindow: View {
             switch page {
             case .overview: ScrollView { PCOverview(link: link).padding(Theme.pagePadding) }
             case .processes: PCProcessesView(link: link)
-            case .mixer: ScrollView { PCMixerView(link: link).padding(Theme.pagePadding) }
             }
         } else {
             ConnectingView(phase: link.phase, name: link.activePC?.name ?? "your PC")
