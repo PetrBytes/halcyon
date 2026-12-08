@@ -85,7 +85,7 @@ enum PageFormat {
 // MARK: - Building blocks
 
 /// The top of a page: the device, what it is, and its main reading.
-private struct PageHeader: View {
+private struct SessionPageHeader: View {
     let symbol: String
     let title: String
     var subtitle: String?
@@ -241,7 +241,7 @@ private struct CPUPage: View {
         let link = env.link, p = env.palette
         let s = link.stats, info = link.info, h = link.history
         let logical = info?.cores ?? s?.cores?.count
-        PageHeader(symbol: "cpu", title: "CPU", subtitle: info?.cpu, tint: p.primary,
+        SessionPageHeader(symbol: "cpu", title: "CPU", subtitle: info?.cpu, tint: p.primary,
                    value: s?.cpu.map { String(format: "%.0f", $0 * 100) }, unit: "%", palette: p)
         HStack(alignment: .top, spacing: 16) {
             SessionCard(title: core.map { "Logical processor \($0)" } ?? "Utilisation", symbol: "waveform.path.ecg",
@@ -348,7 +348,7 @@ private struct GPUPage: View {
         let link = env.link, p = env.palette
         let s = link.stats, info = link.info, h = link.history
         let vramTotal = s?.vramTotal ?? info?.vram
-        PageHeader(symbol: "rectangle.3.group", title: "GPU", subtitle: info?.gpu, tint: p.secondary,
+        SessionPageHeader(symbol: "rectangle.3.group", title: "GPU", subtitle: info?.gpu, tint: p.secondary,
                    value: s?.gpu.map { String(format: "%.0f", $0 * 100) }, unit: "%", palette: p)
         HStack(alignment: .top, spacing: 16) {
             SessionCard(title: "Utilisation", symbol: "waveform.path.ecg", tint: p.secondary, palette: p) {
@@ -399,7 +399,7 @@ private struct MemoryPage: View {
         let link = env.link, p = env.palette
         let s = link.stats, info = link.info, h = link.history
         let total = s?.ramTotal ?? info?.ram
-        PageHeader(symbol: "memorychip", title: "Memory", subtitle: total.map { "\(LinkFormat.bytes($0)) installed" },
+        SessionPageHeader(symbol: "memorychip", title: "Memory", subtitle: total.map { "\(LinkFormat.bytes($0)) installed" },
                    tint: p.tertiary, value: h.memory.last.map { String(format: "%.0f", $0 * 100) }, unit: "%", palette: p)
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 16) {
@@ -500,7 +500,7 @@ private struct DiskPage: View {
                 }
             }
         }
-        PageHeader(symbol: model?.ssd == false ? "internaldrive" : "internaldrive.fill", title: "Disk \(index)\(letters)",
+        SessionPageHeader(symbol: model?.ssd == false ? "internaldrive" : "internaldrive.fill", title: "Disk \(index)\(letters)",
                    subtitle: [model?.model, model?.kind].compactMap { $0 }.joined(separator: "  ·  "),
                    tint: p.cool, value: io.map { String(format: "%.0f", $0.a * 100) }, unit: "% active", palette: p)
         HStack(alignment: .top, spacing: 16) {
@@ -570,7 +570,7 @@ private struct NetworkPage: View {
     var body: some View {
         let link = env.link, p = env.palette
         let s = link.stats, h = link.history
-        PageHeader(symbol: "network", title: "Network", subtitle: "This session  ↓ \(PageFormat.bytes(h.received))  ↑ \(PageFormat.bytes(h.sent))",
+        SessionPageHeader(symbol: "network", title: "Network", subtitle: "This session  ↓ \(PageFormat.bytes(h.received))  ↑ \(PageFormat.bytes(h.sent))",
                    tint: p.cool, value: LinkFormat.rate(s?.netRx), palette: p)
         SessionCard(title: "All adapters", symbol: "waveform.path.ecg", tint: p.cool, palette: p) {
             env.chart([ChartSeries(id: "rx", name: "Download", values: h.netRx.values, tint: p.cool),
@@ -616,7 +616,7 @@ private struct PowerPage: View {
         let link = env.link, p = env.palette
         let s = link.stats, h = link.history
         let hours = h.since.map { Date().timeIntervalSince($0) / 3600 } ?? 0
-        PageHeader(symbol: "bolt.fill", title: "Power draw",
+        SessionPageHeader(symbol: "bolt.fill", title: "Power draw",
                    subtitle: s?.sysPower != nil ? "The whole system, from its power supply or battery" : "Processor and graphics card",
                    tint: p.warm, value: s?.totalPower.map { String(format: "%.0f", $0) }, unit: "W", palette: p)
         if s?.totalPower == nil {
@@ -670,7 +670,7 @@ private struct SensorsPage: View {
         let temps = sensors(s)
         let fans = s?.fans ?? []
         let chosen = picked ?? Set(defaults(temps))
-        PageHeader(symbol: "thermometer.medium", title: "Temperatures and fans",
+        SessionPageHeader(symbol: "thermometer.medium", title: "Temperatures and fans",
                    subtitle: "\(temps.count) temperatures, \(fans.count) fans. Click a row to add it to the graph.",
                    tint: p.warm, value: temps.map(\.v).max().map(PageFormat.temp), palette: p)
         if !temps.isEmpty {
@@ -794,7 +794,7 @@ private struct GamePage: View {
         let link = env.link, p = env.palette
         let g = link.game, h = link.history
         if !env.settings.gameStats {
-            PageHeader(symbol: "gamecontroller.fill", title: "Game", tint: p.tertiary, palette: p)
+            SessionPageHeader(symbol: "gamecontroller.fill", title: "Game", tint: p.tertiary, palette: p)
             SessionCard(title: "Frame rate counter", symbol: "gamecontroller", tint: p.tertiary, palette: p) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("The PC counts the frames of the game in front only while this is on.")
@@ -804,7 +804,7 @@ private struct GamePage: View {
                 }
             }
         } else if let g, g.isPlaying {
-            PageHeader(symbol: "gamecontroller.fill", title: g.name ?? "Game",
+            SessionPageHeader(symbol: "gamecontroller.fill", title: g.name ?? "Game",
                        subtitle: [g.api, g.exe].compactMap { $0 }.joined(separator: "  ·  "),
                        tint: p.tertiary, value: g.fps.map { String(format: "%.0f", $0) }, unit: "FPS", palette: p)
             HStack(spacing: 12) {
@@ -841,7 +841,7 @@ private struct GamePage: View {
                 lastCard(last)
             }
         } else {
-            PageHeader(symbol: "gamecontroller.fill", title: "Game", subtitle: "Frame rate, lows and session time of the game in front",
+            SessionPageHeader(symbol: "gamecontroller.fill", title: "Game", subtitle: "Frame rate, lows and session time of the game in front",
                        tint: p.tertiary, palette: p)
             SessionCard(title: "Right now", symbol: "gamecontroller", tint: p.tertiary, palette: p) {
                 GameStateNote(game: g, palette: p)
@@ -894,7 +894,7 @@ private struct ProcessesPage: View {
     var body: some View {
         let link = env.link, p = env.palette
         let list = sorted(link.processes)
-        PageHeader(symbol: "list.bullet", title: "Processes",
+        SessionPageHeader(symbol: "list.bullet", title: "Processes",
                    subtitle: link.stats?.processes.map { "\($0) running. The busiest come from the PC; click one for its history." },
                    tint: p.primary, palette: p)
         SessionCard(title: "Programs", symbol: "list.bullet", tint: p.primary, palette: p) {
@@ -976,7 +976,7 @@ private struct ClaudePage: View {
 
     var body: some View {
         let p = env.palette
-        PageHeader(symbol: "sparkle", title: "Claude on this PC", subtitle: "Token counts only; never what was said",
+        SessionPageHeader(symbol: "sparkle", title: "Claude on this PC", subtitle: "Token counts only; never what was said",
                    tint: p.warm, palette: p)
         SessionTileView(kind: .claude, size: .large, palette: p, settings: env.settings)
             .frame(height: 300)
@@ -1020,7 +1020,7 @@ private struct SystemPage: View {
     var body: some View {
         let link = env.link, p = env.palette
         let info = link.info, s = link.stats
-        PageHeader(symbol: "pc", title: info?.host ?? "This PC", subtitle: info?.os, tint: p.primary, palette: p)
+        SessionPageHeader(symbol: "pc", title: info?.host ?? "This PC", subtitle: info?.os, tint: p.primary, palette: p)
         HStack(alignment: .top, spacing: 16) {
             SessionCard(title: "Hardware", symbol: "cpu", tint: p.primary, palette: p) {
                 StatSheet(rows: [
