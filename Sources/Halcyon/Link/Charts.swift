@@ -1,3 +1,4 @@
+import HUDKit
 import SwiftUI
 
 /// A ring gauge (0...1) with a big number inside. Two strokes, no blur: cheap to redraw each second.
@@ -37,7 +38,7 @@ struct PCSparkline: View {
     var second: [Double]?
     var maxValue: Double?
     var tint: Color = .accentColor
-    var secondTint: Color = .purple
+    var secondTint: Color = Palette.outgoing
     var height: CGFloat = 44
 
     var body: some View {

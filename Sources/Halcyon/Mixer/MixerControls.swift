@@ -85,7 +85,7 @@ struct MuteButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(muted ? Color.red : Color.secondary)
+                .foregroundStyle(muted ? Palette.critical : Color.secondary)
                 .frame(width: 26, height: 26)
                 .contentTransition(.identity)
         }
@@ -137,7 +137,7 @@ struct MixerRow<Icon: View>: View {
                     Spacer(minLength: 4)
                     Text(muted ? "Muted" : "\(Int((value * 100).rounded()))%")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(value > 1.001 && !muted ? Color.orange : Color.secondary)
+                        .foregroundStyle(value > 1.001 && !muted ? Palette.warning : Color.secondary)
                 }
                 VolumeSlider(value: $value, maxValue: maxValue, level: level, muted: muted)
             }

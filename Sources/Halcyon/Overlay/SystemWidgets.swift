@@ -44,7 +44,7 @@ private struct SystemWidgetView: View {
             }
             if context.isOn("gpu") {
                 MetricRow(label: "GPU", value: gpu.usage.map { HUDFormat.percent($0) } ?? "–") {
-                    if graphs { HUDSparkline(gpu.history.values, tint: .purple) } else { HUDMeter(gpu.usage ?? 0, tint: .purple) }
+                    if graphs { HUDSparkline(gpu.history.values, tint: Palette.gpu) } else { HUDMeter(gpu.usage ?? 0, tint: Palette.gpu) }
                 }
             }
             if context.isOn("memory") {
@@ -76,9 +76,9 @@ private struct SystemWidgetView: View {
 
     private var pressureColor: Color {
         switch memory.pressure {
-        case .normal: return .green
-        case .warning: return .yellow
-        case .critical: return .red
+        case .normal: return Palette.good
+        case .warning: return Palette.caution
+        case .critical: return Palette.critical
         }
     }
 }
@@ -115,13 +115,14 @@ private struct MetricRow<Graph: View>: View {
 /// Tiny vertical bars, one per core; efficiency cores are drawn lighter.
 private struct CoreBars: View {
     let cores: [CoreUsage]
+    @Environment(\.hudAppearance) private var appearance
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(cores) { core in
                 RoundedRectangle(cornerRadius: 1.5).fill(Color.primary.opacity(0.10))
                     .overlay(BarFill(fraction: core.usage)
-                        .fill(core.kind == .efficiency ? Color.mint.opacity(0.8) : Color.cyan))
+                        .fill(core.kind == .efficiency ? Palette.efficiency.opacity(0.8) : appearance.meter))
             }
         }
         .frame(height: 18)   // not animated: see HUDMeter
@@ -146,17 +147,16 @@ struct ProcessesWidget: HUDWidget {
 
     @MainActor static func settings(_ context: WidgetContext) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker("Sort by", selection: context.binding("sort", default: "cpu")) {
-                Text("CPU").tag("cpu")
-                Text("Memory").tag("memory")
+            LabeledContent("Sort by") {
+                PillPicker(options: [("cpu", "CPU", nil), ("memory", "Memory", nil)],
+                           selection: context.binding("sort", default: "cpu"))
+                    .frame(width: 200)
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 260)
-            Picker("Rows", selection: context.binding("count", default: "5")) {
-                ForEach(["3", "5", "8", "12"], id: \.self) { Text($0).tag($0) }
+            LabeledContent("Rows") {
+                PillPicker(options: ["3", "5", "8", "12"].map { (value: $0, title: $0, symbol: String?.none) },
+                           selection: context.binding("count", default: "5"))
+                    .frame(width: 200)
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 260)
         }
     }
 }
@@ -185,7 +185,7 @@ private struct ProcessesWidgetView: View {
                     if context.isOn("cpu") {
                         Text(HUDFormat.percent(process.cpu, decimals: 1))
                             .monospacedDigit()
-                            .foregroundStyle(process.cpu > 0.5 ? Color.orange : Color.secondary)
+                            .foregroundStyle(process.cpu > 0.5 ? Palette.warning : Color.secondary)
                             .frame(width: 54, alignment: .trailing)
                     }
                     if context.isOn("memory") {

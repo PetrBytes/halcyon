@@ -61,12 +61,13 @@ private struct TaskRow: View {
     let task: DevTask
     let showBranch: Bool
     let showCPU: Bool
+    @Environment(\.hudAppearance) private var appearance
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: task.kind == .build ? "hammer.fill" : "terminal")
                 .font(.system(size: 11))
-                .foregroundStyle(task.kind == .build ? Color.orange : Color.cyan)
+                .foregroundStyle(task.kind == .build ? Palette.ember : appearance.meter)
                 .frame(width: 14)
             VStack(alignment: .leading, spacing: 1) {
                 Text(task.title).lineLimit(1)
@@ -100,7 +101,7 @@ private struct ClaudeSessionRow: View {
         HStack(spacing: 8) {
             Image(systemName: "sparkle")
                 .font(.system(size: 11))
-                .foregroundStyle(working ? Color.green : Color.orange)
+                .foregroundStyle(working ? Palette.good : Palette.warning)
                 .frame(width: 14)
             VStack(alignment: .leading, spacing: 1) {
                 Text(session.title).lineLimit(1)
@@ -121,7 +122,7 @@ private struct FinishedRow: View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 11))
-                .foregroundStyle(.green)
+                .foregroundStyle(Palette.good)
                 .frame(width: 14)
             Text(task.title).lineLimit(1).foregroundStyle(.secondary)
             Spacer(minLength: 6)

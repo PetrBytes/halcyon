@@ -16,7 +16,10 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 - **Fail safe with fans.** Every path that can't control a fan hands it back to macOS (Auto).
   The helper does the same on its own (see docs/ARCHITECTURE.md).
 - **Keep the look.** The default Halcyon theme is the brand (docs/UI.md, "The look"): orange
-  only for a page's main action, wing blue for the rest. Anything that moves must be cheap,
+  only for a page's main action, wing blue for the rest. Every colour comes from `Palette` (HUDKit,
+  Display P3) or the theme (`@Environment(\.appTheme)`), every card from `CardSurface`, every
+  segmented choice from `PillPicker`: no `.green`, `.purple` or system segmented controls in
+  views, or one theme stops matching the rest. Anything that moves must be cheap,
   stop when its window isn't in front, and respect Reduce Motion.
 - Plain, short UI text in sentence case. No telemetry.
 

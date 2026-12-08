@@ -1,5 +1,6 @@
 import HalcyonLink
 import Network
+import HUDKit
 import SwiftUI
 
 /// Setup for the PC link: find Halcyon Link PCs on the network, pair by typing this Mac's
@@ -69,7 +70,7 @@ struct PairingView: View {
                     }
                     Spacer()
                     if let fp = pc.fingerprint, link.pcs.contains(where: { $0.fingerprint == fp }) {
-                        Tag(text: "Paired", tint: .green)
+                        Tag(text: "Paired", tint: Palette.good)
                     } else {
                         Button("Pair") { link.pair(endpoint: pc.endpoint, displayName: pc.name) }
                             .buttonStyle(.prominentPremium)
@@ -159,7 +160,7 @@ struct PairingView: View {
 
     private func success(_ name: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(.green)
+            Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(Palette.good)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Paired with \(name)").font(.headline)
                 Text("The connection is end-to-end encrypted.").font(.callout).foregroundStyle(.secondary)
@@ -176,7 +177,7 @@ struct PairingView: View {
 
     private func failure(_ message: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(Palette.warning)
             Text(message).fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Try Again") { link.dismissPairingResult() }
@@ -214,7 +215,7 @@ struct PairingView: View {
             Text("End-to-end encrypted (P-256 key exchange, AES-256-GCM). Pairing needs a one-time code typed at the PC, so nobody else on the network can pair, read or change anything. Halcyon Link can only report stats and change volumes: it can't run programs or read files.")
                 .font(.caption).foregroundStyle(.secondary)
         } icon: {
-            Image(systemName: "lock.shield").foregroundStyle(.green)
+            Image(systemName: "lock.shield").foregroundStyle(Palette.good)
         }
     }
 

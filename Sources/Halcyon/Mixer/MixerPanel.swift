@@ -1,4 +1,5 @@
 import HalcyonAudio
+import HUDKit
 import SwiftUI
 
 /// The Mac's own volume mixer: output device, master volume and a row per app.
@@ -123,7 +124,7 @@ struct Notice: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(.orange).padding(.top, 1)
+            Image(systemName: symbol).foregroundStyle(Palette.warning).padding(.top, 1)
             VStack(alignment: .leading, spacing: 6) {
                 Text(text).font(.caption).fixedSize(horizontal: false, vertical: true)
                 if let actionTitle, let action {
@@ -133,7 +134,7 @@ struct Notice: View {
             Spacer(minLength: 0)
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous).fill(Color.orange.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous).fill(Palette.warning.opacity(0.1)))
     }
 }
 

@@ -148,9 +148,9 @@ private struct DiscordWidgetSettings: View {
             HStack(spacing: 10) {
                 switch notifications.previewAccess {
                 case .granted:
-                    Label("Previews are on", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Previews are on", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.good)
                 case .needsFullDiskAccess:
-                    Label("Needs Full Disk Access", systemImage: "lock.fill").foregroundStyle(.orange)
+                    Label("Needs Full Disk Access", systemImage: "lock.fill").foregroundStyle(Palette.warning)
                     Button("Open Privacy Settings") { notifications.openPrivacySettings() }
                 case .unavailable:
                     Label("Previews aren't available on this Mac", systemImage: "xmark.circle").foregroundStyle(.secondary)

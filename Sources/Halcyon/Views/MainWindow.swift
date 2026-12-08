@@ -126,16 +126,26 @@ struct MainWindow: View {
     @ObservedObject var nav: Navigator
     @State private var search = ""
     @AppStorage("sidebar.collapsedGroups") private var collapsedGroups = ""
+    @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
 
     private var matchingPanes: [SettingsPane] { SettingsPane.allCases.filter { $0.matches(search) } }
 
     var body: some View {
+        // Under a theme with its own canvas (Halcyon, Midnight) the sidebar and the title bar
+        // show it too, instead of the system's grey sidebar and toolbar.
+        let canvas = AppTheme.named(themeID).canvas != nil
         NavigationSplitView {
             // The actions sit below the list, not over it: rows scrolled under a see-through
             // footer showed through it.
             VStack(spacing: 0) {
                 sidebarList
                 SidebarQuickActions(nav: nav).padding(10)
+            }
+            .background {
+                if canvas {
+                    // The page's sky, a shade lighter so the columns still read as two.
+                    Backdrop(twinkle: false).overlay(Color.white.opacity(0.025).ignoresSafeArea())
+                }
             }
             .searchable(text: $search, placement: .sidebar, prompt: "Search settings")
             .onSubmit(of: .search) {
@@ -181,6 +191,7 @@ struct MainWindow: View {
                 .help("Active profile")
             }
         }
+        .toolbarBackground(canvas ? .hidden : .automatic, for: .windowToolbar)
         .themed(background: false)
         .frame(minWidth: 860, minHeight: 540)
         // Dock visibility is handled by AppDelegate.updateActivationPolicy (Settings › Menu Bar).
@@ -201,7 +212,13 @@ struct MainWindow: View {
                 if !members.isEmpty {
                     Section(isExpanded: expanded(group)) {
                         ForEach(members) { pane in
-                            Label(pane.title, systemImage: pane.symbol).tag(pane)
+                            // The icons take the theme's accent, not the system's.
+                            Label {
+                                Text(pane.title)
+                            } icon: {
+                                Image(systemName: pane.symbol).foregroundStyle(Color.accentColor)
+                            }
+                            .tag(pane)
                         }
                     } header: {
                         Text(group.title)
@@ -213,6 +230,7 @@ struct MainWindow: View {
             }
         }
         .listStyle(.sidebar)
+        .seeThroughUnderTheme()
     }
 
     @ViewBuilder private func page(_ pane: SettingsPane) -> some View {
@@ -281,15 +299,15 @@ struct StatusBanners: View {
             }
             if model.emergencyActive {
                 banner("A sensor reached the emergency temperature. All controlled fans are at full speed.",
-                       symbol: "exclamationmark.triangle.fill", color: .red)
+                       symbol: "exclamationmark.triangle.fill", color: Palette.critical)
             }
             if model.isMock {
                 banner("Demo mode: these fans and sensors are simulated. Nothing on your Mac is changed.",
-                       symbol: "theatermasks", color: .orange)
+                       symbol: "theatermasks", color: Palette.warning)
             } else if !model.canControlFans {
                 HStack {
                     banner("The fan control helper isn't installed (or needs an update). Temperatures are shown, but fan speeds can't be changed until you install it.",
-                           symbol: "lock", color: .orange)
+                           symbol: "lock", color: Palette.warning)
                     if model.installHelper != nil {
                         Button(model.helperBusy ? "Installing…" : "Install Helper…") { model.runHelperInstall() }
                             .buttonStyle(.prominentPremium)
@@ -300,7 +318,7 @@ struct StatusBanners: View {
             }
             if let err = model.lastError {
                 HStack {
-                    banner(err, symbol: "exclamationmark.circle", color: .orange)
+                    banner(err, symbol: "exclamationmark.circle", color: Palette.warning)
                     Button("Dismiss") { model.clearError() }.padding(.top, 10)
                 }
             }
@@ -402,7 +420,7 @@ struct SidebarStatusCard: View {
             }
             .font(.caption)
             HStack(spacing: 6) {
-                Circle().fill(model.isMock || model.canControlFans ? Color.green : Color.orange).frame(width: 7, height: 7)
+                Circle().fill(model.isMock || model.canControlFans ? Palette.good : Palette.warning).frame(width: 7, height: 7)
                 Text(model.isMock ? "Demo mode" : model.canControlFans ? "Helper connected" : "Helper not installed")
             }
             .font(.caption).foregroundStyle(.secondary)
@@ -415,7 +433,7 @@ struct SidebarStatusCard: View {
 
     @ViewBuilder private var stateTag: some View {
         if model.emergencyActive {
-            Tag(text: "Emergency", tint: .red)
+            Tag(text: "Emergency", tint: Palette.critical)
         } else if model.boostActive {
             Tag(text: "Boost", tint: Brand.ember)
         } else if model.fans.contains(where: \.isManual) {
@@ -462,7 +480,7 @@ struct SidebarActionButton: View {
     let isOn: Bool
     var warm = false
     let action: () -> Void
-    @Environment(\.branded) private var branded
+    @Environment(\.appTheme) private var theme
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
@@ -490,8 +508,7 @@ struct SidebarActionButton: View {
 
     private var fill: AnyShapeStyle {
         if isOn {
-            if branded { return warm ? AnyShapeStyle(Brand.emberGradient) : AnyShapeStyle(Brand.wingGradient) }
-            return AnyShapeStyle(warm ? Color.orange : Color.accentColor)
+            return warm ? theme.warmFill : theme.chipFill
         }
         return AnyShapeStyle(hovering ? Theme.hoverFill.opacity(1.8) : Theme.hoverFill)
     }

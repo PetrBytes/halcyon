@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 import SystemMetrics
 
@@ -209,7 +210,7 @@ struct GPUUsageSection: View {
         VStack(alignment: .leading, spacing: 7) {
             UsageRow(title: "GPU", fraction: gpu.usage)
             if gpu.usage != nil {
-                ChartBox(scale: "100%") { Sparkline(values: gpu.history.values, tint: .teal) }
+                ChartBox(scale: "100%") { Sparkline(values: gpu.history.values, tint: Palette.gpu) }
             }
         }
         .sampling(GPUMonitor.shared)
@@ -249,7 +250,7 @@ struct MemorySection: View {
                 }
                 .padding(.leading, 18)
             }
-            ChartBox(scale: "100%") { Sparkline(values: memory.history.values, tint: tint == .green ? .mint : tint) }
+            ChartBox(scale: "100%") { Sparkline(values: memory.history.values, tint: tint == Palette.good ? Palette.memory : tint) }
         }
         .sampling(MemoryMonitor.shared)
     }
@@ -264,9 +265,9 @@ struct MemorySection: View {
 
     private func pressureColor(_ p: MemoryPressure) -> Color {
         switch p {
-        case .normal: return .green
-        case .warning: return .yellow
-        case .critical: return .red
+        case .normal: return Palette.good
+        case .warning: return Palette.caution
+        case .critical: return Palette.critical
         }
     }
 }
@@ -281,8 +282,7 @@ struct UptimeRow: View {
                 Text(SystemInfo.chipName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panelModuleFill))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+            .background(CardSurface(cornerRadius: 14))
         }
     }
 }

@@ -66,7 +66,7 @@ struct SensorsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .seeThroughUnderBrand()
+        .seeThroughUnderTheme()
         .searchable(text: $search, prompt: "Filter sensors")
         .overlay {
             if model.sensors.isEmpty { Text("Reading sensors…").foregroundStyle(.secondary) }

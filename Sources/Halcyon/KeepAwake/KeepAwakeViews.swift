@@ -191,7 +191,7 @@ struct KeepAwakePane: View {
                 .disabled(!shortcutEnabled)
                 if shortcutEnabled, let refused = awake.hotKey.refusedCombo {
                     RowNote(text: "macOS refused \(refused.display). Another app probably uses it: pick another.",
-                            tint: .orange, symbol: "exclamationmark.triangle")
+                            tint: Palette.warning, symbol: "exclamationmark.triangle")
                 }
             }
 

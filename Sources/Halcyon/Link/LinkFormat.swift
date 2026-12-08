@@ -1,4 +1,5 @@
 import Foundation
+import HUDKit
 import SwiftUI
 
 /// Formatting for the PC window (sizes, rates, clocks), cheap enough to run every second.
@@ -53,10 +54,10 @@ enum LinkFormat {
     /// Green → red by load.
     static func loadColor(_ fraction: Double) -> Color {
         switch fraction {
-        case ..<0.5: return .green
-        case ..<0.75: return .yellow
-        case ..<0.9: return .orange
-        default: return .red
+        case ..<0.5: return Palette.good
+        case ..<0.75: return Palette.caution
+        case ..<0.9: return Palette.warning
+        default: return Palette.critical
         }
     }
 }

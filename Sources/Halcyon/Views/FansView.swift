@@ -1,5 +1,6 @@
 import FanControlCore
 import FanControlEngine
+import HUDKit
 import SwiftUI
 
 /// One card per fan: live speed plus the mode picker (Auto / Fixed / Curve).
@@ -144,7 +145,7 @@ struct FanCard: View {
                          : "\(Format.temp(model.curveTemperatures[id])) → \(Format.percent(out)) · \(Format.rpm(input.rpm(forPercent: out)))")
                         .monospacedDigit().foregroundStyle(.secondary)
                 } else if setting.curveID != nil {
-                    Text("Curve has no readable sensor, fan left on Auto").foregroundStyle(.orange)
+                    Text("Curve has no readable sensor, fan left on Auto").foregroundStyle(Palette.warning)
                 }
             }
             .onAppear { if setting.curveID == nil { setting.curveID = curves[0].id } }

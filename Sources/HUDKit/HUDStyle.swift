@@ -47,7 +47,7 @@ public struct HUDAppearance: Equatable, Sendable {
     public var meter: Color
 
     public init(accent: Color? = nil, washTop: Color? = nil, washBottom: Color? = nil,
-                border: Color? = nil, meter: Color = .cyan) {
+                border: Color? = nil, meter: Color = Palette.cyan) {
         self.accent = accent
         self.washTop = washTop
         self.washBottom = washBottom

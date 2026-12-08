@@ -1,4 +1,5 @@
 import HalcyonLink
+import HUDKit
 import SwiftUI
 
 /// The PC's mixer, controlled from the Mac: SteelSeries Sonar channels and ChatMix when
@@ -76,7 +77,7 @@ private struct SonarCard: View {
                          value: Binding(get: { channel.volume }, set: { link.setSonarVolume(channel.id, $0) }),
                          muted: channel.muted,
                          onToggleMute: { link.toggleSonarMute(channel.id) }) {
-                    SymbolTile(symbol: channel.symbol, tint: channel.id == "master" ? .accentColor : .orange)
+                    SymbolTile(symbol: channel.symbol, tint: channel.id == "master" ? .accentColor : Palette.warning)
                 }
             }
             if let mix = sonar.chatMix {

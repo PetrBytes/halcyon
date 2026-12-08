@@ -1,6 +1,7 @@
 import AppKit
 import FanControlCore
 import FanControlEngine
+import HUDKit
 import SwiftUI
 
 /// Fans tab: temperatures, every fan with its speed and mode, and the profile / boost controls.
@@ -12,10 +13,10 @@ struct FansTab: View {
         VStack(spacing: 8) {
             if model.emergencyActive {
                 PanelNotice(text: "Emergency: every controlled fan is at full speed.",
-                            symbol: "exclamationmark.triangle.fill", tint: .red)
+                            symbol: "exclamationmark.triangle.fill", tint: Palette.critical)
             }
             if let error = model.lastError {
-                PanelNotice(text: error, symbol: "exclamationmark.circle", tint: .orange)
+                PanelNotice(text: error, symbol: "exclamationmark.circle", tint: Palette.warning)
             }
             if showTemperatures {
                 PanelModule("Temperatures", symbol: "thermometer.medium") { TemperatureTiles(includeHottest: true) }
@@ -29,7 +30,7 @@ struct FansTab: View {
                     if fan.id != model.fans.last?.id { Divider().opacity(0.5) }
                 }
             } accessory: {
-                if model.isMock { Tag(text: "DEMO", tint: .orange) }
+                if model.isMock { Tag(text: "DEMO", tint: Palette.warning) }
             }
             PanelModule("Control", symbol: "slider.horizontal.3") {
                 HStack {
@@ -51,7 +52,7 @@ struct FansTab: View {
                 .controlSize(.small)
                 if !model.canControlFans && !model.isMock && model.installHelper != nil {
                     HStack(spacing: 8) {
-                        Image(systemName: "lock").foregroundStyle(.orange)
+                        Image(systemName: "lock").foregroundStyle(Palette.warning)
                         Text("Install the helper to change fan speeds.").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button(model.helperBusy ? "Installing…" : "Install…") { model.runHelperInstall() }
@@ -85,7 +86,7 @@ struct TemperatureTiles: View {
     }
 
     /// Plain text while normal, warm colours only when it matters.
-    private func heatTint(_ c: Double) -> Color { c >= 90 ? .red : c >= 75 ? .orange : .primary }
+    private func heatTint(_ c: Double) -> Color { c >= 90 ? Palette.critical : c >= 75 ? Palette.warning : .primary }
 }
 
 /// One fan: name, speed, a speed bar and a menu to change its mode right here.

@@ -27,18 +27,16 @@ struct WidgetsSettingsPane: View {
                 if store.settings.isEnabled, let refused = GlobalHotKey.shared.refusedCombo,
                    refused == store.settings.hotKey {
                     RowNote(text: "macOS didn't accept \(refused.display). Another app probably uses it, so pick a different shortcut.",
-                            tint: .orange)
+                            tint: Palette.warning)
                 }
                 SettingsDivider()
                 SettingsRow(symbol: "hand.tap", title: "When pressed",
                             subtitle: "Show or hide with each press, or show only while the keys are held.") {
-                    Picker("When pressed", selection: $store.settings.activation) {
-                        Text("Show or hide").tag(HUDSettings.Activation.toggle)
-                        Text("While held").tag(HUDSettings.Activation.hold)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    PillPicker(options: [(HUDSettings.Activation.toggle, "Show or hide", nil),
+                                         (HUDSettings.Activation.hold, "While held", nil)],
+                               selection: $store.settings.activation)
+                        .frame(width: 230)
+                        .accessibilityLabel("When pressed")
                 }
                 SettingsDivider()
                 SettingsRow(symbol: "power", title: "Show widgets when Halcyon opens") {
@@ -145,10 +143,7 @@ private struct WidgetSettingsRow: View {
             .padding(.vertical, 6)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: kind.info.symbol)
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 22)
-                    .foregroundStyle(.secondary)
+                IconTile(symbol: kind.info.symbol)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(kind.info.title)
                     Text(kind.info.summary).font(.caption).foregroundStyle(.secondary)

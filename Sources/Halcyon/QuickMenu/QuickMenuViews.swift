@@ -9,7 +9,7 @@ struct QuickMenuView: View {
     @ObservedObject var model: AppModel
     @AppStorage(QuickMenu.Keys.engine) private var engineID = AskEngine.claude.rawValue
     @AppStorage(QuickMenu.Keys.pinnedShortcuts) private var pinnedText = ""
-    @Environment(\.branded) private var branded
+    @Environment(\.appTheme) private var theme
     @FocusState private var askFocused: Bool
     @State private var runningShortcut: String?
     @State private var shortcutProblem: String?
@@ -29,7 +29,7 @@ struct QuickMenuView: View {
         }
         .padding(14)
         .frame(width: 344)
-        .background { if branded { Backdrop(twinkle: false) } }
+        .background { Backdrop(twinkle: false) }
         .task { await warp.refresh() }
         .onAppear { askFocused = true }
     }
@@ -120,7 +120,7 @@ struct QuickMenuView: View {
                 }
             }
             if let shortcutProblem {
-                Text(shortcutProblem).font(.caption).foregroundStyle(.orange).lineLimit(3)
+                Text(shortcutProblem).font(.caption).foregroundStyle(Palette.warning).lineLimit(3)
             }
         }
     }
@@ -172,8 +172,7 @@ struct QuickMenuView: View {
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(menu.askText.isEmpty ? AnyShapeStyle(Color.secondary.opacity(0.4))
-                                                                      : branded ? AnyShapeStyle(Brand.emberGradient)
-                                                                                : AnyShapeStyle(Color.accentColor)))
+                                                                      : theme.ctaFill()))
             }
             .buttonStyle(.plain)
             .disabled(menu.askText.trimmingCharacters(in: .whitespaces).isEmpty || menu.askState == .running)
@@ -218,7 +217,7 @@ struct QuickMenuView: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
         case .failed(let message):
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
                 Text(message).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 Button("OK") { menu.dismissAnswer() }.controlSize(.small)
             }
@@ -234,7 +233,7 @@ struct QuickTile: View {
     var detail: String?
     var warm = false
     let action: () -> Void
-    @Environment(\.branded) private var branded
+    @Environment(\.appTheme) private var theme
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
@@ -266,8 +265,7 @@ struct QuickTile: View {
 
     private var fill: AnyShapeStyle {
         if isOn {
-            if branded { return warm ? AnyShapeStyle(Brand.emberGradient) : AnyShapeStyle(Brand.wingGradient) }
-            return AnyShapeStyle(warm ? Color.orange : Color.accentColor)
+            return warm ? theme.warmFill : theme.chipFill
         }
         return AnyShapeStyle(Color.primary.opacity(hovering ? 0.12 : 0.07))
     }
@@ -360,7 +358,7 @@ struct QuickMenuPane: View {
                 .disabled(!cornerEnabled)
                 if cornerEnabled, corner.hasSystemAction {
                     RowNote(text: "macOS also does something in this corner (System Settings › Desktop & Dock › Hot Corners). Both will happen: pick another corner, or clear that one.",
-                            tint: .orange, symbol: "exclamationmark.triangle")
+                            tint: Palette.warning, symbol: "exclamationmark.triangle")
                 }
                 SettingsDivider()
                 SettingsRow(symbol: "keyboard", title: "Shortcut",
@@ -374,7 +372,7 @@ struct QuickMenuPane: View {
                 }
                 if shortcutEnabled, let refused = QuickMenu.shared.hotKey.refusedCombo {
                     RowNote(text: "macOS refused \(refused.display). Another app probably uses it: pick another.",
-                            tint: .orange, symbol: "exclamationmark.triangle")
+                            tint: Palette.warning, symbol: "exclamationmark.triangle")
                 }
             }
 
@@ -459,7 +457,7 @@ struct QuickMenuPane: View {
                             title: WarpVPN.shared.isInstalled ? "Cloudflare WARP is installed" : "Cloudflare WARP isn't installed",
                             subtitle: WarpVPN.shared.isInstalled ? (WarpVPN.shared.isConnected ? "Connected now." : "Not connected now.")
                                                                  : "Install the free WARP app to get a VPN switch in the quick menu.",
-                            tint: WarpVPN.shared.isInstalled ? .green : .secondary) {
+                            tint: WarpVPN.shared.isInstalled ? Palette.good : .secondary) {
                     if !WarpVPN.shared.isInstalled {
                         Button("Get WARP") {
                             if let url = URL(string: "https://one.one.one.one/") { NSWorkspace.shared.open(url) }

@@ -28,13 +28,13 @@ private struct NetworkWidgetView: View {
         let peak = max(network.downloadHistory.peak ?? 0, network.uploadHistory.peak ?? 0, 50_000)
         HUDCard("Network", symbol: "network") {
             if !network.isOnline {
-                Text("Offline").foregroundStyle(.orange)
+                Text("Offline").foregroundStyle(Palette.warning)
             }
-            rateRow("arrow.down", Format.rate(network.downloadRate), tint: .cyan) {
-                if graphs { HUDSparkline(network.downloadHistory.values, max: peak, tint: .cyan) }
+            rateRow("arrow.down", Format.rate(network.downloadRate), tint: Palette.incoming) {
+                if graphs { HUDSparkline(network.downloadHistory.values, max: peak, tint: Palette.incoming) }
             }
-            rateRow("arrow.up", Format.rate(network.uploadRate), tint: Brand.ember) {
-                if graphs { HUDSparkline(network.uploadHistory.values, max: peak, tint: Brand.ember) }
+            rateRow("arrow.up", Format.rate(network.uploadRate), tint: Palette.outgoing) {
+                if graphs { HUDSparkline(network.uploadHistory.values, max: peak, tint: Palette.outgoing) }
             }
             if context.isOn("ping") || context.isOn("ip") {
                 HStack(spacing: 14) {
@@ -67,7 +67,7 @@ private struct NetworkWidgetView: View {
     }
 
     private func latencyColor(_ ms: Double) -> Color {
-        ms < 60 ? .green : ms < 150 ? .yellow : .orange
+        ms < 60 ? Palette.good : ms < 150 ? Palette.caution : Palette.warning
     }
 }
 
@@ -108,7 +108,7 @@ private struct PowerWidgetView: View {
                 }
                 if context.isOn("health") {
                     HStack(spacing: 14) {
-                        if let health = info.healthPercent { HUDStat("Health", "\(health)%", tint: health < 80 ? Color.orange : nil) }
+                        if let health = info.healthPercent { HUDStat("Health", "\(health)%", tint: health < 80 ? Palette.warning : nil) }
                         if let cycles = info.cycleCount { HUDStat("Cycles", "\(cycles)") }
                         if let t = info.temperature { HUDStat("Temp", Format.temp(t)) }
                     }
@@ -154,8 +154,8 @@ private struct PowerWidgetView: View {
     }
 
     private func meterColor(_ info: PowerInfo) -> Color {
-        if info.isCharging { return .green }
+        if info.isCharging { return Palette.good }
         let p = info.percent ?? 100
-        return p <= 10 ? .red : p <= 20 ? .orange : .cyan
+        return p <= 10 ? Palette.critical : p <= 20 ? Palette.warning : .cyan
     }
 }

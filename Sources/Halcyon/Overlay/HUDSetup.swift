@@ -51,6 +51,6 @@ private struct HUDThemed: View {
     @AppStorage(ThemePreferences.themeKey) private var themeID = AppTheme.defaultID
 
     var body: some View {
-        content.environment(\.hudAppearance, AppTheme.named(themeID).branded ? .halcyon : .plain)
+        content.environment(\.hudAppearance, AppTheme.named(themeID).hud)
     }
 }

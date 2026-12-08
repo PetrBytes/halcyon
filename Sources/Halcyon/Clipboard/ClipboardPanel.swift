@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 import Observation
+import HUDKit
 import SwiftUI
 
 /// What the clipboard menu shows: the search text and which row is selected.
@@ -250,7 +251,7 @@ struct ClipboardPanelView: View {
     @ViewBuilder private var footer: some View {
         if let notice = state.notice {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.good)
                 Text(notice).font(.system(size: 11)).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
                 Button("Allow…") { ClipboardPanel.requestPastePermission() }
@@ -295,7 +296,7 @@ private struct ClipRow: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: item.pinned ? "pin.fill" : "text.alignleft")
                 .font(.system(size: 11))
-                .foregroundStyle(item.pinned ? Color.orange : Color.secondary)
+                .foregroundStyle(item.pinned ? Palette.warning : Color.secondary)
                 .frame(width: 14)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {

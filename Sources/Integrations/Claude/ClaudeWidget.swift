@@ -170,6 +170,7 @@ private struct ClaudeWidgetView: View {
 }
 
 private struct LimitRow: View {
+    @Environment(\.hudAppearance) private var appearance
     let label: String
     let window: ClaudePlanLimits.Window
 
@@ -189,7 +190,7 @@ private struct LimitRow: View {
     }
 
     private var tint: Color {
-        window.usedPercent >= 90 ? .red : window.usedPercent >= 70 ? .orange : .cyan
+        window.usedPercent >= 90 ? Palette.critical : window.usedPercent >= 70 ? Palette.warning : appearance.meter
     }
 }
 
@@ -219,8 +220,8 @@ private struct SessionRow: View {
 
     private func color(_ activity: SessionUsage.Activity) -> Color {
         switch activity {
-        case .working: return .green
-        case .waitingForYou: return .orange
+        case .working: return Palette.good
+        case .waitingForYou: return Palette.warning
         case .idle: return .secondary
         }
     }
@@ -243,6 +244,7 @@ private struct SessionRow: View {
 /// Seven small bars, oldest day first; today is highlighted.
 private struct DailyBars: View {
     let days: [DailyUsage]
+    @Environment(\.hudAppearance) private var appearance
 
     var body: some View {
         let peak = max(Double(days.map(\.totals.tokens.total).max() ?? 0), 1)
@@ -253,7 +255,7 @@ private struct DailyBars: View {
                         VStack(spacing: 0) {
                             Spacer(minLength: 0)
                             RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                                .fill(index == days.count - 1 ? Color.orange.gradient : Color.cyan.opacity(0.75).gradient)
+                                .fill(index == days.count - 1 ? appearance.meter.gradient : appearance.meter.opacity(0.45).gradient)
                                 .frame(height: max(3, geo.size.height * Double(day.totals.tokens.total) / peak))
                         }
                     }
@@ -278,14 +280,14 @@ private struct ClaudeWidgetSettings: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 if monitor.usage.hookInstalled {
-                    Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.good)
                     Button("Disconnect") { monitor.disconnectClaudeCode() }
                 } else {
                     Button("Connect Claude Code") { monitor.connectClaudeCode() }
                 }
             }
             if let error = monitor.hookError {
-                Text(error).font(.callout).foregroundStyle(.red)
+                Text(error).font(.callout).foregroundStyle(Palette.critical)
             }
             Toggle("Add the paired PC's Claude usage", isOn: Binding(get: { monitor.includesRemote },
                                                                        set: { monitor.setIncludesRemote($0) }))

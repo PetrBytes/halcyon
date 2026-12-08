@@ -1,5 +1,6 @@
 import FanControlCore
 import FanControlEngine
+import HUDKit
 import SwiftUI
 
 /// List of curves on the left, the selected curve's editor on the right.
@@ -23,7 +24,7 @@ struct CurvesView: View {
                     .hoverHighlight(inset: -4)
                     .tag(c.id)
                 }
-                .seeThroughUnderBrand()
+                .seeThroughUnderTheme()
                 Divider()
                 HStack {
                     Button { selected = model.addCurve() } label: { Image(systemName: "plus") }
@@ -199,7 +200,7 @@ struct SensorPicker: View {
         VStack(alignment: .leading, spacing: 6) {
             if selection.isEmpty {
                 Text("Pick at least one sensor, otherwise fans on this curve stay on Auto.")
-                    .foregroundStyle(.orange).font(.callout)
+                    .foregroundStyle(Palette.warning).font(.callout)
             }
             // Selected sensors that this Mac doesn't report (e.g. profile from another Mac).
             let missing = selection.filter { id in !model.sensors.contains { $0.id == id } }
