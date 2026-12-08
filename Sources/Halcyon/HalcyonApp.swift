@@ -17,6 +17,8 @@ struct HalcyonApp: App {
         LegacyMigration.run()
         // Before any view lists them (Settings › Widgets can be the first page shown).
         HUDSetup.registerWidgets()
+        // Before any window makes a scroll view: thin scroll bars that appear only while scrolling.
+        OverlayScrollers.install()
     }
 
     var body: some Scene {

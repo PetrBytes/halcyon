@@ -1,5 +1,6 @@
 import AppKit
 import HUDKit
+import ObjectiveC
 import SwiftUI
 
 /// The app's small design system: one place for spacing, corner radii, card surfaces,
@@ -332,4 +333,37 @@ struct SearchBox: View {
         .overlay(shape.strokeBorder(focused ? Color.accentColor.opacity(0.8) : Theme.border.opacity(1.6),
                                     lineWidth: focused ? 1.5 : 1 / max(scale, 1)))
     }
+}
+
+/// Thin scroll bars that float over the content and fade out when you stop scrolling, in every
+/// window, whatever "Show scroll bars" says in System Settings. With a mouse plugged in, macOS
+/// otherwise gives each list a permanent grey gutter that cuts into the theme's canvas.
+///
+/// AppKit asks `NSScroller.preferredScrollerStyle` when it makes a scroll view and when the
+/// setting changes, so answering `.overlay` there reaches every scroll view, SwiftUI's
+/// included, at no cost while the app runs.
+enum OverlayScrollers {
+    private static var installed = false
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let metaclass: AnyClass? = object_getClass(NSScroller.self)
+        guard let metaclass,
+              let original = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle)),
+              let replacement = class_getClassMethod(NSScroller.self, #selector(NSScroller.halcyonPreferredScrollerStyle))
+        else { return }
+        // Added on the metaclass first, so only NSScroller's own answer changes.
+        if class_addMethod(metaclass, method_getName(original), method_getImplementation(replacement),
+                           method_getTypeEncoding(replacement)) {
+            class_replaceMethod(metaclass, method_getName(replacement), method_getImplementation(original),
+                                method_getTypeEncoding(original))
+        } else {
+            method_exchangeImplementations(original, replacement)
+        }
+    }
+}
+
+extension NSScroller {
+    @objc class func halcyonPreferredScrollerStyle() -> NSScroller.Style { .overlay }
 }

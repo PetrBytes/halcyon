@@ -59,7 +59,8 @@ themes keep the system look with an accent colour of their own.
   Views read it with `@Environment(\.appTheme)`, set by `.themed()`.
 - `Theme` (`Views/Theme.swift`) holds the measurements (radii, spacing) and the shared views:
   `CardSurface` is every card's, tile's and module's fill and edge (one device pixel wide),
-  `PillPicker` every segmented choice, `SearchBox` every search field, `PremiumButtonStyle`
+  `PillPicker` every segmented choice, `OverlayScrollers` keeps every scroll bar thin and
+  floating, `SearchBox` every search field, `PremiumButtonStyle`
   every button, `MeterBar` every meter, `PageHeader` every page's title.
 
 ### The canvas
