@@ -20,6 +20,8 @@ enum HUDSetup {
         // (Window › Join PC Session), see Link/Session.
         registry.register(NetworkWidget.self)
         registry.register(PowerWidget.self)
+        registry.register(DiskWidget.self)
+        registry.register(DisplaysWidget.self)
         registry.register(ClipboardWidget.self)
         registry.register(FocusWidget.self)
         registry.register(MailWidget.self)

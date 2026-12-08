@@ -100,6 +100,18 @@ CHECK=""
 reset_prefs; pref showWindowAtLaunch -bool false
 shot "hud" "6" $MOCK HALCYON_DEBUG_HUD=1
 
+# The system widgets one at a time with every feature on, with a made-up battery, drive health
+# and brightness (the runner has none of them).
+for w in system network power disk displays; do
+  reset_prefs; pref showWindowAtLaunch -bool false
+  shot "hud-$w" "9" $MOCK HALCYON_DEBUG_HUD=1 HALCYON_DEBUG_DEMO_METRICS=1 "HALCYON_DEBUG_HUD_WIDGETS=halcyon.$w"
+done
+# Some of them on the Widgets page, where their buttons and sliders work.
+for w in disk network displays; do
+  reset_prefs
+  shot "window-widget-$w" "7" $MOCK $FRONT HALCYON_START_PAGE=widgets HALCYON_DEBUG_DEMO_METRICS=1 "HALCYON_DEBUG_WIDGET=halcyon.$w"
+done
+
 # Closing and reopening. Each shot: before (2 s) and after (8 s) the window is closed at 3 s
 # and opened again at 5 s. Both must show a whole window afterwards.
 reset_prefs

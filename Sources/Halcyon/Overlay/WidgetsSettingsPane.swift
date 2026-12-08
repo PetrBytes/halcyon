@@ -6,7 +6,8 @@ import SwiftUI
 /// own settings and a live preview.
 struct WidgetsSettingsPane: View {
     /// Set before opening the pane to expand one widget (a widget's "Set up" button).
-    static var focusedWidget: String?
+    /// `HALCYON_DEBUG_WIDGET=<id>` sets it at launch, for CI screenshots.
+    static var focusedWidget: String? = ProcessInfo.processInfo.environment["HALCYON_DEBUG_WIDGET"]
 
     @Bindable private var store = HUDStore.shared
     private var hud: HUDController { .shared }
@@ -102,18 +103,24 @@ struct WidgetsSettingsPane: View {
                 }
             }
 
-            SettingsCard(title: "Widgets",
-                         footer: "A widget only reads data while it is on screen, so hidden widgets cost nothing.") {
-                ForEach(Array(WidgetRegistry.shared.kinds.enumerated()), id: \.element.id) { index, kind in
-                    if index > 0 { SettingsDivider() }
-                    WidgetSettingsRow(kind: kind, expanded: $expanded)
-                        .padding(.vertical, 6)
+            ScrollViewReader { proxy in
+                SettingsCard(title: "Widgets",
+                             footer: "A widget only reads data while it is on screen, so hidden widgets cost nothing.") {
+                    ForEach(Array(WidgetRegistry.shared.kinds.enumerated()), id: \.element.id) { index, kind in
+                        if index > 0 { SettingsDivider() }
+                        WidgetSettingsRow(kind: kind, expanded: $expanded)
+                            .padding(.vertical, 6)
+                            .id(kind.id)
+                    }
+                }
+                .onAppear {
+                    guard let focus = Self.focusedWidget else { return }
+                    Self.focusedWidget = nil
+                    expanded = focus
+                    // Bring the opened widget into view once it has laid out.
+                    DispatchQueue.main.async { proxy.scrollTo(focus, anchor: .top) }
                 }
             }
-        }
-        .onAppear {
-            if let focus = Self.focusedWidget { expanded = focus }
-            Self.focusedWidget = nil
         }
     }
 }
