@@ -436,7 +436,7 @@ struct Host : PeerHost {
     }
 };
 
-size_t g_sessions = 0, g_pairings = 0, g_commands = 0, g_turned_away = 0;
+size_t g_sessions = 0, g_pairings = 0, g_turned_away = 0;
 
 struct Run {
     World& world;
@@ -636,7 +636,8 @@ struct Run {
             REQUIRE(peer->in_session() && host.sessions == 1);
             g_sessions++;
         }
-        g_commands += static_cast<size_t>(host.commands);
+        // A Mac can only watch: nothing it sends may run anything on the PC.
+        REQUIRE(host.commands == 0);
     }
 
     // -------------------------------------------------------- a pairing attempt
@@ -825,9 +826,9 @@ int main(int argc, char** argv) {
     std::printf("fuzz: %llu rounds of frames, JSON and text, %llu connections, seed %llu: no rule broken\n",
                 static_cast<unsigned long long>(rounds), static_cast<unsigned long long>(connections),
                 static_cast<unsigned long long>(g_seed));
-    std::printf("      %zu documents read, %zu commands parsed; %zu honest sessions, %zu honest pairings, %zu strangers turned away, %zu commands run\n",
-                g_json_accepted, g_sets_parsed, g_sessions, g_pairings, g_turned_away, g_commands);
-    if (rounds >= 2000 && (!g_json_accepted || !g_sets_parsed || !g_sessions || !g_pairings || !g_turned_away || !g_commands)) {
+    std::printf("      %zu documents read, %zu subscriptions parsed; %zu honest sessions, %zu honest pairings, %zu strangers turned away, 0 commands run\n",
+                g_json_accepted, g_sets_parsed, g_sessions, g_pairings, g_turned_away);
+    if (rounds >= 2000 && (!g_json_accepted || !g_sets_parsed || !g_sessions || !g_pairings || !g_turned_away)) {
         std::printf("FAILED: some of the honest paths were never reached\n");
         return 1;
     }
