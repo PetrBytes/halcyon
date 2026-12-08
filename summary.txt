@@ -1,0 +1,4 @@
+status: success
+branch: claude/project-thread-oxb7c2
+commit: 9b903ea26b4982536f677701faffbc29768d5976
+run: https://github.com/PetrBytes/halcyon/actions/runs/48048132346
