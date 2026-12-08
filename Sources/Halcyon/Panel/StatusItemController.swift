@@ -55,6 +55,9 @@ final class StatusItemController: NSObject {
 
     // MARK: - The icon
 
+    /// Whether the menu bar icon exists and macOS shows it (not removed by the user).
+    var isIconShown: Bool { item?.isVisible == true }
+
     private func applyVisibility() {
         let show = AppPreferences.showMenuBarIcon
         if show, item == nil {

@@ -130,6 +130,28 @@ shot "reopen-after-close" "2 8" $MOCK $FRONT HALCYON_DEBUG_REOPEN=1
 reset_prefs; pref showWindowAtLaunch -bool false
 shot "reopen-hidden-at-launch" "2 8" $MOCK HALCYON_DEBUG_REOPEN=1
 
+# Hiding from the Dock. "Hide from the Dock" is turned on at 3 s with the window open, the
+# window is closed at 5 s and opened again at 7 s. Halcyon must not crash, and the log's DOCK
+# lines must never say NO WAY BACK IN (no Dock icon and no menu bar icon).
+reset_prefs
+shot "dock-hide" "2 4 8" $MOCK $FRONT HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+reset_prefs; pref showMenuBarIcon -bool false
+shot "dock-hide-no-menu-bar-icon" "2 4 8" $MOCK $FRONT HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+# Launched again with both already set, as after the crash in v0.3.0.
+reset_prefs; pref hideFromDock -bool true
+shot "dock-hidden-at-launch" "2 8" $MOCK $FRONT HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+reset_prefs; pref hideFromDock -bool true; pref showMenuBarIcon -bool false
+shot "dock-and-icon-hidden-at-launch" "2 8" $MOCK $FRONT HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+{
+  echo "== Dock checks:"
+  grep -E "^(== dock|DOCK|!! dock)" "$LOG"
+  for report in "$HOME"/Library/Logs/DiagnosticReports/Halcyon*; do
+    [[ -f "$report" ]] || continue
+    echo "== crash report: $report"
+    head -c 20000 "$report"
+  done
+} > "$OUT/dock.txt" 2>&1
+
 # Settings carried over from MacFanControl, with no demo mode: the runner has no SMC, so the
 # app falls back to demo data and shows two banners. Two banners made the window blank before
 # (wrapped banner text set the page's minimum height). Starts hidden, then opens.
