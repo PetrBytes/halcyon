@@ -400,7 +400,7 @@ struct SidebarRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .onHover { h in withAnimation(Theme.hoverAnimation) { hovering = h } }
-        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+        .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
