@@ -199,7 +199,9 @@ struct MainWindow: View {
     }
 
     private var sidebarList: some View {
-        List(selection: Binding<SettingsPane?>(get: { nav.pane }, set: { if let p = $0 { nav.go(p) } })) {
+        // No List selection: macOS draws a selected sidebar row in the system's accent colour,
+        // whatever the theme. Each row draws its own highlight in the theme's accent instead.
+        List {
             let panes = matchingPanes
             if search.isEmpty {
                 Section {
@@ -212,13 +214,7 @@ struct MainWindow: View {
                 if !members.isEmpty {
                     Section(isExpanded: expanded(group)) {
                         ForEach(members) { pane in
-                            // The icons take the theme's accent, not the system's.
-                            Label {
-                                Text(pane.title)
-                            } icon: {
-                                Image(systemName: pane.symbol).foregroundStyle(Color.accentColor)
-                            }
-                            .tag(pane)
+                            SidebarRow(pane: pane, selected: nav.pane == pane) { nav.go(pane) }
                         }
                     } header: {
                         Text(group.title)
@@ -377,6 +373,38 @@ struct UpdateBanner: View {
 }
 
 // MARK: - Sidebar
+
+/// A page in the sidebar: its icon in the theme's accent, and a highlight in that accent while
+/// it is the page shown.
+struct SidebarRow: View {
+    let pane: SettingsPane
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Label {
+            Text(pane.title)
+        } icon: {
+            Image(systemName: pane.symbol)
+                .foregroundStyle(selected ? Color.white : Color.accentColor)
+        }
+        .foregroundStyle(selected ? Color.white : Color.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
+                .fill(selected ? AnyShapeStyle(Color.accentColor.opacity(0.9))
+                               : AnyShapeStyle(hovering ? Theme.hoverFill : Color.clear)))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .onHover { h in withAnimation(Theme.hoverAnimation) { hovering = h } }
+        .listRowInsets(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
 
 /// Top of the sidebar: the app icon, name and version, like the account row at the top of
 /// System Settings.

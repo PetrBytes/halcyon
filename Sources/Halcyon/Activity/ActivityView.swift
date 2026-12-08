@@ -18,7 +18,7 @@ struct ActivityView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 12) {
-                PageHeader(title: "Activity", subtitle: "Every app and process, with its CPU and memory use.")
+                PageHeader(title: "Activity", subtitle: "What is using your Mac right now.")
                 PillPicker(options: [(ProcessMonitor.Sort.cpu, "CPU", nil), (ProcessMonitor.Sort.memory, "Memory", nil)],
                            selection: $sort)
                     .frame(width: 170)
