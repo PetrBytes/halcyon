@@ -9,6 +9,7 @@
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <powerbase.h>
+#include <psapi.h>
 #include <winternl.h>
 
 #include <algorithm>
@@ -96,6 +97,8 @@ public:
         power_ = nullptr;
         fan_ = nullptr;
         clock_ = nullptr;
+        encoder_ = decoder_ = nullptr;
+        limit_ = nullptr;
     }
 
     bool load() {
@@ -114,6 +117,9 @@ public:
         power_ = get<decltype(power_)>("nvmlDeviceGetPowerUsage");
         fan_ = get<decltype(fan_)>("nvmlDeviceGetFanSpeed");
         clock_ = get<decltype(clock_)>("nvmlDeviceGetClockInfo");
+        encoder_ = get<decltype(encoder_)>("nvmlDeviceGetEncoderUtilization");
+        decoder_ = get<decltype(decoder_)>("nvmlDeviceGetDecoderUtilization");
+        limit_ = get<decltype(limit_)>("nvmlDeviceGetEnforcedPowerLimit");
         return true;
     }
 
@@ -122,12 +128,20 @@ public:
     void read(StatsSnapshot& s) const {
         if (!device_) return;
         NvUtilization u{};
-        if (utilization_ && utilization_(device_, &u) == 0) s.gpu = std::min(1.0, u.gpu / 100.0);
+        if (utilization_ && utilization_(device_, &u) == 0) {
+            s.gpu = std::min(1.0, u.gpu / 100.0);
+            s.gpu_mem_busy = std::min(1.0, u.memory / 100.0);
+        }
         unsigned value = 0;
         if (temperature_ && temperature_(device_, 0, &value) == 0) s.gpu_temp = value;
         if (power_ && power_(device_, &value) == 0) s.gpu_power = value / 1000.0;
         if (fan_ && fan_(device_, &value) == 0) s.gpu_fan = std::min(1.0, value / 100.0);
         if (clock_ && clock_(device_, 0, &value) == 0) s.gpu_mhz = value;
+        if (clock_ && clock_(device_, 2, &value) == 0) s.gpu_mem_mhz = value;
+        unsigned period = 0;
+        if (encoder_ && encoder_(device_, &value, &period) == 0) s.gpu_encoder = std::min(1.0, value / 100.0);
+        if (decoder_ && decoder_(device_, &value, &period) == 0) s.gpu_decoder = std::min(1.0, value / 100.0);
+        if (limit_ && limit_(device_, &value) == 0 && value > 0) s.gpu_power_limit = value / 1000.0;
         NvMemory m{};
         if (memory_ && memory_(device_, &m) == 0) {
             s.vram_used = m.used;
@@ -151,6 +165,9 @@ private:
     int (*power_)(void*, unsigned*) = nullptr;
     int (*fan_)(void*, unsigned*) = nullptr;
     int (*clock_)(void*, int, unsigned*) = nullptr;
+    int (*encoder_)(void*, unsigned*, unsigned*) = nullptr;
+    int (*decoder_)(void*, unsigned*, unsigned*) = nullptr;
+    int (*limit_)(void*, unsigned*) = nullptr;
 };
 
 double counter_value(PDH_HCOUNTER counter) {
@@ -174,11 +191,14 @@ struct StatsEngine::Impl {
 
     // CPU
     std::vector<CpuTimes> cpu_before, cpu_now;
-    double base_mhz = 0;
+    HwInfo hwinfo;
+    std::vector<std::pair<int, double>> disk_temps;  // index, °C (looked at every 10 s)
+    uint64_t disk_temps_at = 0;
 
     // Performance counters
     PDH_HQUERY query = nullptr;
     PDH_HCOUNTER performance = nullptr, disk_read = nullptr, disk_write = nullptr;
+    PDH_HCOUNTER disks_read = nullptr, disks_write = nullptr, disks_idle = nullptr;
     PDH_HQUERY gpu_query = nullptr;
     PDH_HCOUNTER gpu_engines = nullptr, gpu_memory = nullptr;
     PDH_HQUERY power_query = nullptr;
@@ -190,6 +210,13 @@ struct StatsEngine::Impl {
 
     // Network
     uint64_t rx_before = 0, tx_before = 0, net_time = 0;
+    struct Adapter {
+        uint64_t rx = 0, tx = 0;
+    };
+    std::unordered_map<uint64_t, Adapter> adapters;  // by LUID
+    std::unordered_map<uint32_t, std::string> addresses;  // interface index -> IPv4
+    uint64_t addresses_at = 0;
+    std::vector<StatsSnapshot::NetIO> nets;
 
     // Processes
     struct Seen {
@@ -225,6 +252,11 @@ struct StatsEngine::Impl {
         if (power_query) PdhCloseQuery(power_query);
         query = gpu_query = power_query = nullptr;
         performance = disk_read = disk_write = gpu_engines = gpu_memory = nullptr;
+        disks_read = disks_write = disks_idle = nullptr;
+        hwinfo.close();
+        adapters.clear();
+        addresses.clear();
+        addresses_at = disk_temps_at = 0;
         energy_meters = power_meters = thermal_zones = nullptr;
         nvml.unload();
         std::vector<uint8_t>().swap(process_buffer);
@@ -240,6 +272,13 @@ struct StatsEngine::Impl {
                                   &performance);
             PdhAddEnglishCounterW(query, L"\\PhysicalDisk(_Total)\\Disk Read Bytes/sec", 0, &disk_read);
             PdhAddEnglishCounterW(query, L"\\PhysicalDisk(_Total)\\Disk Write Bytes/sec", 0, &disk_write);
+            // Each disk on its own: "0 C:", "1 D: E:".
+            if (PdhAddEnglishCounterW(query, L"\\PhysicalDisk(*)\\Disk Read Bytes/sec", 0, &disks_read) != ERROR_SUCCESS)
+                disks_read = nullptr;
+            if (PdhAddEnglishCounterW(query, L"\\PhysicalDisk(*)\\Disk Write Bytes/sec", 0, &disks_write) != ERROR_SUCCESS)
+                disks_write = nullptr;
+            if (PdhAddEnglishCounterW(query, L"\\PhysicalDisk(*)\\% Idle Time", 0, &disks_idle) != ERROR_SUCCESS)
+                disks_idle = nullptr;
         }
         if (PdhOpenQueryW(nullptr, 0, &gpu_query) == ERROR_SUCCESS) {
             PdhAddEnglishCounterW(gpu_query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpu_engines);
@@ -296,9 +335,19 @@ struct StatsEngine::Impl {
             if (s.sys_power < 0) {
                 for (const auto& [name, value] : instances(power_meters)) s.sys_power = std::max(s.sys_power, watts(value));
             }
+            int zone = 0;
             for (const auto& [name, kelvin] : instances(thermal_zones)) {
                 double c = kelvin - 273.15;
-                if (c > 5 && c < 125) s.sys_temp = std::max(s.sys_temp, c);
+                if (!(c > 5 && c < 125)) continue;
+                s.sys_temp = std::max(s.sys_temp, c);
+                // "\_tz.tz00" and the like: the firmware's names, rarely meaningful.
+                std::string label = narrow(name);
+                size_t dot = label.find_last_of('.');
+                if (dot != std::string::npos) label = label.substr(dot + 1);
+                for (char& ch : label) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                if (label.empty() || label.size() > 16) label = std::to_string(zone);
+                s.temps.push_back({"Thermal zone " + label, 'b', c});
+                zone++;
             }
         }
         SYSTEM_POWER_STATUS status{};
@@ -329,10 +378,36 @@ struct StatsEngine::Impl {
         return !out.empty();
     }
 
-    void read_network(uint64_t& rx, uint64_t& tx) {
+    /// The private IPv4 address of each adapter, looked up every 30 seconds.
+    void refresh_addresses() {
+        if (addresses_at && now_ms() - addresses_at < 30'000) return;
+        addresses_at = now_ms();
+        addresses.clear();
+        MIB_UNICASTIPADDRESS_TABLE* table = nullptr;
+        if (GetUnicastIpAddressTable(AF_INET, &table) != NO_ERROR || !table) return;
+        for (ULONG i = 0; i < table->NumEntries; i++) {
+            const auto& row = table->Table[i];
+            const uint8_t* b = reinterpret_cast<const uint8_t*>(&row.Address.Ipv4.sin_addr);
+            // Only private and link-local addresses: this is for recognising the network.
+            bool local = b[0] == 10 || (b[0] == 172 && (b[1] & 0xF0) == 16) || (b[0] == 192 && b[1] == 168) ||
+                         (b[0] == 169 && b[1] == 254) || (b[0] == 100 && (b[1] & 0xC0) == 64);
+            if (!local || addresses.count(row.InterfaceIndex)) continue;
+            char text[16];
+            snprintf(text, sizeof text, "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
+            addresses[row.InterfaceIndex] = text;
+        }
+        FreeMibTable(table);
+    }
+
+    /// Totals for the whole PC, and each adapter's rates since the last look (`seconds` ago;
+    /// 0 for the first look).
+    void read_network(uint64_t& rx, uint64_t& tx, double seconds = 0) {
         rx = tx = 0;
         MIB_IF_TABLE2* table = nullptr;
         if (GetIfTable2(&table) != NO_ERROR || !table) return;
+        refresh_addresses();
+        nets.clear();
+        std::unordered_map<uint64_t, Adapter> next;
         for (ULONG i = 0; i < table->NumEntries; i++) {
             const MIB_IF_ROW2& row = table->Table[i];
             // Real adapters only: filter drivers and virtual switches would count traffic twice.
@@ -341,8 +416,58 @@ struct StatsEngine::Impl {
                 continue;
             rx += row.InOctets;
             tx += row.OutOctets;
+            uint64_t luid = row.InterfaceLuid.Value;
+            next[luid] = {row.InOctets, row.OutOctets};
+            StatsSnapshot::NetIO n;
+            n.name = narrow(row.Alias);
+            if (n.name.size() > 40) n.name.resize(40);
+            n.kind = row.Type == IF_TYPE_IEEE80211 ? 'w' : row.Type == IF_TYPE_ETHERNET_CSMACD ? 'e' : 'o';
+            n.speed = row.ReceiveLinkSpeed == ~0ULL ? 0 : row.ReceiveLinkSpeed;
+            if (auto a = addresses.find(row.InterfaceIndex); a != addresses.end()) n.ip = a->second;
+            if (auto before = adapters.find(luid); before != adapters.end() && seconds > 0.05) {
+                n.rx = row.InOctets >= before->second.rx ? double(row.InOctets - before->second.rx) / seconds : 0;
+                n.tx = row.OutOctets >= before->second.tx ? double(row.OutOctets - before->second.tx) / seconds : 0;
+            }
+            nets.push_back(std::move(n));
         }
+        adapters.swap(next);
         FreeMibTable(table);
+    }
+
+    /// Each physical disk's rates and how busy it is.
+    void read_disks(StatsSnapshot& s) {
+        auto reads = instances(disks_read), writes = instances(disks_write), idle = instances(disks_idle);
+        auto find = [](const std::vector<std::pair<std::wstring, double>>& list, const std::wstring& name) {
+            for (const auto& [n, v] : list)
+                if (n == name) return v;
+            return 0.0;
+        };
+        // A disk's temperature changes slowly; asking every 10 seconds is plenty.
+        if (now_ms() - disk_temps_at > 10'000) {
+            disk_temps_at = now_ms();
+            disk_temps.clear();
+            for (const auto& d : facts->disks) disk_temps.emplace_back(d.index, disk_temperature(d.index));
+        }
+        for (const auto& [name, value] : reads) {
+            if (name == L"_total" || name.empty()) continue;
+            StatsSnapshot::DiskIO d;
+            d.index = static_cast<int>(std::wcstol(name.c_str(), nullptr, 10));
+            size_t space = name.find(L' ');
+            if (space != std::wstring::npos) {
+                std::string letters = narrow(name.substr(space + 1));
+                for (char& c : letters) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                d.letters = letters;
+            }
+            d.read = std::max(0.0, value);
+            d.write = std::max(0.0, find(writes, name));
+            d.active = std::clamp(1.0 - find(idle, name) / 100.0, 0.0, 1.0);
+            for (const auto& [index, c] : disk_temps)
+                if (index == d.index) d.temp = c;
+            if (d.temp >= 0) s.temps.push_back({"Disk " + std::to_string(d.index), 'd', d.temp});
+            s.disks.push_back(std::move(d));
+            if (s.disks.size() >= 12) break;
+        }
+        std::sort(s.disks.begin(), s.disks.end(), [](const auto& a, const auto& b) { return a.index < b.index; });
     }
 
     /// Per-process and total GPU use from the "GPU Engine" counters Task Manager also reads.
@@ -403,6 +528,8 @@ struct StatsEngine::Impl {
     }
 
     /// Takes first readings so the next sample has something to subtract from.
+    const HardwareFacts* facts = nullptr;
+
     void baseline(const SystemInfo& info) {
         read_cpu(cpu_before, info.cores);
         if (query) PdhCollectQueryData(query);
@@ -436,9 +563,24 @@ struct StatsEngine::Impl {
 
         if (query && PdhCollectQueryData(query) == ERROR_SUCCESS) {
             double percent = counter_value(performance);
-            if (percent > 0 && base_mhz > 0) s->cpu_mhz = base_mhz * percent / 100.0;
+            if (percent > 0 && info.base_mhz > 0) s->cpu_mhz = info.base_mhz * percent / 100.0;
             s->disk_read = counter_value(disk_read);
             s->disk_write = counter_value(disk_write);
+            read_disks(*s);
+        }
+
+        PERFORMANCE_INFORMATION perf{};
+        perf.cb = sizeof perf;
+        if (GetPerformanceInfo(&perf, sizeof perf)) {
+            uint64_t page = perf.PageSize;
+            s->processes = perf.ProcessCount;
+            s->threads = perf.ThreadCount;
+            s->handles = perf.HandleCount;
+            s->commit = perf.CommitTotal * page;
+            s->commit_limit = perf.CommitLimit * page;
+            s->cached = perf.SystemCache * page;
+            s->paged_pool = perf.KernelPaged * page;
+            s->nonpaged_pool = perf.KernelNonpaged * page;
         }
 
         MEMORYSTATUSEX memory{};
@@ -458,8 +600,9 @@ struct StatsEngine::Impl {
         }
 
         uint64_t rx = 0, tx = 0, t = now_ms();
-        read_network(rx, tx);
         double seconds = static_cast<double>(t - net_time) / 1000.0;
+        read_network(rx, tx, seconds);
+        s->nets = nets;
         if (seconds > 0.05) {
             s->net_rx = rx >= rx_before ? double(rx - rx_before) / seconds : 0;
             s->net_tx = tx >= tx_before ? double(tx - tx_before) / seconds : 0;
@@ -470,6 +613,13 @@ struct StatsEngine::Impl {
 
         s->uptime = GetTickCount64() / 1000;
         sample_power(*s);
+        if (s->gpu_temp >= 0) s->temps.push_back({"GPU", 'g', s->gpu_temp});
+        double hw_cpu = -1, hw_power = -1;
+        if (hwinfo.read(s->temps, s->fans, hw_cpu, hw_power)) {
+            if (hw_cpu >= 0) s->cpu_temp = hw_cpu;
+            if (s->cpu_power < 0 && hw_power >= 0) s->cpu_power = hw_power;
+        }
+
 
         DWORD drives = GetLogicalDrives();
         for (int i = 0; i < 26; i++) {
@@ -574,7 +724,9 @@ StatsEngine::StatsEngine() : impl_(std::make_unique<Impl>()) {
 
     const wchar_t* cpu_key = L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0";
     info_.cpu = registry_text(HKEY_LOCAL_MACHINE, cpu_key, L"ProcessorNameString");
-    impl_->base_mhz = registry_number(HKEY_LOCAL_MACHINE, cpu_key, L"~MHz");
+    info_.base_mhz = registry_number(HKEY_LOCAL_MACHINE, cpu_key, L"~MHz");
+    info_.hw = read_hardware_facts();
+    impl_->facts = &info_.hw;
 
     const wchar_t* os_key = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
     std::string product = registry_text(HKEY_LOCAL_MACHINE, os_key, L"ProductName");
@@ -628,6 +780,8 @@ void StatsEngine::set_demand(bool stats, bool procs) {
     if (changed) SetEvent(impl_->wake);
 }
 
+void StatsEngine::set_interval(int seconds) { interval_ = std::clamp(seconds, 1, 10); }
+
 std::shared_ptr<const StatsSnapshot> StatsEngine::stats() const {
     std::lock_guard lock(mutex_);
     return stats_;
@@ -671,7 +825,7 @@ void StatsEngine::run() {
             WaitForSingleObject(impl_->wake, static_cast<DWORD>(next - t));
             continue;
         }
-        next = t + 1000;
+        next = t + static_cast<uint64_t>(std::clamp(interval_.load(), 1, 10)) * 1000;
         round++;
         std::shared_ptr<StatsSnapshot> s;
         std::shared_ptr<ProcsSnapshot> p;

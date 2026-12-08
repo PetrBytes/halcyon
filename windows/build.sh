@@ -34,7 +34,7 @@ LINK="-static -Wl,--gc-sections,--dynamicbase,--nxcompat,--high-entropy-va -s"
 
 CORE="src/core/bytes.cpp src/core/json.cpp src/core/frame.cpp src/core/crypto_util.cpp src/core/proto.cpp
   src/core/peer.cpp src/core/claude.cpp src/win/crypto_cng.cpp"
-WIN="src/win/util.cpp src/win/keystore.cpp src/win/server.cpp src/win/stats.cpp src/win/audio.cpp src/win/sonar.cpp
+WIN="src/win/util.cpp src/win/keystore.cpp src/win/server.cpp src/win/stats.cpp src/win/sensors.cpp src/win/game.cpp
   src/win/claude.cpp src/app/hub.cpp"
 UI="src/ui/canvas.cpp src/ui/ui.cpp src/ui/pages.cpp src/app/main.cpp"
 TESTS="tests/core_tests.cpp tests/claude_tests.cpp tests/probe.cpp tests/link_host.cpp tests/fuzz.cpp"

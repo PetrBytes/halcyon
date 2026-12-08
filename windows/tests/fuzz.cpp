@@ -121,7 +121,7 @@ std::vector<std::string> plain_corpus(const Bytes& mac_key, const Bytes& ephemer
 
 const std::vector<std::string>& session_corpus() {
     static const std::vector<std::string> all = {
-        R"({"t":"sub","stats":true,"procs":false,"audio":true,"levels":true})",
+        R"({"t":"sub","stats":true,"procs":false,"claude":true,"game":true,"every":3})",
         R"({"t":"sub"})",
         R"({"t":"ping","ts":1733650000.25})",
         R"({"t":"set","target":"session","id":"s0123456789abcdef","volume":0.5,"muted":false})",
@@ -272,19 +272,6 @@ bool same(const json::Value& a, const json::Value& b) {
     }
 }
 
-void check_set(const proto::SetCommand& c) {
-    using Target = proto::SetCommand::Target;
-    if (c.target == Target::ChatMix) {
-        REQUIRE(c.value && *c.value >= -1 && *c.value <= 1);
-        return;
-    }
-    REQUIRE(!c.id.empty() && c.id.size() <= 64);
-    for (char ch : c.id) REQUIRE(std::isalnum(static_cast<unsigned char>(ch)) || ch == '-' || ch == '_' || ch == '.');
-    if (c.volume) REQUIRE(*c.volume >= 0 && *c.volume <= 1);
-    REQUIRE(c.volume || c.muted || c.make_default);
-    REQUIRE(!c.make_default || c.target == Target::Device);
-}
-
 size_t g_json_accepted = 0, g_sets_parsed = 0;
 
 void fuzz_json(Rng& r, const std::vector<std::string>& corpus) {
@@ -318,11 +305,9 @@ void fuzz_json(Rng& r, const std::vector<std::string>& corpus) {
     REQUIRE(json::parse(w.str(), again, limits));
     REQUIRE(same(value, again));
 
-    proto::parse_sub(value);
-    if (auto command = proto::parse_set(value)) {
-        g_sets_parsed++;
-        check_set(*command);
-    }
+    proto::Subscriptions sub = proto::parse_sub(value);
+    REQUIRE(sub.every >= 1 && sub.every <= 10);
+    if (sub.any()) g_sets_parsed++;
 }
 
 // ---------------------------------------------------------------- 3. text and encodings
@@ -448,11 +433,6 @@ struct Host : PeerHost {
     void subscriptions_changed(Peer& peer) override {
         REQUIRE(peer.in_session());
         sub_changes++;
-    }
-    void command(Peer& peer, const proto::SetCommand& c) override {
-        REQUIRE(peer.in_session());
-        check_set(c);
-        commands++;
     }
 };
 

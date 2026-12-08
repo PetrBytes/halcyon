@@ -455,39 +455,15 @@ TEST(pairing_matches_the_vectors) {
 
 // MARK: protocol pieces
 
-static std::optional<proto::SetCommand> set_from(std::string_view json) {
+TEST(sub_reads_what_to_stream) {
     json::Value m;
-    if (!json::parse(json, m)) return std::nullopt;
-    return proto::parse_set(m);
-}
-
-TEST(set_commands_are_validated) {
-    auto c = set_from(R"({"t":"set","target":"session","id":"s1a2","volume":0.4})");
-    CHECK(c && c->target == proto::SetCommand::Target::Session && c->id == "s1a2" && *c->volume == 0.4 && !c->muted);
-    c = set_from(R"({"t":"set","target":"device","id":"d1","muted":true,"default":true})");
-    CHECK(c && c->target == proto::SetCommand::Target::Device && *c->muted && c->make_default);
-    c = set_from(R"({"t":"set","target":"sonar","id":"chatRender","volume":7})");
-    CHECK(c && *c->volume == 1.0);                                   // clamped
-    c = set_from(R"({"t":"set","target":"session","id":"x","volume":-3})");
-    CHECK(c && *c->volume == 0.0);
-    c = set_from(R"({"t":"set","target":"chatmix","value":-9})");
-    CHECK(c && c->target == proto::SetCommand::Target::ChatMix && *c->value == -1.0);
-
-    CHECK(!set_from(R"({"t":"set"})"));
-    CHECK(!set_from(R"({"t":"set","target":"process","id":"x","volume":1})"));   // no such target
-    CHECK(!set_from(R"({"t":"set","target":"session","volume":1})"));            // no id
-    CHECK(!set_from(R"({"t":"set","target":"session","id":"","volume":1})"));
-    CHECK(!set_from(R"({"t":"set","target":"session","id":"x"})"));              // nothing to do
-    CHECK(!set_from(R"({"t":"set","target":"session","id":"x","volume":"1"})")); // wrong type
-    CHECK(!set_from(R"({"t":"set","target":"session","id":"../x","volume":1})"));
-    CHECK(!set_from(R"({"t":"set","target":"session","id":"a b","volume":1})"));
-    CHECK(!set_from(R"({"t":"set","target":"session","id":7,"volume":1})"));
-    CHECK(!set_from(R"({"t":"set","target":"chatmix"})"));
-    CHECK(!set_from(R"({"t":"set","target":"session","id":"x","default":true})"));   // default is for devices
-    CHECK(!set_from("{\"t\":\"set\",\"target\":\"session\",\"id\":\"" + std::string(65, 'a') + "\",\"volume\":1}"));
-    // Extra fields can't smuggle anything in: they are simply not read.
-    c = set_from(R"({"t":"set","target":"session","id":"x","muted":false,"path":"C:\\x","run":"cmd"})");
-    CHECK(c && !*c->muted && !c->volume);
+    CHECK(json::parse(R"({"t":"sub","stats":true,"game":true,"every":20,"audio":true})", m));
+    proto::Subscriptions s = proto::parse_sub(m);
+    CHECK(s.stats && s.game && !s.procs && !s.claude);
+    CHECK_EQ(s.every, 10);   // clamped
+    CHECK(s.any());
+    CHECK(json::parse(R"({"t":"sub"})", m));
+    CHECK(!proto::parse_sub(m).any());
 }
 
 TEST(names_are_made_safe_to_show) {
@@ -632,7 +608,7 @@ struct MockHost : PeerHost {
     Peer* ready = nullptr;
     std::vector<PairEnd> ends;
     int sessions = 0, sub_changes = 0;
-    std::vector<proto::SetCommand> commands;
+    int commands = 0;
     std::string info = R"({"t":"info","host":"TEST-PC","cores":16})";
 
     const crypto::PrivateKey& identity() override { return key; }
@@ -653,7 +629,6 @@ struct MockHost : PeerHost {
     }
     void session_started(Peer&) override { sessions++; }
     void subscriptions_changed(Peer&) override { sub_changes++; }
-    void command(Peer&, const proto::SetCommand& c) override { commands.push_back(c); }
 };
 
 /// Collects the frames a Peer queued for the network.
@@ -781,12 +756,12 @@ TEST(session_handshake_and_messages) {
     CHECK(!h.peer->send(R"({"t":"stats"})"));              // and nothing more is sent before that
     CHECK(h.wire.frames.empty());
 
-    h.say(R"({"t":"sub","stats":true,"audio":true})");
+    h.say(R"({"t":"sub","stats":true,"game":true})");
     CHECK(h.peer->in_session());
     CHECK_EQ(h.host.sessions, 1);
     CHECK_EQ(h.host.sub_changes, 1);
-    CHECK(h.peer->subscriptions().stats && h.peer->subscriptions().audio && !h.peer->subscriptions().levels);
-    h.say(R"({"t":"sub","stats":true,"audio":true})");
+    CHECK(h.peer->subscriptions().stats && h.peer->subscriptions().game && !h.peer->subscriptions().procs);
+    h.say(R"({"t":"sub","stats":true,"game":true})");
     CHECK_EQ(h.host.sub_changes, 1);                       // unchanged: no event
 
     h.say(R"({"t":"ping","ts":1796637890.123456})");
@@ -794,13 +769,11 @@ TEST(session_handshake_and_messages) {
     h.say(R"({"t":"ping"})");
     CHECK_EQ(h.hear(), R"({"t":"pong"})");
 
+    // There are no commands: a `set` from an older Mac, or anything else, does nothing.
     h.say(R"({"t":"set","target":"session","id":"abc","volume":2.5,"muted":true})");
-    CHECK_EQ(h.host.commands.size(), size_t(1));
-    CHECK(h.host.commands[0].id == "abc" && *h.host.commands[0].volume == 1.0 && *h.host.commands[0].muted);
-    h.say(R"({"t":"set","target":"shell","id":"abc","volume":1})");
     h.say(R"({"t":"run","cmd":"calc.exe"})");
     h.say(R"({"t":"future-thing","x":[1,2,3]})");
-    CHECK_EQ(h.host.commands.size(), size_t(1));           // unknown things do nothing
+    CHECK_EQ(h.host.commands, 0);
     CHECK(h.peer->in_session());
 
     CHECK(h.peer->send(R"({"t":"stats","cpu":0.5})"));
@@ -886,7 +859,7 @@ TEST(session_rejects_bad_hellos) {
         Peer peer(host, 0);
         peer.receive(framed(text), 10);
         wire.drain(peer);
-        if (!peer.closed() || !peer.auth_failed() || host.sessions != 0 || !host.commands.empty() || !host.ends.empty())
+        if (!peer.closed() || !peer.auth_failed() || host.sessions != 0 || (host.commands != 0) || !host.ends.empty())
             test::fail(__FILE__, __LINE__, std::string("mishandled: ") + text);
         CHECK_EQ(field(wire.pop_json(), "code"), "bad-request");
     }
@@ -897,7 +870,7 @@ TEST(first_sealed_frame_must_prove_the_key) {
         Handshake h;   // a plain-text command instead of a sealed frame
         h.peer->receive(framed(R"({"t":"set","target":"session","id":"x","volume":1})"), 20);
         CHECK(h.peer->closed() && h.peer->auth_failed());
-        CHECK(h.host.commands.empty());
+        CHECK((h.host.commands == 0));
         CHECK_EQ(h.host.sessions, 0);
     }
     {
@@ -938,7 +911,7 @@ TEST(session_drops_replays_tampering_and_floods) {
         Bytes b = h.mac.frame(R"({"t":"set","target":"session","id":"b","volume":0.2})");
         h.peer->receive(b, 22);         // out of order
         CHECK(h.peer->closed());
-        CHECK(h.host.commands.empty());
+        CHECK((h.host.commands == 0));
         (void)a;
     }
     {
@@ -948,7 +921,7 @@ TEST(session_drops_replays_tampering_and_floods) {
         frame[10] ^= 0x40;
         h.peer->receive(frame, 22);
         CHECK(h.peer->closed());
-        CHECK(h.host.commands.empty());
+        CHECK((h.host.commands == 0));
     }
     {
         Handshake h;   // valid encryption around something that is not a message
@@ -1257,7 +1230,7 @@ TEST(garbage_never_crashes_or_authenticates) {
         peer.tick(100000);
         CHECK(!peer.in_session());
         CHECK_EQ(host.sessions, 0);
-        CHECK(host.commands.empty());
+        CHECK((host.commands == 0));
         CHECK(host.paired.size() == 1);
     }
 }

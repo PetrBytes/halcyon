@@ -1,24 +1,20 @@
 // A diagnostic that prints what the samplers see on this PC. Changes nothing.
-//   probe.exe            stats, processes, mixer and Sonar once
+//   probe.exe            stats, processes, sensors and the game in front, once
 #include <windows.h>
 
 #include <cstdio>
 
-#include "../src/win/audio.h"
-#include "../src/win/sonar.h"
+#include "../src/win/game.h"
 #include "../src/win/stats.h"
 
 int main() {
     using namespace hl;
     StatsEngine stats;
-    AudioEngine audio;
-    SonarEngine sonar;
+    GameEngine game;
     stats.start(nullptr);
-    audio.start(nullptr);
-    sonar.start(nullptr);
+    game.start(nullptr);
     stats.set_demand(true, true);
-    audio.set_demand(true, true);
-    sonar.set_demand(true);
+    game.set_demand(true);
     Sleep(3200);
 
     const SystemInfo& info = stats.info();
@@ -50,20 +46,28 @@ int main() {
     } else {
         std::printf("no procs\n");
     }
-    auto a = audio.snapshot();
-    AudioLevels levels = audio.levels();
-    std::printf("mixer rev %llu: %zu devices, %zu sessions, %zu+%zu levels\n",
-                static_cast<unsigned long long>(a->revision), a->devices.size(), a->sessions.size(),
-                levels.devices.size(), levels.sessions.size());
-    for (auto& d : a->devices)
-        std::printf("  [%s] %s vol %.2f%s%s\n", d.id.c_str(), d.name.c_str(), d.volume, d.muted ? " muted" : "",
-                    d.is_default ? " (default)" : "");
-    for (auto& s : a->sessions)
-        std::printf("  (%s on %s) %s pid %u vol %.2f%s%s icon %zu B\n", s.id.c_str(), s.dev.c_str(), s.name.c_str(),
-                    s.pid, s.volume, s.muted ? " muted" : "", s.active ? " active" : "", s.icon ? s.icon->size() : 0);
-    auto so = sonar.snapshot();
-    std::printf("sonar running %d mode %s chatmix %s\n", so->running, so->mode.c_str(),
-                so->chat_mix ? "yes" : "no");
-    for (auto& c : so->channels) std::printf("  %s vol %.2f%s\n", c.id.c_str(), c.volume, c.muted ? " muted" : "");
+    if (auto s = stats.stats()) {
+        std::printf("procs %u threads %u handles %u | commit %.1f/%.1f GiB\n", s->processes, s->threads, s->handles,
+                    double(s->commit) / (1 << 30), double(s->commit_limit) / (1 << 30));
+        for (auto& t : s->temps) std::printf("  temp [%c] %s %.1f C\n", t.kind, t.name.c_str(), t.value);
+        for (auto& f : s->fans) std::printf("  fan %s %.0f rpm\n", f.name.c_str(), f.value);
+        for (auto& d : s->disks)
+            std::printf("  disk %d (%s) r %.0f w %.0f active %.0f%% temp %.0f\n", d.index, d.letters.c_str(), d.read,
+                        d.write, d.active * 100, d.temp);
+        for (auto& n : s->nets)
+            std::printf("  net %s [%c] rx %.0f tx %.0f speed %llu ip %s\n", n.name.c_str(), n.kind, n.rx, n.tx,
+                        static_cast<unsigned long long>(n.speed), n.ip.c_str());
+    }
+    for (auto& d : info.hw.disks)
+        std::printf("  disk %d: %s (%s%s) %.0f GB\n", d.index, d.model.c_str(), d.bus.c_str(), d.ssd ? ", SSD" : "",
+                    double(d.size) / 1e9);
+    std::printf("cores %d sockets %d L1 %llu L2 %llu L3 %llu virt %d | ram %s %s %d MT/s, %d of %d slots\n",
+                info.hw.physical_cores, info.hw.sockets, static_cast<unsigned long long>(info.hw.l1),
+                static_cast<unsigned long long>(info.hw.l2), static_cast<unsigned long long>(info.hw.l3),
+                info.hw.virtualization, info.hw.ram_type.c_str(), info.hw.ram_form.c_str(), info.hw.ram_speed,
+                info.hw.ram_slots_used, info.hw.ram_slots);
+    auto g = game.snapshot();
+    std::printf("frames: state %d, allowed %d, game %s fps %.0f\n", static_cast<int>(g->state), GameEngine::allowed(),
+                g->name.c_str(), g->fps);
     return 0;
 }

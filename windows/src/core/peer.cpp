@@ -415,8 +415,6 @@ void Peer::on_session_message(const json::Value& m) {
         if (ts && ts->type == json::Type::Number) w.key("ts").raw_number(ts->string);
         w.end_object();
         send_sealed(w.str());
-    } else if (*type == "set") {
-        if (auto command = proto::parse_set(m)) host_.command(*this, *command);
     }
     // Anything else is from a newer Mac app: ignored.
 }
