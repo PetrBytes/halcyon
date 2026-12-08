@@ -7,7 +7,9 @@ import SystemMetrics
 /// search field, and Quit / Force Quit. Samples only while the page is open.
 struct ActivityView: View {
     @State private var search = ""
-    @State private var sort = ProcessMonitor.Sort.cpu
+    /// Click a column header to sort by it, click again to flip it. Busiest first to begin with.
+    @State private var sortOrder = [KeyPathComparator(\ProcessUsage.cpu, order: .reverse),
+                                    KeyPathComparator(\ProcessUsage.memory, order: .reverse)]
     @State private var selection: ProcessUsage.ID?
     @State private var forceQuitCandidate: ProcessUsage?
     @State private var failure: String?
@@ -19,10 +21,6 @@ struct ActivityView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .center, spacing: 12) {
                 PageHeader(title: "Activity", subtitle: "What is using your Mac right now.")
-                PillPicker(options: [(ProcessMonitor.Sort.cpu, "CPU", nil), (ProcessMonitor.Sort.memory, "Memory", nil)],
-                           selection: $sort)
-                    .frame(width: 170)
-                    .accessibilityLabel("Sort by")
                 SearchBox(text: $search, prompt: "Search")
                     .frame(width: 200)
             }
@@ -36,8 +34,8 @@ struct ActivityView: View {
                 SummaryTile(title: "Processes", value: "\(processes.processes.count)", detail: "readable by Halcyon")
             }
 
-            Table(rows, selection: $selection) {
-                TableColumn("Name") { process in
+            Table(rows, selection: $selection, sortOrder: $sortOrder) {
+                TableColumn("Name", value: \.name) { process in
                     HStack(spacing: 7) {
                         Image(nsImage: ProcessIcons.icon(for: process))
                             .resizable()
@@ -45,15 +43,15 @@ struct ActivityView: View {
                         Text(process.name).lineLimit(1)
                     }
                 }
-                TableColumn("CPU") { process in
+                TableColumn("CPU", value: \.cpu) { process in
                     Text(HUDFormat.percent(process.cpu, decimals: 1)).monospacedDigit()
                 }
                 .width(min: 60, ideal: 70, max: 90)
-                TableColumn("Memory") { process in
+                TableColumn("Memory", value: \.memory) { process in
                     Text(HUDFormat.bytes(process.memory)).monospacedDigit()
                 }
                 .width(min: 70, ideal: 90, max: 120)
-                TableColumn("PID") { process in
+                TableColumn("PID", value: \.pid) { process in
                     Text(String(process.pid)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .width(min: 50, ideal: 60, max: 80)
@@ -61,6 +59,14 @@ struct ActivityView: View {
             // The list sits on a card like everything else, and scrolls inside its rounded
             // edge instead of being cut off by the footer.
             .alternatingRowBackgrounds(.disabled)
+            .onChange(of: sortOrder) { old, new in
+                // A number column picked for the first time starts with the biggest on top,
+                // like Activity Monitor; names and PIDs start from the top of the alphabet.
+                guard let first = new.first, first.keyPath != old.first?.keyPath,
+                      first.keyPath == \ProcessUsage.cpu || first.keyPath == \ProcessUsage.memory,
+                      first.order == .forward else { return }
+                sortOrder[0].order = .reverse
+            }
             .seeThroughUnderTheme()
             .padding(.vertical, 4)
             .background(CardSurface())
@@ -111,9 +117,17 @@ struct ActivityView: View {
     private var rows: [ProcessUsage] {
         let all = processes.processes
         let matching = search.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(search) }
-        switch sort {
-        case .cpu: return matching.sorted { ($0.cpu, $0.memory) > ($1.cpu, $1.memory) }
-        case .memory: return matching.sorted { $0.memory > $1.memory }
+        // Ties fall through to the earlier sort keys, then to the PID, so rows with equal
+        // values (all the idle 0.0 % ones) don't swap places on every refresh.
+        return matching.sorted { a, b in
+            for comparator in sortOrder {
+                switch comparator.compare(a, b) {
+                case .orderedAscending: return true
+                case .orderedDescending: return false
+                case .orderedSame: continue
+                }
+            }
+            return a.pid < b.pid
         }
     }
 
