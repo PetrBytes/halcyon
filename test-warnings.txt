@@ -1,0 +1,12 @@
+393:     |                              `- warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+989:    |                              `- warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+409:    |                           `- warning: 'authorized' was deprecated in macOS 14.0: Check for full access or write only access [#DeprecatedDeclaration]
+129:    |                       `- warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+48:   |                                                                        `- warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
+961:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Clipboard/ClipboardPanel.swift:120:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+973:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionController.swift:55:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+985:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionTiles.swift:78:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+389:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/SessionPages.swift:44:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+405:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Overlay/CalendarWidget.swift:34:27: warning: 'authorized' was deprecated in macOS 14.0: Check for full access or write only access [#DeprecatedDeclaration]
+125:/Users/runner/work/halcyon/halcyon/Sources/Halcyon/QuickMenu/QuickMenu.swift:171:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+37:/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:69:72: warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]

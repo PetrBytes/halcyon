@@ -1,0 +1,4 @@
+status: success
+branch: claude/project-thread-fbai2r
+commit: 9a7daa2bd2689eed65f6e9228d059fc18110043d
+run: https://github.com/PetrBytes/halcyon/actions/runs/48053519000
