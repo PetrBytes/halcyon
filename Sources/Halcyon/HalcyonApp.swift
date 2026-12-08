@@ -195,18 +195,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Dock icon rules:
     ///  - "Hide from the Dock" on: never in the Dock;
     ///  - otherwise in the Dock while the main window is open, and always when the menu bar
-    ///    icon is hidden (so there is a visible way back in).
+    ///    icon is hidden (so there is a visible way back in);
+    ///  - always while a PC session is open: only a regular app can take a full-screen Space,
+    ///    so an accessory app's session window couldn't enter full screen.
     /// With both hidden the app runs in the background; opening it again from Applications,
     /// Spotlight or Launchpad shows the window (applicationShouldHandleReopen).
     @MainActor
     static func updateActivationPolicy(closing: NSWindow? = nil) {
         let windowOpen = NSApp.windows.contains { isMainWindow($0) && $0 !== closing && $0.isVisible }
         shared?.model.windowVisible = windowOpen
-        let showDock = !AppPreferences.hideFromDock && (windowOpen || !AppPreferences.showMenuBarIcon)
+        let sessionOpen = PCSessionController.shared.isOpen
+            && closing?.identifier?.rawValue != PCSessionController.windowID
+        let showDock = sessionOpen || (!AppPreferences.hideFromDock && (windowOpen || !AppPreferences.showMenuBarIcon))
         let policy: NSApplication.ActivationPolicy = showDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)
-        if policy == .accessory, windowOpen {
+        if policy == .accessory, windowOpen || sessionOpen {
             // Switching to accessory deactivates the app; keep the open window in front.
             DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
         }

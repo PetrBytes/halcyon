@@ -23,8 +23,6 @@ public:
     virtual ~LinkSource() = default;
 
     virtual std::string info_message() = 0;
-    /// A validated `set` from a paired Mac.
-    virtual void command(const proto::SetCommand& command) = 0;
     /// What at least one connected Mac is watching right now.
     virtual void demand_changed(const proto::Subscriptions& any) = 0;
 
@@ -32,17 +30,13 @@ public:
     virtual uint64_t stats_message(uint64_t seen, std::string& out) = 0;
     virtual uint64_t procs_message(uint64_t seen, std::string& out) = 0;
 
-    /// Changes whenever anything in the mixer (Windows or Sonar) changes.
-    virtual uint64_t mixer_revision() = 0;
-    /// The `audio` message for one Mac. `wants_icon(id)` is true the first time that Mac is
-    /// told about a session. `more` is set when some icons had to wait for the next message.
-    /// `listed` receives the session ids in the message.
-    virtual std::string audio_message(const std::function<bool(const std::string&)>& wants_icon, bool& more,
-                                      std::vector<std::string>& listed) = 0;
-    /// False when there is nothing worth sending.
-    virtual bool levels_message(std::string& out) = 0;
     /// The `claude` message, like `stats_message`. A PC that doesn't share sends nothing.
     virtual uint64_t claude_message(uint64_t seen, std::string& out) {
+        (void)out;
+        return seen;
+    }
+    /// The `game` message (frame rate of the game in front), like `stats_message`.
+    virtual uint64_t game_message(uint64_t seen, std::string& out) {
         (void)out;
         return seen;
     }

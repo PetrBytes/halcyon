@@ -75,17 +75,24 @@ public final class DiskMonitor: Monitor {
     /// Bytes that drive has read and written since the Mac started.
     public private(set) var bytesReadSinceBoot: UInt64?
     public private(set) var bytesWrittenSinceBoot: UInt64?
+    /// Bytes that drive has read and written since Halcyon started (from its first sample).
+    public private(set) var sessionRead: UInt64?
+    public private(set) var sessionWritten: UInt64?
     /// SMART data of the selected drive; nil until read, or when the drive doesn't offer it.
     public private(set) var health: DriveHealth?
     /// True once SMART was tried for the selected drive (tells "unavailable" from "loading").
     public private(set) var healthChecked = false
 
+    /// Made-up SMART readings for CI screenshots (`HALCYON_DEBUG_DEMO_METRICS`): the runner's
+    /// virtual disk has none.
+    @ObservationIgnored public var demo = false
     @ObservationIgnored private let io = DiskIOReader()
     @ObservationIgnored private var tick = 0
     @ObservationIgnored private var volumesDue = true
     @ObservationIgnored private var last: (disk: String, read: UInt64, written: UInt64, at: UInt64)?
     @ObservationIgnored private var healthDisk: String?
     @ObservationIgnored private var healthAt: UInt64 = 0
+    @ObservationIgnored private var sessionBase: [String: (read: UInt64, written: UInt64)] = [:]
 
     private init() {
         schedule.onStart = { [weak self] in
@@ -156,12 +163,28 @@ public final class DiskMonitor: Monitor {
         } else if sample.disk != healthDisk, healthChecked {
             healthChecked = false
         }
+        if demo, health == nil {
+            health = DriveHealth(verified: true, temperature: 33, wear: 0.02, availableSpare: 1,
+                                 bytesRead: 48.6e12, bytesWritten: 21.3e12, powerCycles: 377,
+                                 powerOnHours: 2_514, unsafeShutdowns: 11, mediaErrors: 0)
+            healthChecked = true
+        }
         guard let disk = sample.disk, let totals = sample.totals else {
             if bytesReadSinceBoot != nil { bytesReadSinceBoot = nil; bytesWrittenSinceBoot = nil }
+            if sessionRead != nil { sessionRead = nil; sessionWritten = nil }
             return
         }
         bytesReadSinceBoot = totals.read
         bytesWrittenSinceBoot = totals.written
+        if let base = sessionBase[disk], totals.read >= base.read, totals.written >= base.written {
+            let r = totals.read - base.read, w = totals.written - base.written
+            if r != sessionRead { sessionRead = r }
+            if w != sessionWritten { sessionWritten = w }
+        } else {
+            sessionBase[disk] = (totals.read, totals.written)
+            sessionRead = 0
+            sessionWritten = 0
+        }
         if let last, last.disk == disk, sample.at > last.at {
             let seconds = Double(sample.at - last.at) / 1e9
             let r = Double(totals.read &- last.read) / seconds

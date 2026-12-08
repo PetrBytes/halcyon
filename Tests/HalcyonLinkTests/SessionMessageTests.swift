@@ -3,11 +3,13 @@ import XCTest
 
 final class SessionMessageTests: XCTestCase {
     func testSubscriptionCarriesRateAndClaude() throws {
-        let data = try Wire.encode(Subscription(stats: true, claude: true, every: 5))
+        let data = try Wire.encode(Subscription(stats: true, claude: true, game: true, every: 5))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object["t"] as? String, "sub")
         XCTAssertEqual(object["every"] as? Int, 5)
         XCTAssertEqual(object["claude"] as? Bool, true)
+        XCTAssertEqual(object["game"] as? Bool, true)
+        XCTAssertNil(object["audio"])
         XCTAssertEqual(Subscription(every: 60).every, 10)
         XCTAssertEqual(Subscription(every: 0).every, 1)
         XCTAssertFalse(Subscription(claude: true).isEmpty)
@@ -39,5 +41,36 @@ final class SessionMessageTests: XCTestCase {
 
         let off = try Wire.decode(PCClaudeUsage.self, Data(#"{"t":"claude","shared":false}"#.utf8))
         XCTAssertFalse(off.shared)
+    }
+
+    func testHistoryKeepsSessionTotalsRangesAndGames() {
+        var h = PCHistory()
+        let start = Date(timeIntervalSince1970: 1_000)
+        for k in 0..<3 {
+            var s = PCStats()
+            s.netRx = 1_000
+            s.sysPower = 360
+            s.temps = [PCSensor(n: "CPU", k: "c", v: 50 + Double(k) * 10)]
+            s.disks = [PCDiskIO(i: 0, letters: "C:", r: 100, w: 0, a: 0.5, temp: nil)]
+            h.append(s, info: nil, seconds: 1, at: start.addingTimeInterval(Double(k)))
+        }
+        // Three messages a second apart: the first counts one interval, the rest the time between.
+        XCTAssertEqual(h.received, 3_000, accuracy: 0.001)
+        XCTAssertEqual(h.energy, 0.3, accuracy: 0.0001)       // 360 W for 3 s
+        XCTAssertEqual(h.ranges["CPU"]?.low, 50)
+        XCTAssertEqual(h.ranges["CPU"]?.high, 70)
+        XCTAssertEqual(h.disks[0]?.io.totalA ?? 0, 300, accuracy: 0.001)
+
+        var g = PCGame(state: "playing")
+        g.name = "One"
+        g.fps = 120
+        h.append(g)
+        h.append(g)
+        XCTAssertEqual(h.fps.count, 2)
+        g.name = "Two"
+        h.append(g)
+        XCTAssertEqual(h.fps.count, 1, "another game starts its graphs afresh")
+        h.append(PCGame(state: "idle"))
+        XCTAssertEqual(h.fps.count, 1, "no frames while nothing is played")
     }
 }

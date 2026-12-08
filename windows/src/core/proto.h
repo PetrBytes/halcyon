@@ -64,29 +64,18 @@ std::string pair_cancel_message(std::string_view code);
 
 /// What a Mac asks to have streamed.
 struct Subscriptions {
-    bool stats = false, procs = false, audio = false, levels = false;
+    bool stats = false, procs = false;
     /// Claude Code usage, sent only when this PC's owner turned sharing on.
     bool claude = false;
+    /// Frame rate of the game in front (`game` messages), measured only while asked for.
+    bool game = false;
     /// Seconds between `stats` messages, 1...10 (procs: twice that, at least 2). A Mac on a
     /// slow link asks for fewer.
     int every = 1;
-    bool any() const { return stats || procs || audio || levels || claude; }
+    bool any() const { return stats || procs || claude || game; }
     bool operator==(const Subscriptions&) const = default;
 };
 Subscriptions parse_sub(const json::Value& message);
-
-/// The only command a Mac can give. Parsing clamps and validates; the app then checks
-/// that `id` names something it currently lists.
-struct SetCommand {
-    enum class Target { Session, Device, Sonar, ChatMix };
-    Target target = Target::Session;
-    std::string id;
-    std::optional<double> volume;  // 0...1
-    std::optional<bool> muted;
-    std::optional<double> value;   // ChatMix, -1...1
-    bool make_default = false;     // Device only
-};
-std::optional<SetCommand> parse_set(const json::Value& message);
 
 /// A peer-supplied name made safe to show: valid UTF-8, no control characters, trimmed,
 /// at most `max_chars` characters. Empty input gives `fallback`.

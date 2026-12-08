@@ -1,7 +1,8 @@
 # Halcyon Link protocol (version 1)
 
 Halcyon Link is the small Windows tray app that lets Halcyon on a Mac show the PC's live
-stats (the full-screen PC session) and control its volume mixer over the local network. This document is the contract
+stats (the full-screen PC session) over the local network. The Mac only watches: it can't
+change anything on the PC. This document is the contract
 between the two apps: `windows/` (C++) and `Sources/HalcyonLink` (Swift). The test vectors
 at the end are pinned by the tests on both sides.
 
@@ -182,11 +183,10 @@ silent for 30. A second session from the same Mac replaces the first.
 
 | type | when | fields |
 | --- | --- | --- |
-| `info` | first frame, and when it changes | `host`, `os`, `cpu`, `cores` (logical), `gpu`, `ram`, `vram` (bytes) |
+| `info` | first frame, and when it changes | `host`, `os`, `cpu`, `cores` (logical), `gpu`, `ram`, `vram` (bytes), and the hardware facts below |
 | `stats` | about once a second while subscribed | below |
 | `procs` | about every 2 seconds while subscribed | `list`: up to 60 of `{pid, name, cpu, mem, gpu?}` |
-| `audio` | on subscribe, then whenever anything changes | `devices`, `sessions`, `sonar?` |
-| `levels` | about 20 a second while subscribed | `s`: session id → peak, `d`: device id → peak (0…1) |
+| `game` | while subscribed: on subscribe, then with each `stats` while a game is played and when its state changes | below |
 | `claude` | while subscribed, when it changes (checked every 10 s) | below |
 | `pong` | answers `ping` | `ts` echoed |
 
@@ -196,7 +196,20 @@ silent for 30. A second session from the same Mac replaces the first.
 `ramTotal` (bytes), `netRx`, `netTx`, `diskRead`, `diskWrite` (bytes per second), `uptime`
 (seconds), `drives` (array of `{name, used, total}`), `sysPower` (W, the whole system),
 `sysTemp` (°C, the hottest ACPI thermal zone), `battery` (0…1), `charging`, `batteryRate`
-(W, negative while discharging), `onAC`.
+(W, negative while discharging), `onAC`, `processes`, `threads`, `handles`, `commit`,
+`commitLimit`, `cached`, `pagedPool`, `nonpagedPool` (bytes), `gpuMemMHz`, `gpuMemBusy`,
+`gpuEnc`, `gpuDec` (0…1), `gpuPowerLimit` (W), `temps` and `fans` (up to 64 each of
+`{n, k, v}`: name, kind `c` CPU, `g` GPU, `d` drive, `b` board or `o` other, and °C or rpm),
+`disks` (each physical disk: `{i, letters?, r, w, a, temp?}`, bytes per second, active 0…1,
+°C), `nets` (each adapter that is up: `{name, kind, rx, tx, speed?, ip?}`, kind `w` Wi-Fi,
+`e` Ethernet or `o` other, link speed in bits per second, and its private IPv4 address only).
+
+`info` hardware facts, all optional: `cpuBaseMHz`, `physicalCores`, `sockets`, `l1`, `l2`,
+`l3` (bytes), `virtualization`, `ramSpeed` (MT/s), `ramType`, `ramForm`, `ramSlots`,
+`ramSlotsUsed`, `disks` (`{i, model, bus, ssd, size}`).
+
+Temperatures and fans beyond the basics come from HWiNFO's shared memory when HWiNFO runs
+with "Shared Memory Support" on; Halcyon Link only reads it.
 
 Power and temperature are best effort and need no drivers: `cpuPower` and `sysPower` come
 from the Energy Meter counters (RAPL `_PKG` and `_PSYS`, milliwatts) where Windows has them,
@@ -216,45 +229,31 @@ from the Energy Meter counters (RAPL `_PKG` and `_PSYS`, milliwatts) where Windo
 - Only numbers, model ids, folder names and times. Never prompts, replies, file contents,
   paths, or anything from the Claude login. The Mac prices the tokens itself.
 
+`game`: `state` is `off` (nobody asked), `denied` (Windows doesn't let Halcyon Link read
+frame timings: the person must be in the Performance Log Users group, which Halcyon Link's
+Settings › Games › Allow adds after a Windows prompt), `failed`, `idle` or `playing`. While
+playing: `name`, `exe`, `pid`, `api`, `fps`, `avg`, `low1` and `low01` (1% and 0.1% lows
+over the last minute), `ft` and `ftMax` (average and longest frame of the last interval,
+ms), `stutters`, `frames` and `since` (Unix seconds). `last` (`{name, since, until, avg,
+low1}`) describes the previous game. Frames are counted with ETW (DXGI, D3D9 and the
+graphics kernel's present events) only while a Mac subscribes to `game`. A program counts
+as the game after three seconds of presenting at least 15 frames a second in front; it
+ends after five quiet seconds.
+
 `procs`: `cpu` is 0…1 of the whole machine, `mem` is bytes, `gpu` is 0…1. Only the
 executable's name is sent, never paths, command lines or window titles.
-
-`audio`:
-
-- `devices`: `{id, name, volume (0…1), muted, default}` for each active output device.
-- `sessions`: `{id, dev, name, pid?, volume, muted, icon?}` for each app with an audio
-  session. `dev` is the device it plays on. `icon` is a PNG of at most 48 KiB, base64,
-  sent the first time a session appears in a connection and left out afterwards.
-- `sonar` (only when SteelSeries Sonar is running): `{mode, channels, chatMix?}` with
-  `mode` `"classic"` or `"stream"`, `channels` an array of `{id, volume, muted}` where
-  `id` is `master`, `game`, `chatRender`, `media`, `aux` or `chatCapture`, and `chatMix`
-  from -1 (all game) to 1 (all chat) when the headset supports it.
-
-The PC's own mixer is always the source of truth. The PC applies a change, then sends the
-resulting state to every subscribed Mac, so a Mac shows what Windows actually has. A Mac
-never pushes saved values when it connects.
 
 ### Mac → PC
 
 | type | fields |
 | --- | --- |
-| `sub` | `stats`, `procs`, `audio`, `levels`, `claude` booleans: what to stream from now on. The PC samples only what someone is watching. `every` (1…10, default 1): seconds between `stats` messages; `procs` come every `2 × every` seconds, at least 2. A Mac on a slow link asks for less. |
+| `sub` | `stats`, `procs`, `claude`, `game` booleans: what to stream from now on. The PC samples only what someone is watching. `every` (1…10, default 1): seconds between `stats` messages; `procs` come every `2 × every` seconds, at least 2. A Mac on a slow link asks for less. |
 | `ping` | `ts` (any number; echoed) |
-| `set` | `target` and the fields below |
 
-`set` is the only command. Anything else in it is ignored.
-
-| `target` | fields | effect |
-| --- | --- | --- |
-| `session` | `id`, `volume?`, `muted?` | one app's volume or mute |
-| `device` | `id`, `volume?`, `muted?`, `default?: true` | a device's volume or mute, or make it the default output |
-| `sonar` | `id` (a channel), `volume?`, `muted?` | a Sonar channel |
-| `chatmix` | `value` (-1…1) | Sonar ChatMix balance |
-
-The PC checks every `set`: `id` must be one it currently lists, `volume` is clamped to
-0…1, `value` to -1…1, and anything malformed is dropped. No other message makes the PC do
-anything. In particular there is no way to start or stop programs, read or write files,
-open URLs, send input or run commands, and none will be added to this channel.
+That is all a Mac can send. Older Macs' `set` (the volume mixer, removed) and anything else
+is ignored. No message makes the PC do anything: there is no way to change settings, start
+or stop programs, read or write files, open URLs, send input or run commands, and none will
+be added to this channel.
 
 ## Abuse limits on the PC
 

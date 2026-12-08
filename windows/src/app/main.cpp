@@ -1,4 +1,4 @@
-// Halcyon Link for Windows: the main window, the tray icon and its flyout mixer.
+// Halcyon Link for Windows: the main window and the tray icon.
 #include <windows.h>
 
 #include <dwmapi.h>
@@ -29,17 +29,12 @@ constexpr UINT kMsgTray = WM_APP + 2;
 constexpr UINT kMsgShow = WM_APP + 3;  // a second copy was started: come to the front
 constexpr UINT kMsgQuit = WM_APP + 4;  // `HalcyonLink.exe --quit`: leave, for an update or a test
 constexpr wchar_t kMainClass[] = L"HalcyonLinkMain";
-constexpr wchar_t kFlyoutClass[] = L"HalcyonLinkFlyout";
 constexpr UINT_PTR kFrameTimer = 1, kShotTimer = 2, kRestTimer = 3, kPaceTimer = 4;
-constexpr UINT kWatch = 100;  // ms between looks at the sound levels while the mixer sits still
 constexpr UINT kRestAfter = 20000;  // ms with no window showing before the graphics device is let go
 constexpr int kIconId = 101;
-constexpr float kFlyoutWidth = 360;
-constexpr float kFlyoutTallest = 820;
 constexpr COLORREF kChrome = RGB(10, 11, 18);  // theme::sidebar
 
-enum MenuItem { MenuOpen = 1, MenuMixer, MenuSystem, MenuPair, MenuSound, MenuQuit };
-constexpr int kHotkeyId = 1;
+enum MenuItem { MenuOpen = 1, MenuSystem, MenuPair, MenuQuit };
 
 /// Puts the Windows 11 backdrop behind a window: 2 is Mica, 3 is acrylic. False on a Windows
 /// that has none (before 11 22H2), where the window paints a solid background instead.
@@ -59,15 +54,14 @@ struct Options {
     bool pair = false;
     bool quit = false;  // ask the running copy to leave, then leave too
     bool solid = false;  // no system backdrop behind the windows
-    bool flyout = false;  // open the tray mixer straight away
     bool bench = false;   // draw flat out for a few seconds and write the frame rate to bench.txt
-    bool ui_map = false;  // write where every control is to ui-main.txt and ui-flyout.txt
-    bool dry_run = false; // controls move but change nothing on the PC
+    bool ui_map = false;  // write where every control is to ui-main.txt
+    bool dry_run = false; // change nothing on the PC
     ServerOptions server;
     std::wstring data_dir;
     std::wstring shots_dir;  // save a picture of every page here, then quit
     unsigned shot_delay = 4000;
-    Page page = Page::Mixer;
+    Page page = Page::System;
 };
 
 struct View {
@@ -100,18 +94,13 @@ public:
         if (!create_windows()) return 1;
         bool shots = !options_.shots_dir.empty();
         if (shots) {
-            hub_.set_ui_demand(true, true);
+            hub_.set_ui_demand(true);
             SetTimer(main_.hwnd, kShotTimer, options_.shot_delay, nullptr);
         } else {
             add_tray_icon();
-            if (options_.flyout) toggle_flyout();
-            else if (!options_.tray) show_main();
+            if (!options_.tray) show_main();
         }
         if (options_.pair) pages_.start_pairing();
-        {
-            Settings settings = hub_.settings();
-            apply_hotkey(settings.hotkey, settings.hotkey_mods, settings.hotkey_key);
-        }
         update_activity();
 
         MSG message;
@@ -142,32 +131,20 @@ private:
         c.hIconSm = small;
         c.lpszClassName = kMainClass;
         if (!RegisterClassExW(&c)) return false;
-        c.lpszClassName = kFlyoutClass;
-        c.style = CS_DROPSHADOW;
-        if (!RegisterClassExW(&c)) return false;
 
         taskbar_created_ = RegisterWindowMessageW(L"TaskbarCreated");
-        // Both windows are drawn through DirectComposition, so they have no surface of their own.
+        // The window is drawn through DirectComposition, so it has no surface of its own.
         main_.hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, kMainClass, L"Halcyon Link", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                      1060, 740, nullptr, nullptr, instance_, this);
-        flyout_.hwnd = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, kFlyoutClass, L"Halcyon Link mixer", WS_POPUP,
-                                       0, 0, static_cast<int>(kFlyoutWidth), 420, nullptr, nullptr, instance_, this);
-        if (!main_.hwnd || !flyout_.hwnd) return false;
+        if (!main_.hwnd) return false;
 
-        // Dark chrome, rounded corners on the flyout, and the Windows 11 backdrops: Mica behind
-        // the main window and acrylic behind the flyout. Pictures of the pages are drawn solid.
+        // Dark chrome and the Windows 11 Mica backdrop. Pictures of the pages are drawn solid.
         BOOL dark = TRUE;
         DwmSetWindowAttribute(main_.hwnd, 20, &dark, sizeof dark);
-        DwmSetWindowAttribute(flyout_.hwnd, 20, &dark, sizeof dark);
-        int round = 2;
-        DwmSetWindowAttribute(flyout_.hwnd, 33, &round, sizeof round);
-        if (options_.shots_dir.empty() && !options_.solid) {
-            main_.glass = system_backdrop(main_.hwnd, 2);
-            flyout_.glass = system_backdrop(flyout_.hwnd, 3);
-        }
+        if (options_.shots_dir.empty() && !options_.solid) main_.glass = system_backdrop(main_.hwnd, 2);
         if (!main_.glass) DwmSetWindowAttribute(main_.hwnd, 35, &kChrome, sizeof kChrome);
 
-        for (View* v : {&main_, &flyout_}) {
+        for (View* v : {&main_}) {
             v->scale = static_cast<float>(GetDpiForWindow(v->hwnd)) / 96.0f;
             v->ui.glass = v->glass;
             if (options_.ui_map) v->ui.map = &v->map;
@@ -217,30 +194,12 @@ private:
         hub_.save_window(rect, maximized);
     }
 
-    /// The mixer's shortcut from anywhere, while the setting is on. Costs nothing: Windows
-    /// calls back. Registered again only when the setting or the keys change.
-    void apply_hotkey(bool wanted, unsigned mods, unsigned key) {
-        if (options_.dry_run || !options_.shots_dir.empty()) return;
-        wanted = wanted && valid_shortcut(mods, key);
-        if (!wanted) mods = key = 0;
-        if (wanted == hotkey_on_ && mods == hotkey_mods_ && key == hotkey_key_) return;
-        if (hotkey_on_) UnregisterHotKey(main_.hwnd, kHotkeyId);
-        hotkey_on_ = wanted;
-        hotkey_mods_ = mods;
-        hotkey_key_ = key;
-        pages_.hotkey_taken = wanted && !RegisterHotKey(main_.hwnd, kHotkeyId, mods | MOD_NOREPEAT, key);
-    }
-    void apply_hotkey() {
-        // While Settings records new keys the old shortcut lets go, so pressing it again is seen.
-        apply_hotkey(pages_.hotkey_wanted() && !pages_.recording_shortcut(), pages_.hotkey_mods(), pages_.hotkey_key());
-    }
-
     void quit() {
         remember_window();
         DestroyWindow(main_.hwnd);
     }
 
-    View* view_of(HWND hwnd) { return hwnd == main_.hwnd ? &main_ : hwnd == flyout_.hwnd ? &flyout_ : nullptr; }
+    View* view_of(HWND hwnd) { return hwnd == main_.hwnd ? &main_ : nullptr; }
 
     void show_main() {
         if (IsIconic(main_.hwnd)) ShowWindow(main_.hwnd, SW_RESTORE);
@@ -250,62 +209,17 @@ private:
         update_activity();
     }
 
-    void hide_flyout() {
-        if (!IsWindowVisible(flyout_.hwnd)) return;
-        ShowWindow(flyout_.hwnd, SW_HIDE);
-        flyout_hidden_at_ = now_ms();
-        pages_.flyout_closed();
-        update_activity();
-    }
-
-    /// Bottom right of the screen the pointer is on, above the taskbar.
-    void place_flyout(float content_height) {
-        POINT cursor{};
-        GetCursorPos(&cursor);
-        MONITORINFO monitor{};
-        monitor.cbSize = sizeof monitor;
-        GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST), &monitor);
-        const RECT& area = monitor.rcWork;
-        int margin = static_cast<int>(12 * flyout_.scale);
-        int width = static_cast<int>(kFlyoutWidth * flyout_.scale);
-        int most = static_cast<int>(area.bottom - area.top) - 2 * margin;
-        most = std::min(most, static_cast<int>(kFlyoutTallest * flyout_.scale));
-        int height = std::clamp(static_cast<int>(std::ceil(content_height * flyout_.scale)), 120, std::max(120, most));
-        SetWindowPos(flyout_.hwnd, HWND_TOPMOST, area.right - width - margin, area.bottom - height - margin, width,
-                     height, SWP_NOACTIVATE);
-    }
-
-    void toggle_flyout() {
-        if (IsWindowVisible(flyout_.hwnd)) {
-            hide_flyout();
-            return;
-        }
-        // The click that dismissed the flyout is the same click that reaches the tray icon.
-        if (now_ms() - flyout_hidden_at_ < 300) return;
-        place_flyout(flyout_height_);
-        ShowWindow(flyout_.hwnd, SW_SHOW);
-        SetForegroundWindow(flyout_.hwnd);
-        update_activity();
-    }
-
     /// Decides what has to keep running: nothing at all when no window is showing.
     void update_activity() {
         bool main_visible = IsWindowVisible(main_.hwnd) && !IsIconic(main_.hwnd);
-        bool flyout_visible = IsWindowVisible(flyout_.hwnd) != FALSE;
         bool shots = !options_.shots_dir.empty();
-        hub_.set_ui_demand(shots || flyout_visible || (main_visible && pages_.page == Page::Mixer),
-                           shots || (main_visible && pages_.page == Page::System));
-        // Frames are paced by the display while something moves (see `frame`). These timers only
-        // notice when something starts to: a sound on the still mixer, or the pairing countdown.
-        UINT main_timer = !main_visible                                           ? 0
-                          : pages_.page == Page::Mixer                            ? kWatch
-                          : (pages_.page == Page::Link && pages_.pairing_open()) ? 250
-                                                                                  : 0;
-        set_timer(main_, main_timer);
-        set_timer(flyout_, flyout_visible ? kWatch : 0);
+        hub_.set_ui_demand(shots || (main_visible && pages_.page == Page::System));
+        // Frames are paced by the display while something moves (see `frame`). The timer only
+        // ticks the pairing countdown.
+        set_timer(main_, main_visible && pages_.page == Page::Link && pages_.pairing_open() ? 250 : 0);
         // With nothing on screen for a while, let go of the graphics device: it is most of the
         // memory the app uses, and the tray icon doesn't need it.
-        if (main_visible || flyout_visible || shots) {
+        if (main_visible || shots) {
             KillTimer(main_.hwnd, kRestTimer);
             rested_ = false;
         } else if (!rested_) {
@@ -319,7 +233,6 @@ private:
     void rest() {
         rested_ = true;
         main_.canvas.release();
-        flyout_.canvas.release();
         SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
     }
 
@@ -339,47 +252,25 @@ private:
         uint64_t now = now_ms();
         pages_.refresh(now);
         v.ui.begin_frame(now);
-        bool is_flyout = &v == &flyout_;
-        v.canvas.begin(!v.glass ? theme::background : is_flyout ? theme::glass_flyout : theme::glass);
-        float wanted = flyout_height_;
-        if (is_flyout) wanted = pages_.draw_flyout(v.ui, width, height);
-        else pages_.draw_main(v.ui, width, height);
+        v.canvas.begin(!v.glass ? theme::background : theme::glass);
+        pages_.draw_main(v.ui, width, height);
         bool again = v.ui.again;
         v.ui.end_frame();
-        // Meters move for as long as something is sounding. With nothing else in motion they are
-        // drawn about sixty times a second; a drag, a fade or a scroll takes every refresh.
-        bool meters = (is_flyout || pages_.page == Page::Mixer) && pages_.lively();
-        bool calm = meters && !again && !options_.bench;
-        if (!v.canvas.end(calm)) again = true;  // the device was lost: the next frame makes a new one
-        // The flyout is as tall as its content. It is resized after the frame is finished: the
-        // drawing surface can't change size while it is being drawn to.
-        if (is_flyout && std::fabs(wanted - flyout_height_) > 0.5f) {
-            flyout_height_ = wanted;
-            place_flyout(wanted);
-            again = true;
-        }
-        if (meters) again = true;
+        if (!v.canvas.end(false)) again = true;  // the device was lost: the next frame makes a new one
         if (options_.bench && bench(v)) again = true;
         if (again) next_frame(v);
-        if (options_.ui_map) write_map(v, is_flyout);
-
-        if (pages_.wants_main_window) {
-            pages_.wants_main_window = false;
-            hide_flyout();
-            show_main();
-        }
+        if (options_.ui_map) write_map(v);
         if (pages_.wants_quit) {
             pages_.wants_quit = false;
             quit();
             return;
         }
         if (pages_.page != shown_page_ || pages_.pairing_open() != shown_pairing_) update_activity();
-        apply_hotkey();
     }
 
     /// `--ui-map`: one line for each control in the frame, with its place in the window in
     /// pixels, for scripts that drive the app. Written only when something moved.
-    void write_map(View& v, bool is_flyout) {
+    void write_map(View& v) {
         std::string text;
         char line[160];
         for (const Ui::Spot& spot : v.map) {
@@ -389,7 +280,7 @@ private:
         }
         if (text == v.map_written) return;
         v.map_written = text;
-        write_file_atomic(data_dir() + (is_flyout ? L"\\ui-flyout.txt" : L"\\ui-main.txt"), text);
+        write_file_atomic(data_dir() + L"\\ui-main.txt", text);
     }
 
     /// Asks for another frame while something is moving. Showing a frame waits for the display's
@@ -444,11 +335,8 @@ private:
         struct Shot {
             const wchar_t* name;
             Page page;
-            bool flyout;
         };
-        const Shot shots[] = {{L"mixer", Page::Mixer, false},   {L"system", Page::System, false},
-                              {L"link", Page::Link, false},     {L"settings", Page::Settings, false},
-                              {L"flyout", Page::Mixer, true}};
+        const Shot shots[] = {{L"system", Page::System}, {L"link", Page::Link}, {L"settings", Page::Settings}};
         // Each page at the smallest size the window allows, the usual size and a wide screen.
         struct Size {
             const wchar_t* suffix;
@@ -459,10 +347,8 @@ private:
         const float scale = 2;
         for (const Shot& shot : shots)
         for (const Size& size : sizes) {
-            if (shot.flyout && size.suffix[0]) continue;  // the tray mixer has one width
-            float width = shot.flyout ? kFlyoutWidth : size.width, height = shot.flyout ? flyout_height_ : size.height;
-            // The flyout is measured first, then drawn at the height it asked for.
-            for (int pass = 0; pass < (shot.flyout ? 2 : 1); pass++) {
+            float width = size.width, height = size.height;
+            {
                 Canvas canvas;
                 if (!canvas.attach_bitmap(static_cast<unsigned>(width * scale), static_cast<unsigned>(height * scale),
                                           scale))
@@ -473,12 +359,10 @@ private:
                 pages_.refresh(now);
                 ui.begin_frame(now);
                 canvas.begin(theme::background);
-                if (shot.flyout) height = pages_.draw_flyout(ui, width, height);
-                else pages_.draw_main(ui, width, height);
+                pages_.draw_main(ui, width, height);
                 ui.end_frame();
                 canvas.end();
-                if (pass == (shot.flyout ? 1 : 0))
-                    canvas.save_png(options_.shots_dir + L"\\" + shot.name + size.suffix + L".png");
+                canvas.save_png(options_.shots_dir + L"\\" + shot.name + size.suffix + L".png");
             }
         }
     }
@@ -518,11 +402,9 @@ private:
     void tray_menu(int x, int y) {
         HMENU menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, MenuOpen, L"Open Halcyon Link");
-        AppendMenuW(menu, MF_STRING, MenuMixer, L"Mixer");
         AppendMenuW(menu, MF_STRING, MenuSystem, L"System");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, MenuPair, L"Pair a Mac\x2026");
-        AppendMenuW(menu, MF_STRING, MenuSound, L"Windows sound settings");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, MenuQuit, L"Quit");
         SetMenuDefaultItem(menu, MenuOpen, FALSE);
@@ -531,10 +413,6 @@ private:
         DestroyMenu(menu);
         switch (chosen) {
         case MenuOpen: show_main(); break;
-        case MenuMixer:
-            pages_.page = Page::Mixer;
-            show_main();
-            break;
         case MenuSystem:
             pages_.page = Page::System;
             show_main();
@@ -542,9 +420,6 @@ private:
         case MenuPair:
             pages_.start_pairing();
             show_main();
-            break;
-        case MenuSound:
-            if (!options_.dry_run) ShellExecuteW(nullptr, L"open", L"ms-settings:sound", nullptr, nullptr, SW_SHOWNORMAL);
             break;
         case MenuQuit: quit(); break;
         default: break;
@@ -667,71 +542,39 @@ private:
             return 0;
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN: {
-            if (message == WM_KEYDOWN && wparam == VK_ESCAPE && !is_main) {
-                hide_flyout();
-                return 0;
-            }
-            bool recording = is_main && pages_.recording_shortcut();
-            if (recording && in.keys.size() < 16) {
-                unsigned mods = (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0) | (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
-                                (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) |
-                                (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ? MOD_WIN : 0);
-                in.keys.push_back({static_cast<unsigned>(wparam), mods});
-                redraw();
-            }
-            // Alt combinations (and F10) go to Windows as usual, unless they are being recorded.
-            if (message == WM_SYSKEYDOWN && !recording) break;
+            // Alt combinations (and F10) go to Windows as usual.
+            if (message == WM_SYSKEYDOWN) break;
+            if (in.keys.size() < 16) in.keys.push_back({static_cast<unsigned>(wparam), 0});
+            redraw();
             return 0;
         }
-        case WM_SYSCHAR:  // no beep for an Alt combination that is being recorded
-            if (is_main && pages_.recording_shortcut()) return 0;
-            break;
-        case WM_KEYUP:
-        case WM_SYSKEYUP:
-            if (is_main && pages_.recording_shortcut()) {
-                redraw();  // a modifier let go: the button shows what is still held
-                return 0;
-            }
-            break;
-        case WM_HOTKEY:
-            if (wparam == kHotkeyId) toggle_flyout();
-            return 0;
         case WM_TIMER:
             if (wparam == kFrameTimer) {
-                // On the mixer only the level meters move by themselves: in silence nothing is drawn.
-                if (v->timer == kWatch) pages_.refresh(now_ms());
-                if (v->timer != kWatch || pages_.lively()) redraw();
+                redraw();
             } else if (wparam == kPaceTimer) {
                 KillTimer(hwnd, kPaceTimer);
                 redraw();
             } else if (wparam == kRestTimer) {
                 KillTimer(hwnd, kRestTimer);
                 bool main_showing = IsWindowVisible(main_.hwnd) && !IsIconic(main_.hwnd);
-                if (!main_showing && !IsWindowVisible(flyout_.hwnd)) rest();
+                if (!main_showing) rest();
             } else if (wparam == kShotTimer) {
                 KillTimer(hwnd, kShotTimer);
                 take_shots();
                 DestroyWindow(main_.hwnd);
             }
             return 0;
-        case WM_ACTIVATE:
-            if (!is_main && LOWORD(wparam) == WA_INACTIVE) hide_flyout();
-            break;
         case WM_SHOWWINDOW: update_activity(); break;
         case WM_ENDSESSION:
             if (is_main && wparam) remember_window();
             return 0;
         case WM_CLOSE:
-            if (is_main) {
-                remember_window();
-                if (hub_.settings().close_to_tray && tray_added_) {
-                    ShowWindow(hwnd, SW_HIDE);
-                    update_activity();
-                } else {
-                    DestroyWindow(hwnd);
-                }
+            remember_window();
+            if (hub_.settings().close_to_tray && tray_added_) {
+                ShowWindow(hwnd, SW_HIDE);
+                update_activity();
             } else {
-                hide_flyout();
+                DestroyWindow(hwnd);
             }
             return 0;
         case WM_DESTROY:
@@ -745,7 +588,6 @@ private:
                 if (pages_.pairing_open() != shown_pairing_) update_activity();
             }
             if (IsWindowVisible(main_.hwnd) && !IsIconic(main_.hwnd)) InvalidateRect(main_.hwnd, nullptr, FALSE);
-            if (IsWindowVisible(flyout_.hwnd)) InvalidateRect(flyout_.hwnd, nullptr, FALSE);
             return 0;
         case kMsgShow: show_main(); return 0;
         case kMsgQuit:
@@ -754,9 +596,8 @@ private:
         case kMsgTray:
             switch (LOWORD(lparam)) {
             case NIN_SELECT:
-            case NIN_KEYSELECT: toggle_flyout(); break;
+            case NIN_KEYSELECT:
             case WM_LBUTTONDBLCLK: show_main(); break;
-            case WM_MBUTTONUP: hub_.toggle_mute(); break;
             case WM_CONTEXTMENU: tray_menu(GET_X_LPARAM(wparam), GET_Y_LPARAM(wparam)); break;
             default: break;
             }
@@ -770,21 +611,17 @@ private:
     HINSTANCE instance_ = nullptr;
     Hub hub_;
     Pages pages_;
-    View main_, flyout_;
+    View main_;
     HICON small_icon_ = nullptr;
     NOTIFYICONDATAW tray_{};
     bool tray_added_ = false;
     std::wstring tray_tip_;
     UINT taskbar_created_ = 0;
-    uint64_t flyout_hidden_at_ = 0;
-    float flyout_height_ = 420;
     bool bench_done_ = false, rested_ = false;
-    bool hotkey_on_ = false;
-    unsigned hotkey_mods_ = 0, hotkey_key_ = 0;
     bool open_maximized_ = false;  // the main window was closed maximized, and hasn't been shown yet
     int bench_frames_ = 0;
     double bench_start_ = 0, bench_cpu_ = 0;
-    Page shown_page_ = Page::Mixer;
+    Page shown_page_ = Page::System;
     bool shown_pairing_ = false;
 };
 
@@ -801,7 +638,6 @@ Options parse_options() {
         else if (a == L"--quit") o.quit = true;
         else if (a == L"--loopback") o.server.loopback_only = true;
         else if (a == L"--solid") o.solid = true;
-        else if (a == L"--flyout") o.flyout = true;
         else if (a == L"--bench") o.bench = true;
         else if (a == L"--ui-map") o.ui_map = true;
         else if (a == L"--dry-run") o.dry_run = true;
@@ -811,7 +647,7 @@ Options parse_options() {
         else if (a == L"--shot-delay") o.shot_delay = static_cast<unsigned>(std::wcstoul(next().c_str(), nullptr, 10));
         else if (a == L"--page") {
             std::wstring page = next();
-            o.page = page == L"system" ? Page::System : page == L"link" ? Page::Link : page == L"settings" ? Page::Settings : Page::Mixer;
+            o.page = page == L"system" ? Page::System : page == L"link" ? Page::Link : page == L"settings" ? Page::Settings : Page::System;
         }
     }
     LocalFree(args);

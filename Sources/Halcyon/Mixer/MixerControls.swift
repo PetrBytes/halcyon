@@ -161,20 +161,6 @@ enum AppIcons {
         return image
     }
 
-    /// Decodes a small base64 PNG sent by the PC, cached by key. Anything that isn't a PNG
-    /// of a sane size is dropped before an image decoder sees it.
-    static func remoteIcon(_ base64: String?, key: String) -> NSImage? {
-        let cacheKey = "remote:\(key)" as NSString
-        if let hit = cache.object(forKey: cacheKey) { return hit }
-        let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
-        guard let base64, base64.count <= 88_000, let data = Data(base64Encoded: base64),
-              data.count <= 64 * 1024, data.starts(with: pngSignature),
-              let image = NSImage(data: data) else { return nil }
-        image.size = NSSize(width: 32, height: 32)
-        cache.setObject(image, forKey: cacheKey)
-        return image
-    }
-
     static let generic = NSWorkspace.shared.icon(for: .applicationBundle).bitmap(points: 32)
 }
 

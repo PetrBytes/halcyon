@@ -13,7 +13,6 @@ namespace hl {
 
 namespace {
 
-constexpr size_t kIconBudget = 600 * 1024;  // base64 bytes of icons per `audio` message
 const wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const wchar_t kRunValue[] = L"HalcyonLink";
 
@@ -37,14 +36,6 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
     json::Value root;
     if (read_file(settings_path(), text, 16 * 1024) && json::parse(text, root, {3, 32})) {
         settings_.close_to_tray = root.bool_at("closeToTray").value_or(settings_.close_to_tray);
-        settings_.compact_others = root.bool_at("compactOthers").value_or(settings_.compact_others);
-        settings_.hotkey = root.bool_at("mixerShortcut").value_or(settings_.hotkey);
-        double mods = root.number_at("mixerShortcutMods").value_or(-1), key = root.number_at("mixerShortcutKey").value_or(-1);
-        if (mods >= 0 && mods <= 15 && key >= 0 && key <= 255 &&
-            valid_shortcut(static_cast<unsigned>(mods), static_cast<unsigned>(key))) {
-            settings_.hotkey_mods = static_cast<unsigned>(mods);
-            settings_.hotkey_key = static_cast<unsigned>(key);
-        }
         const char* sides[] = {"windowX", "windowY", "windowW", "windowH"};
         for (int i = 0; i < 4; i++)
             settings_.window[i] = static_cast<int>(std::clamp(root.number_at(sides[i]).value_or(0), -100000.0, 100000.0));
@@ -57,13 +48,9 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
         server.wake();
         if (notify_) notify_(Stats);
     });
-    audio.start([this] {
+    game.start([this] {
         server.wake();
-        if (notify_) notify_(Mixer);
-    });
-    sonar.start([this] {
-        server.wake();
-        if (notify_) notify_(Mixer);
+        if (notify_) notify_(Game);
     });
     claude.start([this] { server.wake(); });
     server.start(options, [this] {
@@ -75,13 +62,11 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
 void Hub::stop() {
     server.stop();
     claude.stop();
-    sonar.stop();
-    audio.stop();
+    game.stop();
     stats.stop();
 }
 
-void Hub::set_ui_demand(bool mixer, bool stats_page) {
-    ui_mixer_ = mixer;
+void Hub::set_ui_demand(bool stats_page) {
     ui_stats_ = stats_page;
     apply_demand();
 }
@@ -89,68 +74,22 @@ void Hub::set_ui_demand(bool mixer, bool stats_page) {
 void Hub::demand_changed(const proto::Subscriptions& any) {
     net_stats_ = any.stats;
     net_procs_ = any.procs;
-    net_audio_ = any.audio;
-    net_levels_ = any.levels;
     net_claude_ = any.claude;
+    net_game_ = any.game;
+    net_every_ = any.every;
     apply_demand();
 }
 
 void Hub::apply_demand() {
-    bool mixer = ui_mixer_ || net_audio_ || net_levels_;
+    stats.set_interval(ui_stats_ ? 1 : net_every_.load());
     stats.set_demand(ui_stats_ || net_stats_, ui_stats_ || net_procs_);
-    audio.set_demand(mixer, ui_mixer_ || net_levels_);
-    sonar.set_demand(ui_mixer_ || net_audio_);
     claude.set_demand(net_claude_);
+    game.set_demand(net_game_);
 }
 
 // ---------------------------------------------------------------- changes
 
 void Hub::set_dry_run(bool on) { dry_run = on; }
-
-void Hub::set_session(const std::string& id, std::optional<float> volume, std::optional<bool> muted) {
-    if (!dry_run) audio.set_session(id, volume, muted);
-}
-
-void Hub::set_device(const std::string& id, std::optional<float> volume, std::optional<bool> muted,
-                     bool make_default) {
-    if (!dry_run) audio.set_device(id, volume, muted, make_default);
-}
-
-void Hub::set_sonar(const std::string& id, std::optional<float> volume, std::optional<bool> muted) {
-    if (!dry_run) sonar.set_channel(id, volume, muted);
-}
-
-void Hub::set_chat_mix(float value) {
-    if (!dry_run) sonar.set_chat_mix(value);
-}
-
-void Hub::toggle_mute() {
-    if (!dry_run) audio.toggle_default_mute();
-}
-
-void Hub::command(const proto::SetCommand& c) {
-    if (dry_run) return;
-    // The parser already checked the shape. Here the id must be something this PC lists
-    // right now; anything else is dropped.
-    using Target = proto::SetCommand::Target;
-    auto as_float = [](const std::optional<double>& v) {
-        return v ? std::optional<float>(static_cast<float>(*v)) : std::nullopt;
-    };
-    switch (c.target) {
-    case Target::Session:
-        if (audio.snapshot()->session(c.id)) audio.set_session(c.id, as_float(c.volume), c.muted);
-        break;
-    case Target::Device:
-        if (audio.snapshot()->device(c.id)) audio.set_device(c.id, as_float(c.volume), c.muted, c.make_default);
-        break;
-    case Target::Sonar:
-        if (sonar.snapshot()->channel(c.id)) sonar.set_channel(c.id, as_float(c.volume), c.muted);
-        break;
-    case Target::ChatMix:
-        if (sonar.snapshot()->chat_mix && c.value) sonar.set_chat_mix(static_cast<float>(*c.value));
-        break;
-    }
-}
 
 // ---------------------------------------------------------------- messages for a Mac
 
@@ -166,6 +105,32 @@ std::string Hub::info_message() {
     w.field("gpu", info.gpu);
     w.field("ram", info.ram);
     w.field("vram", info.vram);
+    const HardwareFacts& hw = info.hw;
+    if (info.base_mhz > 0) w.field("cpuBaseMHz", info.base_mhz);
+    if (hw.physical_cores > 0) w.field("physicalCores", hw.physical_cores);
+    if (hw.sockets > 0) w.field("sockets", hw.sockets);
+    if (hw.l1) w.field("l1", hw.l1);
+    if (hw.l2) w.field("l2", hw.l2);
+    if (hw.l3) w.field("l3", hw.l3);
+    w.field("virtualization", hw.virtualization);
+    if (hw.ram_speed > 0) w.field("ramSpeed", hw.ram_speed);
+    if (!hw.ram_type.empty()) w.field("ramType", hw.ram_type);
+    if (!hw.ram_form.empty()) w.field("ramForm", hw.ram_form);
+    if (hw.ram_slots > 0) {
+        w.field("ramSlots", hw.ram_slots);
+        w.field("ramSlotsUsed", hw.ram_slots_used);
+    }
+    w.key("disks").begin_array();
+    for (const auto& d : hw.disks) {
+        w.begin_object();
+        w.field("i", d.index);
+        if (!d.model.empty()) w.field("model", d.model);
+        if (!d.bus.empty()) w.field("bus", d.bus);
+        w.field("ssd", d.ssd);
+        if (d.size) w.field("size", d.size);
+        w.end_object();
+    }
+    w.end_array();
     w.end_object();
     return w.take();
 }
@@ -207,6 +172,67 @@ uint64_t Hub::stats_message(uint64_t seen, std::string& out) {
     if (s->disk_read >= 0) w.field("diskRead", std::round(s->disk_read));
     if (s->disk_write >= 0) w.field("diskWrite", std::round(s->disk_write));
     w.field("uptime", s->uptime);
+    if (s->cpu_temp >= 0) w.field("cpuTemp", round_to(s->cpu_temp, 10));
+    if (s->processes) {
+        w.field("processes", static_cast<uint64_t>(s->processes));
+        w.field("threads", static_cast<uint64_t>(s->threads));
+        w.field("handles", static_cast<uint64_t>(s->handles));
+    }
+    if (s->commit_limit) {
+        w.field("commit", s->commit);
+        w.field("commitLimit", s->commit_limit);
+        w.field("cached", s->cached);
+        w.field("pagedPool", s->paged_pool);
+        w.field("nonpagedPool", s->nonpaged_pool);
+    }
+    if (s->gpu_mem_mhz >= 0) w.field("gpuMemMHz", std::round(s->gpu_mem_mhz));
+    if (s->gpu_mem_busy >= 0) w.field("gpuMemBusy", round_to(s->gpu_mem_busy, 100));
+    if (s->gpu_encoder >= 0) w.field("gpuEnc", round_to(s->gpu_encoder, 100));
+    if (s->gpu_decoder >= 0) w.field("gpuDec", round_to(s->gpu_decoder, 100));
+    if (s->gpu_power_limit >= 0) w.field("gpuPowerLimit", std::round(s->gpu_power_limit));
+    // Sensors as short objects: n name, k kind (c cpu, g gpu, d disk, b board, o other), v value.
+    auto sensors = [&](const char* key, const std::vector<Sensor>& list, double steps) {
+        if (list.empty()) return;
+        w.key(key).begin_array();
+        for (const Sensor& x : list) {
+            w.begin_object();
+            w.field("n", x.name);
+            w.field("k", std::string(1, x.kind));
+            w.field("v", round_to(x.value, steps));
+            w.end_object();
+        }
+        w.end_array();
+    };
+    sensors("temps", s->temps, 10);
+    sensors("fans", s->fans, 1);
+    if (!s->disks.empty()) {
+        w.key("disks").begin_array();
+        for (const auto& d : s->disks) {
+            w.begin_object();
+            w.field("i", d.index);
+            if (!d.letters.empty()) w.field("letters", d.letters);
+            w.field("r", std::round(d.read));
+            w.field("w", std::round(d.write));
+            w.field("a", round_to(d.active, 1000));
+            if (d.temp >= 0) w.field("temp", round_to(d.temp, 10));
+            w.end_object();
+        }
+        w.end_array();
+    }
+    if (!s->nets.empty()) {
+        w.key("nets").begin_array();
+        for (const auto& n : s->nets) {
+            w.begin_object();
+            w.field("name", n.name);
+            w.field("kind", std::string(1, n.kind));
+            w.field("rx", std::round(n.rx));
+            w.field("tx", std::round(n.tx));
+            if (n.speed) w.field("speed", n.speed);
+            if (!n.ip.empty()) w.field("ip", n.ip);
+            w.end_object();
+        }
+        w.end_array();
+    }
     w.key("drives").begin_array();
     for (const auto& drive : s->drives) {
         w.begin_object();
@@ -244,101 +270,52 @@ uint64_t Hub::procs_message(uint64_t seen, std::string& out) {
     return p->revision;
 }
 
-uint64_t Hub::mixer_revision() {
-    // Never zero, and different whenever either half changed.
-    return (audio.snapshot()->revision << 24) + sonar.snapshot()->revision + 1;
-}
-
-std::string Hub::audio_message(const std::function<bool(const std::string&)>& wants_icon, bool& more,
-                               std::vector<std::string>& listed) {
-    auto a = audio.snapshot();
-    auto s = sonar.snapshot();
-    size_t budget = kIconBudget;
-    more = false;
-
-    json::Writer w;
-    w.begin_object();
-    w.field("t", "audio");
-    w.key("devices").begin_array();
-    for (const AudioDevice& d : a->devices) {
-        w.begin_object();
-        w.field("id", d.id);
-        w.field("name", d.name);
-        w.field("volume", round_to(d.volume, 1000));
-        w.field("muted", d.muted);
-        w.field("default", d.is_default);
-        w.end_object();
-    }
-    w.end_array();
-    w.key("sessions").begin_array();
-    for (const AudioSession& session : a->sessions) {
-        listed.push_back(session.id);
-        w.begin_object();
-        w.field("id", session.id);
-        w.field("dev", session.dev);
-        w.field("name", session.name);
-        if (session.pid) w.field("pid", static_cast<uint64_t>(session.pid));
-        w.field("volume", round_to(session.volume, 1000));
-        w.field("muted", session.muted);
-        if (session.icon) {
-            size_t encoded = (session.icon->size() + 2) / 3 * 4;
-            if (encoded > budget) {
-                more = true;  // it goes in the next message
-            } else if (wants_icon(session.id)) {
-                w.field("icon", base64_encode(*session.icon));
-                budget -= encoded;
-            }
-        }
-        w.end_object();
-    }
-    w.end_array();
-    if (s->running) {
-        w.key("sonar").begin_object();
-        w.field("mode", s->mode);
-        w.key("channels").begin_array();
-        for (const SonarChannel& channel : s->channels) {
-            w.begin_object();
-            w.field("id", channel.id);
-            w.field("volume", round_to(channel.volume, 1000));
-            w.field("muted", channel.muted);
-            w.end_object();
-        }
-        w.end_array();
-        if (s->chat_mix) w.field("chatMix", round_to(*s->chat_mix, 1000));
-        w.end_object();
-    }
-    w.end_object();
-    return w.take();
-}
-
-bool Hub::levels_message(std::string& out) {
-    AudioLevels levels = audio.levels();
-    bool silent = true;
-    json::Writer w;
-    w.begin_object();
-    w.field("t", "levels");
-    w.key("s").begin_object();
-    for (const auto& [id, peak] : levels.sessions) {
-        silent &= peak < 0.001f;
-        w.field(id, round_to(peak, 1000));
-    }
-    w.end_object();
-    w.key("d").begin_object();
-    for (const auto& [id, peak] : levels.devices) {
-        silent &= peak < 0.001f;
-        w.field(id, round_to(peak, 1000));
-    }
-    w.end_object();
-    w.end_object();
-    // Silence is sent once, so the meters drop to zero, and then not repeated.
-    bool repeat_of_silence = silent && levels_were_silent_;
-    levels_were_silent_ = silent;
-    if (repeat_of_silence) return false;
-    out = w.take();
-    return true;
-}
-
 uint64_t Hub::claude_message(uint64_t seen, std::string& out) { return claude.message(seen, out); }
+
+uint64_t Hub::game_message(uint64_t seen, std::string& out) {
+    auto g = game.snapshot();
+    if (g->revision == seen) return seen;
+    using State = GameSnapshot::State;
+    json::Writer w;
+    w.begin_object();
+    w.field("t", "game");
+    const char* state = "off";
+    switch (g->state) {
+    case State::Off: state = "off"; break;
+    case State::Denied: state = "denied"; break;
+    case State::Failed: state = "failed"; break;
+    case State::Idle: state = "idle"; break;
+    case State::Playing: state = "playing"; break;
+    }
+    w.field("state", state);
+    if (g->state == State::Playing) {
+        w.field("name", g->name);
+        w.field("exe", g->exe);
+        w.field("pid", static_cast<uint64_t>(g->pid));
+        w.field("api", g->api);
+        w.field("fps", round_to(g->fps, 10));
+        w.field("avg", round_to(g->avg, 10));
+        w.field("low1", round_to(g->low1, 10));
+        w.field("low01", round_to(g->low01, 10));
+        w.field("ft", round_to(g->frame_ms, 100));
+        w.field("ftMax", round_to(g->frame_max, 100));
+        w.field("stutters", g->stutters);
+        w.field("frames", g->frames);
+        if (g->started > 0) w.field("since", g->started);
+    }
+    if (!g->last.name.empty()) {
+        w.key("last").begin_object();
+        w.field("name", g->last.name);
+        if (g->last.started > 0) w.field("since", g->last.started);
+        w.field("until", g->last.ended);
+        w.field("avg", round_to(g->last.avg, 10));
+        w.field("low1", round_to(g->last.low1, 10));
+        w.end_object();
+    }
+    w.end_object();
+    out = w.take();
+    return g->revision;
+}
 
 // ---------------------------------------------------------------- settings
 
@@ -370,10 +347,6 @@ void Hub::write_settings() {
     json::Writer w;
     w.begin_object();
     w.field("closeToTray", settings_.close_to_tray);
-    w.field("compactOthers", settings_.compact_others);
-    w.field("mixerShortcut", settings_.hotkey);
-    w.field("mixerShortcutMods", static_cast<int>(settings_.hotkey_mods));
-    w.field("mixerShortcutKey", static_cast<int>(settings_.hotkey_key));
     w.field("shareClaude", settings_.share_claude);
     if (settings_.window[2] > 0 && settings_.window[3] > 0) {
         w.field("windowX", settings_.window[0]);

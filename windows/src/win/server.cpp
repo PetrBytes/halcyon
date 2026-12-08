@@ -24,7 +24,6 @@ namespace hl {
 namespace {
 
 constexpr size_t kBackedUp = 256 * 1024;   // a Mac this far behind gets no new updates
-constexpr uint64_t kLevelsInterval = 45;   // about 20 a second
 constexpr uint64_t kCloseGrace = 1000;
 
 // ---------------------------------------------------------------- local network only
@@ -207,7 +206,7 @@ struct Conn {
     SOCKET socket = INVALID_SOCKET;
     std::string address;
     std::unique_ptr<Peer> peer;
-    uint64_t stats_rev = 0, procs_rev = 0, claude_rev = 0, last_levels = 0;
+    uint64_t stats_rev = 0, procs_rev = 0, claude_rev = 0, game_rev = 0;
     uint64_t last_stats = 0, last_procs = 0;  // when each was last sent (the Mac's `every`)
     uint64_t closing_since = 0;
     bool shut = false;  // our side is finished sending
@@ -318,12 +317,7 @@ struct Server::Impl final : PeerHost {
         keys.touch(peer.mac_key());
     }
 
-    void subscriptions_changed(Peer& peer) override {
-        // A Mac that starts watching the mixer gets the whole state straight away.
-        if (peer.subscriptions().audio) peer.audio_revision_sent = 0;
-    }
-
-    void command(Peer&, const proto::SetCommand& c) override { source.command(c); }
+    void subscriptions_changed(Peer&) override {}
 
     // ------------------------------------------------------------ listening
 
@@ -487,9 +481,7 @@ struct Server::Impl final : PeerHost {
     }
 
     void stream() {
-        uint64_t mixer_rev = source.mixer_revision();
-        std::string text, levels_text;
-        bool levels_asked = false, levels_have = false;
+        std::string text;
         for (auto& holder : conns) {
             Conn& c = *holder;
             Peer& p = *c.peer;
@@ -519,26 +511,13 @@ struct Server::Impl final : PeerHost {
             } else {
                 c.claude_rev = 0;  // the whole picture again when the Mac next asks
             }
-            if (subs.audio && (p.audio_revision_sent != mixer_rev || p.audio_owed)) {
-                bool more = false;
-                std::vector<std::string> listed;
-                text = source.audio_message([&](const std::string& id) { return p.claim_icon(id); }, more, listed);
-                if (!text.empty() && p.send(text)) {
-                    p.audio_revision_sent = mixer_rev;
-                    p.audio_owed = more;
-                    p.forget_icons_except([&](const std::string& id) {
-                        return std::find(listed.begin(), listed.end(), id) != listed.end();
-                    });
-                }
-            }
-            if (subs.levels && now - c.last_levels >= kLevelsInterval) {
-                c.last_levels = now;
-                // One reading per pass, shared by every Mac that is due.
-                if (!levels_asked) {
-                    levels_have = source.levels_message(levels_text);
-                    levels_asked = true;
-                }
-                if (levels_have) p.send(levels_text);
+            if (subs.game) {
+                text.clear();
+                uint64_t rev = source.game_message(c.game_rev, text);
+                if (rev != c.game_rev && !text.empty()) p.send(text);
+                c.game_rev = rev;
+            } else {
+                c.game_rev = 0;
             }
         }
     }
@@ -616,17 +595,20 @@ struct Server::Impl final : PeerHost {
 
     void publish() {
         proto::Subscriptions any;
+        int every = 10;
         LinkStatus next;
         for (auto& c : conns) {
             if (c->dead || !c->peer->in_session()) continue;
             const proto::Subscriptions& s = c->peer->subscriptions();
             any.stats |= s.stats;
             any.procs |= s.procs;
-            any.audio |= s.audio;
-            any.levels |= s.levels;
             any.claude |= s.claude;
+            any.game |= s.game;
+            // The samplers run as often as the most eager Mac asks.
+            if (s.stats || s.procs) every = std::min(every, s.every);
             next.sessions.push_back({proto::fingerprint(c->peer->mac_key()), c->address});
         }
+        any.every = any.stats || any.procs ? every : 1;
         if (!(any == demand)) {
             demand = any;
             source.demand_changed(any);
@@ -652,13 +634,7 @@ struct Server::Impl final : PeerHost {
     }
 
     DWORD wait_time() const {
-        bool levels = false, session = false;
-        for (auto& c : conns) {
-            session = true;
-            levels |= c->peer->in_session() && c->peer->subscriptions().levels;
-        }
-        if (levels) return 50;
-        if (session) return 250;
+        if (!conns.empty()) return 250;
         if (pair == Pair::Waiting || listen4 == INVALID_SOCKET) return 1000;
         return 5000;
     }

@@ -111,6 +111,18 @@ CHECK=""
 reset_prefs; pref showWindowAtLaunch -bool false
 shot "hud" "6" $MOCK HALCYON_DEBUG_HUD=1
 
+# The system widgets one at a time with every feature on, with a made-up battery, drive health
+# and brightness (the runner has none of them).
+for w in system network power disk displays; do
+  reset_prefs; pref showWindowAtLaunch -bool false
+  shot "hud-$w" "9" $MOCK HALCYON_DEBUG_HUD=1 HALCYON_DEBUG_DEMO_METRICS=1 "HALCYON_DEBUG_HUD_WIDGETS=halcyon.$w"
+done
+# Some of them on the Widgets page, where their buttons and sliders work.
+for w in disk network displays; do
+  reset_prefs
+  shot "window-widget-$w" "7" $MOCK $FRONT HALCYON_START_PAGE=widgets HALCYON_DEBUG_DEMO_METRICS=1 "HALCYON_DEBUG_WIDGET=halcyon.$w"
+done
+
 # Closing and reopening. Each shot: before (2 s) and after (8 s) the window is closed at 3 s
 # and opened again at 5 s. Both must show a whole window afterwards.
 reset_prefs
@@ -134,7 +146,8 @@ shot "migrated-settings" "2 8" HALCYON_DEBUG_REOPEN=1
 } >> "$LOG"
 
 # The PC session with a made-up PC (no network): full screen, then windowed with the
-# customise panel open, then another palette with compact spacing.
+# customise panel open, then another palette with compact spacing (an older saved layout,
+# with the mixer tile this version no longer has).
 reset_prefs; pref showWindowAtLaunch -bool false
 shot "pc-session" "9" $MOCK HALCYON_DEBUG_PC_SESSION=demo
 reset_prefs; pref showWindowAtLaunch -bool false
@@ -142,6 +155,13 @@ shot "pc-session-customise" "8" $MOCK HALCYON_DEBUG_PC_SESSION=demo-window-custo
 reset_prefs; pref showWindowAtLaunch -bool false
 pref pcSession.settings -data "$(printf '%s' '{"tiles":[{"kind":"cpu","size":"large","visible":true},{"kind":"gpu","size":"wide","visible":true},{"kind":"power","size":"small","visible":true},{"kind":"claude","size":"small","visible":true},{"kind":"mixer","size":"tall","visible":true},{"kind":"network","size":"wide","visible":true},{"kind":"temps","size":"small","visible":true},{"kind":"clock","size":"small","visible":true}],"palette":"aurora","backdrop":"gradient","density":"compact","every":2,"liveMeters":true,"graphSeconds":300,"fullScreen":true}' | xxd -p | tr -d '\n')"
 shot "pc-session-aurora" "9" $MOCK HALCYON_DEBUG_PC_SESSION=demo
+
+# Each device page of the PC session, reached the way a click reaches it.
+for page in cpu gpu memory disk-0 network power sensors game processes system; do
+  reset_prefs; pref showWindowAtLaunch -bool false
+  shot "pc-page-$page" "9" $MOCK HALCYON_DEBUG_PC_SESSION=demo "HALCYON_DEBUG_PC_SESSION_PAGE=$page" \
+    HALCYON_DEBUG_PC_SESSION_FOCUS=javaw.exe
+done
 
 # The PC link's windows, unpaired: the Remote PC window shows pairing, and the Mac mixer.
 # Last, because macOS's local network prompt stays on screen after the app quits.

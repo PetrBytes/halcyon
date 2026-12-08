@@ -87,3 +87,13 @@ final class IconBitmapTests: XCTestCase {
         XCTAssertGreaterThan(rep.colorAt(x: 16, y: 16)?.alphaComponent ?? 0, 0.5)
     }
 }
+
+final class HUDScaleTests: XCTestCase {
+    func testRoundsUpToOneTwoOrFive() {
+        XCTAssertEqual(HUDScale.nice(437_000), 500_000)
+        XCTAssertEqual(HUDScale.nice(1_000_000), 1_000_000)
+        XCTAssertEqual(HUDScale.nice(1_200_000), 2_000_000)
+        XCTAssertEqual(HUDScale.nice(13), 20)
+        XCTAssertEqual(HUDScale.nice(0, floor: 10), 10)
+    }
+}

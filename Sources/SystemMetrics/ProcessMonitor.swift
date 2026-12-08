@@ -17,10 +17,14 @@ public struct ProcessUsage: Identifiable, Equatable, Sendable {
     public let cpu: Double
     /// Physical memory footprint in bytes (Activity Monitor's Memory column).
     public let memory: UInt64
+    /// Average power over the last interval in watts, from the kernel's energy estimate
+    /// (Apple silicon; 0 where macOS doesn't keep one).
+    public let energy: Double
 
-    public init(pid: Int32, name: String, path: String?, bundleURL: URL?, cpu: Double, memory: UInt64) {
+    public init(pid: Int32, name: String, path: String?, bundleURL: URL?, cpu: Double, memory: UInt64,
+                energy: Double = 0) {
         self.pid = pid; self.name = name; self.path = path; self.bundleURL = bundleURL
-        self.cpu = cpu; self.memory = memory
+        self.cpu = cpu; self.memory = memory; self.energy = energy
     }
 }
 
@@ -93,6 +97,7 @@ final class ProcessReader: @unchecked Sendable {
         let path: String?
         let bundleURL: URL?
         var cpuTime: UInt64
+        var energy: UInt64 = 0
     }
 
     private var known: [Int32: Known] = [:]
@@ -115,28 +120,33 @@ final class ProcessReader: @unchecked Sendable {
         var result: [ProcessUsage] = []
         result.reserveCapacity(known.count)
         for pid in Self.allPIDs() where pid > 0 {
-            var info = rusage_info_v2()
+            var info = rusage_info_v6()
             let ok = withUnsafeMutablePointer(to: &info) { pointer in
                 pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                    proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) == 0
+                    proc_pid_rusage(pid, RUSAGE_INFO_V6, $0) == 0
                 }
             }
             guard ok else { continue }   // another user's process (EPERM) or it just exited
             let cpuTime = timebase.nanoseconds(info.ri_user_time &+ info.ri_system_time)
             var entry: Known
             var delta: UInt64 = 0
+            var energyDelta: UInt64 = 0
             if let old = known[pid], old.start == info.ri_proc_start_abstime {
                 entry = old
                 delta = cpuTime > old.cpuTime ? cpuTime - old.cpuTime : 0
+                energyDelta = info.ri_energy_nj > old.energy ? info.ri_energy_nj - old.energy : 0
             } else {
                 // New process (or a reused pid): describe it once, measure from the next pass.
                 entry = Self.describe(pid: pid, start: info.ri_proc_start_abstime)
             }
             entry.cpuTime = cpuTime
+            entry.energy = info.ri_energy_nj
             seen[pid] = entry
             let cpu = interval > 0 ? Double(delta) / Double(interval) : 0
+            // Nanojoules over nanoseconds: watts.
+            let watts = interval > 0 ? Double(energyDelta) / Double(interval) : 0
             result.append(ProcessUsage(pid: pid, name: entry.name, path: entry.path, bundleURL: entry.bundleURL,
-                                       cpu: cpu, memory: info.ri_phys_footprint))
+                                       cpu: cpu, memory: info.ri_phys_footprint, energy: watts))
         }
         known = seen
         lastPassAt = now

@@ -1,5 +1,5 @@
 // A headless Halcyon Link for the end-to-end test: the real key store and the real network
-// server on 127.0.0.1, with a made-up mixer behind them so that nothing on this PC is touched.
+// server on 127.0.0.1, with made-up figures behind them so that nothing on this PC is read.
 // tools/mac_sim.py plays the Mac and stands in for the person at the PC, through this
 // program's standard input:
 //
@@ -33,27 +33,7 @@ using namespace hl;
 
 namespace {
 
-struct Device {
-    std::string id, name;
-    double volume;
-    bool muted, is_default;
-};
-
-struct App {
-    std::string id, dev, name;
-    unsigned pid;
-    double volume;
-    bool muted;
-};
-
-struct Channel {
-    std::string id;
-    double volume;
-    bool muted;
-};
-
-/// Stands where the app's samplers and mixer do. Like them, it applies a change only to
-/// something it lists, and then publishes what it now has.
+/// Stands where the app's samplers do.
 class FakePC final : public LinkSource {
 public:
     Server* server = nullptr;
@@ -71,52 +51,6 @@ public:
             .field("vram", uint64_t(16) << 30)
             .end_object();
         return w.take();
-    }
-
-    void command(const proto::SetCommand& c) override {
-        using Target = proto::SetCommand::Target;
-        std::lock_guard lock(mutex_);
-        bool applied = false;
-        switch (c.target) {
-        case Target::Session:
-            for (App& app : apps_) {
-                if (app.id != c.id) continue;
-                if (c.volume) app.volume = *c.volume;
-                if (c.muted) app.muted = *c.muted;
-                applied = true;
-            }
-            break;
-        case Target::Device:
-            for (Device& device : devices_) {
-                if (device.id != c.id) continue;
-                if (c.volume) device.volume = *c.volume;
-                if (c.muted) device.muted = *c.muted;
-                if (c.make_default)
-                    for (Device& other : devices_) other.is_default = &other == &device;
-                applied = true;
-            }
-            break;
-        case Target::Sonar:
-            for (Channel& channel : channels_) {
-                if (channel.id != c.id) continue;
-                if (c.volume) channel.volume = *c.volume;
-                if (c.muted) channel.muted = *c.muted;
-                applied = true;
-            }
-            break;
-        case Target::ChatMix:
-            if (c.value) {
-                chat_mix_ = *c.value;
-                applied = true;
-            }
-            break;
-        }
-        if (applied) {
-            commands_++;
-            revision_++;
-        } else {
-            dropped_++;
-        }
     }
 
     void demand_changed(const proto::Subscriptions& any) override {
@@ -150,53 +84,11 @@ public:
         return now;
     }
 
-    uint64_t mixer_revision() override {
-        std::lock_guard lock(mutex_);
-        return revision_;
-    }
-
-    std::string audio_message(const std::function<bool(const std::string&)>& wants_icon, bool& more,
-                              std::vector<std::string>& listed) override {
-        std::lock_guard lock(mutex_);
-        more = false;
-        json::Writer w;
-        w.begin_object().field("t", "audio");
-        w.key("devices").begin_array();
-        for (const Device& d : devices_) {
-            w.begin_object()
-                .field("id", d.id)
-                .field("name", d.name)
-                .field("volume", d.volume)
-                .field("muted", d.muted)
-                .field("default", d.is_default)
-                .end_object();
-        }
-        w.end_array();
-        w.key("sessions").begin_array();
-        for (const App& app : apps_) {
-            listed.push_back(app.id);
-            w.begin_object()
-                .field("id", app.id)
-                .field("dev", app.dev)
-                .field("name", app.name)
-                .field("pid", app.pid)
-                .field("volume", app.volume)
-                .field("muted", app.muted);
-            if (wants_icon(app.id)) w.field("icon", "aWNvbg==");
-            w.end_object();
-        }
-        w.end_array();
-        w.key("sonar").begin_object().field("mode", "classic").key("channels").begin_array();
-        for (const Channel& channel : channels_)
-            w.begin_object().field("id", channel.id).field("volume", channel.volume).field("muted", channel.muted).end_object();
-        w.end_array().field("chatMix", chat_mix_).end_object();
-        w.end_object();
-        return w.take();
-    }
-
-    bool levels_message(std::string& out) override {
-        out = R"({"t":"levels","s":{"app-1":0.5},"d":{"out-1":0.5}})";
-        return true;
+    uint64_t game_message(uint64_t seen, std::string& out) override {
+        uint64_t now = ticks_;
+        if (now == seen) return seen;
+        out = R"({"t":"game","state":"playing","name":"Test Game","exe":"game.exe","fps":144,"avg":140,"low1":96,"low01":80,"ft":6.94,"ftMax":12.5,"stutters":0,"frames":1000})";
+        return now;
     }
 
     /// The clock the made-up stats run on. Like the real samplers, it only runs while watched.
@@ -204,7 +96,7 @@ public:
         bool watched;
         {
             std::lock_guard lock(mutex_);
-            watched = demand_.stats || demand_.procs;
+            watched = demand_.stats || demand_.procs || demand_.game;
         }
         if (!watched) return;
         ticks_++;
@@ -221,20 +113,12 @@ public:
         };
         add(demand_.stats, "stats");
         add(demand_.procs, "procs");
-        add(demand_.audio, "audio");
-        add(demand_.levels, "levels");
-        w.field("demand", demand).field("commands", commands_).field("dropped", dropped_);
+        add(demand_.game, "game");
+        w.field("demand", demand);
     }
 
 private:
     std::mutex mutex_;
-    std::vector<Device> devices_ = {{"out-1", "Speakers", 0.5, false, true}, {"out-2", "Headphones", 0.3, false, false}};
-    std::vector<App> apps_ = {{"app-1", "out-1", "Music", 4242, 0.8, false}};
-    std::vector<Channel> channels_ = {{"master", 1.0, false}, {"game", 0.6, false},  {"chatRender", 0.7, false},
-                                      {"media", 0.4, false},  {"aux", 0.2, false},   {"chatCapture", 0.9, false}};
-    double chat_mix_ = 0;
-    uint64_t revision_ = 1;
-    int commands_ = 0, dropped_ = 0;
     proto::Subscriptions demand_;
     std::atomic<uint64_t> ticks_{1};
 };

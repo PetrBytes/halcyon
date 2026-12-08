@@ -10,15 +10,14 @@
 //  - A Mac that is not in the paired list is turned away before any key agreement runs.
 //  - Nothing but `info` is sent, and no command is read, until the Mac's first sealed
 //    frame has opened. That frame is the proof that it holds its paired key.
-//  - In a session only `sub`, `ping` and `set` do anything; `set` is validated here and
-//    again by the app against what it actually lists.
+//  - In a session only `sub` and `ping` do anything. A Mac can only watch: there are no
+//    commands at all.
 #pragma once
 
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 
 #include "bytes.h"
 #include "crypto.h"
@@ -58,7 +57,6 @@ public:
     /// The Mac proved its identity; the session is live.
     virtual void session_started(Peer& peer) = 0;
     virtual void subscriptions_changed(Peer& peer) = 0;
-    virtual void command(Peer& peer, const proto::SetCommand& command) = 0;
 };
 
 class Peer {
@@ -108,17 +106,6 @@ public:
     const std::string& mac_name() const { return mac_name_; }
     const proto::Subscriptions& subscriptions() const { return subs_; }
 
-    /// App icons are sent once per connection. Returns true the first time an id is seen.
-    bool claim_icon(const std::string& session_id) { return icons_sent_.insert(session_id).second; }
-    template <typename Keep>
-    void forget_icons_except(Keep&& keep) {
-        std::erase_if(icons_sent_, [&](const std::string& id) { return !keep(id); });
-    }
-
-    /// Free for the app to use, e.g. to remember what it last sent this Mac.
-    uint64_t audio_revision_sent = 0;
-    bool audio_owed = false;
-
 private:
     void on_frame(ByteView frame, uint64_t now_ms);
     void on_plain(const json::Value& message, uint64_t now_ms);
@@ -163,7 +150,6 @@ private:
     uint64_t last_frame_ = 0;
     uint64_t bucket_time_ = 0;
     int64_t bucket_millitokens_ = 0;
-    std::unordered_set<std::string> icons_sent_;
 };
 
 }  // namespace hl

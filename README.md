@@ -64,8 +64,9 @@ nothing runs that you can't see.
 
 **PC Link and sound**
 
-- Pair a Windows PC running Halcyon Link to see its temperatures, usage and processes, and
-  control its sound mixer, end-to-end encrypted on your own network
+- Pair a Windows PC running Halcyon Link and join a full-screen session of it: every core,
+  temperature, fan, disk and network adapter, power draw, processes, and the frame rate and
+  1% lows of the game you're playing, end-to-end encrypted on your own network
   ([details](docs/PC_LINK.md))
 - **Mac Sound Mixer**: a volume for each app on this Mac (macOS 14.2+)
 

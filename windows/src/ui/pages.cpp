@@ -23,44 +23,6 @@ namespace {
 
 using Pair = LinkStatus::Pair;
 
-/// "Ctrl + Alt + M": modifiers in the order Windows writes them, then the key's own name.
-std::wstring shortcut_text(unsigned mods, unsigned vk) {
-    std::wstring out;
-    if (mods & MOD_WIN) out += L"Win + ";
-    if (mods & MOD_CONTROL) out += L"Ctrl + ";
-    if (mods & MOD_ALT) out += L"Alt + ";
-    if (mods & MOD_SHIFT) out += L"Shift + ";
-    if (vk == 0) return out + L"…";
-    if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return out + static_cast<wchar_t>(vk);
-    if (vk >= VK_F1 && vk <= VK_F24) return out + L"F" + std::to_wstring(vk - VK_F1 + 1);
-    switch (vk) {
-    case VK_SPACE: return out + L"Space";
-    case VK_PRIOR: return out + L"Page Up";
-    case VK_NEXT: return out + L"Page Down";
-    case VK_END: return out + L"End";
-    case VK_HOME: return out + L"Home";
-    case VK_LEFT: return out + L"Left";
-    case VK_UP: return out + L"Up";
-    case VK_RIGHT: return out + L"Right";
-    case VK_DOWN: return out + L"Down";
-    case VK_INSERT: return out + L"Insert";
-    case VK_DELETE: return out + L"Delete";
-    case VK_PAUSE: return out + L"Pause";
-    case VK_SNAPSHOT: return out + L"Print Screen";
-    case VK_VOLUME_MUTE: return out + L"Mute";
-    case VK_VOLUME_DOWN: return out + L"Volume Down";
-    case VK_VOLUME_UP: return out + L"Volume Up";
-    case VK_MEDIA_PLAY_PAUSE: return out + L"Play/Pause";
-    default: break;
-    }
-    // Everything else as this keyboard's layout names it (punctuation, the number pad).
-    if (UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)) {
-        wchar_t name[64];
-        if (GetKeyNameTextW(static_cast<LONG>(scan << 16), name, 64) > 0) return out + name;
-    }
-    return out + L"Key " + std::to_wstring(vk);
-}
-
 std::wstring fmt(const wchar_t* format, ...) {
     wchar_t buffer[200];
     va_list args;
@@ -98,42 +60,6 @@ std::wstring date_text(int64_t unix_seconds) {
 }
 
 /// "Speakers (Realtek Audio)" -> "Speakers" and "Realtek Audio".
-void split_device(const std::string& full, std::wstring& name, std::wstring& detail) {
-    name = widen(full);
-    detail.clear();
-    size_t open = name.rfind(L" (");
-    if (open != std::wstring::npos && open > 0 && name.back() == L')') {
-        detail = name.substr(open + 2, name.size() - open - 3);
-        name.resize(open);
-    }
-}
-
-const wchar_t* device_icon(const std::string& full) {
-    std::string lower = full;
-    for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    auto has = [&](const char* word) { return lower.find(word) != std::string::npos; };
-    if (has("headphone") || has("headset") || has("iem") || has("earphone") || has("airpods") || has("buds"))
-        return glyph::headphones;
-    if (has("sonar")) return glyph::equalizer;
-    if (has("nvidia") || has("hdmi") || has("display") || has("monitor")) return glyph::display;
-    return glyph::speakers;
-}
-
-struct SonarLook {
-    const wchar_t* label;
-    const wchar_t* icon;
-};
-
-SonarLook sonar_look(const std::string& id) {
-    if (id == "master") return {L"Master", glyph::volume3};
-    if (id == "game") return {L"Game", glyph::game};
-    if (id == "chatRender") return {L"Chat", glyph::chat};
-    if (id == "media") return {L"Media", glyph::music};
-    if (id == "aux") return {L"Aux", glyph::equalizer};
-    if (id == "chatCapture") return {L"Microphone", glyph::microphone};
-    return {L"Channel", glyph::equalizer};
-}
-
 std::string clipboard_digits() {
     std::string digits;
     if (!OpenClipboard(nullptr)) return digits;
@@ -151,19 +77,6 @@ std::string clipboard_digits() {
 
 }  // namespace
 
-struct Pages::Row {
-    std::string id;
-    const wchar_t* icon = glyph::app;
-    std::shared_ptr<const Bytes> image;
-    std::wstring name, detail;
-    const wchar_t* action = nullptr;
-    float volume = 0;
-    bool muted = false;
-    float meter = -1;
-    // What happened this frame.
-    bool volume_changed = false, mute_clicked = false, action_clicked = false;
-};
-
 void Pages::History::push(float v) {
     std::memmove(values, values + 1, sizeof(float) * (kSize - 1));
     values[kSize - 1] = v;
@@ -175,13 +88,9 @@ void Pages::History::push(float v) {
 void Pages::refresh(uint64_t now) {
     // Called for every frame, which on a fast display is hundreds of times a second: only the
     // cheap things happen each time, on a precise clock so the meters move evenly.
-    double precise = now_seconds();
-    float dt = last_precise_ > 0 ? static_cast<float>(std::clamp(precise - last_precise_, 0.0, 0.25)) : 0.0f;
-    last_precise_ = precise;
     now_ = now;
 
-    audio_ = hub_.audio.snapshot();
-    sonar_ = hub_.sonar.snapshot();
+    game_ = hub_.game.snapshot();
     stats_ = hub_.stats.stats();
     procs_ = hub_.stats.procs();
     if (link_stale_ || slow_refresh_ == 0 || now - slow_refresh_ >= 500) {
@@ -196,31 +105,8 @@ void Pages::refresh(uint64_t now) {
             autostart_ = Hub::autostart();
             claude_hook_ = ClaudeEngine::hook_installed();
         }
+        if (page == Page::Settings) frames_allowed_ = GameEngine::allowed();
     }
-
-    // Levels arrive about 25 times a second. Each meter chases the newest peak quickly and
-    // falls back slowly, which reads as smooth at any frame rate.
-    if (now - levels_at_ >= 20) {
-        levels_at_ = now;
-        AudioLevels levels = hub_.audio.levels();
-        for (const auto& [id, peak] : levels.devices) meters_[id].peak = std::max(meters_[id].peak, peak);
-        for (const auto& [id, peak] : levels.sessions) meters_[id].peak = std::max(meters_[id].peak, peak);
-    }
-    if (meters_.size() > 512) meters_.clear();
-    float fall = std::exp(-dt / 0.24f), rise = 1 - std::exp(-dt / 0.03f);
-    for (auto& [id, m] : meters_) {
-        m.peak *= fall;
-        m.shown += (m.peak - m.shown) * (m.peak > m.shown ? rise : 1.0f);
-        if (m.shown < 0.002f) m.shown = 0;
-    }
-    // Only what the mixer shows counts: sound on an output that is folded away moves nothing.
-    bool sounding = false;
-    for (const AudioSession& s : audio_->sessions) sounding = sounding || meter(s.id) > 0.004f;
-    for (const AudioDevice& d : audio_->devices)
-        sounding = sounding || ((d.is_default || !settings_.compact_others) && meter(d.id) > 0.004f);
-    // One more frame after the last sound, so the meters are drawn at rest.
-    lively_ = sounding || was_sounding_;
-    was_sounding_ = sounding;
 
     if (!stats_) {
         stats_seen_ = 0;
@@ -236,11 +122,6 @@ void Pages::refresh(uint64_t now) {
     if (link_.pair != Pair::EnterCode || link_.code_tries_left < code_tries_) code_.clear();
     code_tries_ = link_.code_tries_left;
     if (now >= removing_until_) removing_.clear();
-}
-
-float Pages::meter(const std::string& id) const {
-    auto found = meters_.find(id);
-    return found == meters_.end() ? 0.0f : found->second.shown;
 }
 
 std::wstring Pages::mac_name(const std::string& fingerprint) const {
@@ -272,262 +153,6 @@ void Pages::section(Ui& ui, float x, float& y, float w, std::wstring_view title,
         ui.g.text(note, {x + w * 0.4f, y, w * 0.6f - 2, 22}, theme::text_faint, Font::Caption, Align::Right);
     y += 30;
 }
-
-void Pages::row(Ui& ui, const Rect& r, Row& row, bool compact) {
-    Canvas& g = ui.g;
-    float cy = r.y + r.h / 2;
-    g.fill(r.inset(5, 3), {1, 1, 1, 0.04f * ui.ease(row.id + ":over", ui.hovered(r) ? 1.0f : 0.0f, 20)}, 9);
-    std::wstring amount = row.muted ? std::wstring(L"Muted") : percent(row.volume);
-    Color amount_ink = row.muted ? theme::red.alpha(0.85f) : theme::text_dim;
-    Rect slide, mute;
-    if (!compact) {
-        Rect icon{r.x + 16, cy - 16, 32, 32};
-        if (row.image) g.image(row.image, icon, row.muted ? 0.45f : 1.0f);
-        else ui.tile(icon, row.icon, row.muted ? theme::text_dim : theme::accent);
-        float name_w = std::clamp(r.w * 0.30f, 150.0f, 250.0f);
-        Rect text{r.x + 62, r.y, name_w, r.h};
-        float name_end = text.x + std::min(text.w - 18, g.text_width(row.name, Font::Strong));
-        if (row.detail.empty()) {
-            g.text(row.name, {text.x, text.y, text.w - 18, text.h}, theme::text, Font::Strong);
-            ui.level_bars(name_end + 8, cy, row.muted ? 0.0f : row.meter);
-        } else {
-            g.text(row.name, {text.x, cy - 19, text.w - 18, 20}, theme::text, Font::Strong);
-            g.text(row.detail, {text.x, cy + 1, text.w, 18}, theme::text_dim, Font::Caption);
-            ui.level_bars(name_end + 8, cy - 9, row.muted ? 0.0f : row.meter);
-        }
-        float left = text.right() + 14;
-        if (row.action) {
-            Rect b{left, cy - 14, 110, 28};
-            row.action_clicked = ui.button(row.id + ":action", b, row.action);
-            left = b.right() + 14;
-        }
-        mute = {r.right() - 14 - 32, cy - 16, 32, 32};
-        Rect pct{mute.x - 58, r.y, 52, r.h};
-        slide = {left, cy - 12, pct.x - 6 - left, 24};
-        g.text(amount, pct, amount_ink, Font::Body, Align::Right);
-    } else {
-        // Icon, then the name and amount over the slider, then the speaker: the Mac mixer's row.
-        Rect icon{r.x + 12, cy - 15, 30, 30};
-        if (row.image) g.image(row.image, icon, row.muted ? 0.45f : 1.0f);
-        else ui.tile(icon, row.icon, row.muted ? theme::text_dim : theme::accent);
-        mute = {r.right() - 8 - 30, cy - 15, 30, 30};
-        float left = icon.right() + 10, right = mute.x - 6;
-        Rect pct{right - 52, r.y + 7, 52, 20};
-        Rect name{left, r.y + 7, pct.x - left - 16, 20};
-        g.text(row.name, name, theme::text, Font::Strong);
-        ui.level_bars(name.x + std::min(name.w, g.text_width(row.name, Font::Strong)) + 7, name.y + 10,
-                      row.muted ? 0.0f : row.meter);
-        g.text(amount, pct, amount_ink, Font::Caption, Align::Right);
-        slide = {left, r.y + 28, right - left, 20};
-    }
-    row.volume_changed = ui.slider(row.id + ":vol", slide, row.volume, row.meter, row.muted, 0, 1, 1,
-                                   compact ? &r : nullptr);
-    row.mute_clicked = ui.mute_button(row.id + ":mute", mute, row.volume, row.muted);
-}
-
-// ---------------------------------------------------------------- mixer
-
-void Pages::mixer(Ui& ui, float x, float& y, float w, bool compact) {
-    Canvas& g = ui.g;
-    const AudioSnapshot& a = *audio_;
-    const float row_h = compact ? 56.0f : 56.0f;
-    const float gap = compact ? 10.0f : 22.0f;
-    auto divider = [&](float at) { g.fill({x + (compact ? 12.0f : 62.0f), at, w - (compact ? 24.0f : 78.0f), 1}, theme::divider); };
-
-    if (a.devices.empty()) {
-        Rect c{x, y, w, 64};
-        ui.card(c);
-        g.text(a.revision == 0 ? L"Looking for sound devices\x2026" : L"No sound output is connected.",
-               c.inset(18, 0), theme::text_dim);
-        y += c.h + gap;
-    } else {
-        // ---- Output
-        const AudioDevice* primary = &a.devices.front();
-        for (const AudioDevice& d : a.devices) {
-            if (d.is_default) primary = &d;
-        }
-        size_t others = a.devices.size() - 1;
-        bool open = !compact && others > 0 && !settings_.compact_others;
-        if (!compact) section(ui, x, y, w, L"Output", others ? fmt(L"%zu devices", a.devices.size()) : std::wstring());
-        // The window lists the other outputs in full. The tray mixer only offers to switch to one.
-        const float pick_h = 40;
-        bool switching = compact && others > 0 && switch_open_;
-        float fold_h = others == 0 ? 0.0f : compact ? 30.0f : 42.0f;
-        float list_h = open ? row_h * static_cast<float>(others) : switching ? pick_h * static_cast<float>(others) + 6 : 0.0f;
-        Rect c{x, y, w, row_h + fold_h + list_h};
-        ui.card(c);
-        float at = c.y;
-        auto device_row = [&](const AudioDevice& d, bool is_main) {
-            Row r;
-            r.id = "dev:" + d.id;
-            r.icon = device_icon(d.name);
-            split_device(d.name, r.name, r.detail);
-            if (!is_main) r.action = L"Make default";
-            r.volume = d.volume;
-            r.muted = d.muted;
-            r.meter = meter(d.id);
-            row(ui, {x, at, w, row_h}, r, compact);
-            if (r.volume_changed) hub_.set_device(d.id, r.volume, std::nullopt);
-            if (r.mute_clicked) hub_.set_device(d.id, std::nullopt, !d.muted);
-            if (r.action_clicked) hub_.set_device(d.id, std::nullopt, std::nullopt, true);
-            at += row_h;
-        };
-        device_row(*primary, true);
-        if (fold_h > 0 && compact) {
-            divider(at);
-            Rect fold{x, at, w, fold_h};
-            if (ui.click("fly:outputs", fold)) {
-                switch_open_ = !switch_open_;
-                ui.again = true;
-            }
-            float lit = ui.ease("fly:outputs:over", ui.hovered(fold) ? 1.0f : 0.0f, 20);
-            g.fill({fold.x + 5, fold.y + 3, fold.w - 10, fold.h - 6}, {1, 1, 1, 0.05f * lit}, 7);
-            g.text(L"Switch output", {x + 14, at, w - 60, fold_h}, theme::text_dim, Font::Caption);
-            g.text(switching ? glyph::chevron_up : glyph::chevron_down, {x + w - 40, at, 28, fold_h}, theme::text_dim,
-                   Font::IconSmall, Align::Center);
-            at += fold_h;
-            if (switching) {
-                for (const AudioDevice& d : a.devices) {
-                    if (&d == primary) continue;
-                    Rect pick{x, at, w, pick_h};
-                    std::string id = "out:" + d.id;
-                    if (ui.click(id, pick)) {
-                        hub_.set_device(d.id, std::nullopt, std::nullopt, true);
-                        switch_open_ = false;
-                        ui.again = true;
-                    }
-                    float over = ui.ease(id + ":over", ui.hovered(pick) ? 1.0f : 0.0f, 20);
-                    g.fill({pick.x + 5, pick.y + 2, pick.w - 10, pick.h - 4}, {1, 1, 1, 0.06f * over}, 8);
-                    ui.tile({x + 14, at + 7, 26, 26}, device_icon(d.name), theme::text_dim);
-                    std::wstring name, detail;
-                    split_device(d.name, name, detail);
-                    if (detail.empty()) {
-                        g.text(name, {x + 50, at, w - 64, pick_h}, theme::text, Font::Body);
-                    } else {
-                        g.text(name, {x + 50, at + 3, w - 64, 18}, theme::text, Font::Body);
-                        g.text(detail, {x + 50, at + 20, w - 64, 16}, theme::text_faint, Font::Caption);
-                    }
-                    at += pick_h;
-                }
-            }
-        } else if (fold_h > 0) {
-            divider(at);
-            Rect fold{x, at, w, fold_h};
-            if (ui.click("mixer:others", fold)) {
-                settings_.compact_others = !settings_.compact_others;
-                hub_.save_settings(settings_);
-                ui.again = true;
-            }
-            if (ui.hovered(fold)) g.fill({fold.x + 6, fold.y + 4, fold.w - 12, fold.h - 8}, {1, 1, 1, 0.04f}, 8);
-            g.text(open ? L"Hide other outputs" : fmt(L"Show %zu other outputs", others), {x + 62, at, w - 120, fold_h},
-                   theme::text_dim, Font::Body);
-            g.text(open ? glyph::chevron_up : glyph::chevron_down, {x + w - 48, at, 32, fold_h}, theme::text_dim,
-                   Font::IconSmall, Align::Center);
-            at += fold_h;
-            if (open) {
-                for (const AudioDevice& d : a.devices) {
-                    if (&d == primary) continue;
-                    divider(at);
-                    device_row(d, false);
-                }
-            }
-        }
-        y += c.h + gap;
-
-        // ---- Apps
-        size_t playing = 0;
-        for (const AudioSession& s : a.sessions) playing += s.active ? 1 : 0;
-        if (!compact) section(ui, x, y, w, L"Apps", playing ? fmt(L"%zu playing", playing) : std::wstring());
-        if (a.sessions.empty()) {
-            Rect empty{x, y, w, 60};
-            ui.card(empty);
-            g.text(L"No app is using sound right now.", empty.inset(18, 0), theme::text_dim);
-            y += empty.h + gap;
-        } else {
-            Rect apps{x, y, w, row_h * static_cast<float>(a.sessions.size())};
-            ui.card(apps);
-            at = apps.y;
-            for (const AudioSession& s : a.sessions) {
-                if (at > apps.y) divider(at);
-                Row r;
-                r.id = "app:" + s.id;
-                r.icon = s.system_sounds ? glyph::bell : glyph::app;
-                r.image = s.icon;
-                r.name = widen(s.name);
-                if (s.dev != primary->id) {
-                    if (const AudioDevice* other = a.device(s.dev)) {
-                        std::wstring name, detail;
-                        split_device(other->name, name, detail);
-                        r.detail = L"On " + name;
-                    }
-                }
-                r.volume = s.volume;
-                r.muted = s.muted;
-                r.meter = meter(s.id);
-                row(ui, {x, at, w, row_h}, r, compact);
-                if (r.volume_changed) hub_.set_session(s.id, r.volume, std::nullopt);
-                if (r.mute_clicked) hub_.set_session(s.id, std::nullopt, !s.muted);
-                at += row_h;
-            }
-            y += apps.h + gap;
-        }
-    }
-
-    // ---- Sonar
-    const SonarSnapshot& sonar = *sonar_;
-    if (!sonar.running) return;
-    if (compact) {
-        g.text(L"SteelSeries Sonar", {x + 6, y - 2, w * 0.6f, 20}, theme::text_dim, Font::Caption);
-        g.text(sonar.mode == "stream" ? L"Streamer mode" : L"Classic mode", {x + w * 0.5f, y - 2, w * 0.5f - 6, 20},
-               theme::text_faint, Font::Caption, Align::Right);
-        y += 24;
-    } else {
-        section(ui, x, y, w, L"SteelSeries Sonar", sonar.mode == "stream" ? L"Streamer mode" : L"Classic mode");
-    }
-    float mix_h = sonar.chat_mix ? row_h : 0.0f;
-    Rect c{x, y, w, row_h * static_cast<float>(sonar.channels.size()) + mix_h};
-    ui.card(c);
-    float at = c.y;
-    for (const SonarChannel& channel : sonar.channels) {
-        if (at > c.y) divider(at);
-        SonarLook look = sonar_look(channel.id);
-        Row r;
-        r.id = "sonar:" + channel.id;
-        r.icon = look.icon;
-        r.name = look.label;
-        r.volume = channel.volume;
-        r.muted = channel.muted;
-        row(ui, {x, at, w, row_h}, r, compact);
-        if (r.volume_changed) hub_.set_sonar(channel.id, r.volume, std::nullopt);
-        if (r.mute_clicked) hub_.set_sonar(channel.id, std::nullopt, !channel.muted);
-        at += row_h;
-    }
-    if (sonar.chat_mix) {
-        divider(at);
-        float cy = at + row_h / 2;
-        float value = *sonar.chat_mix;
-        if (compact) {
-            g.text(L"ChatMix", {x + 14, at + 6, 120, 22}, theme::text, Font::Strong);
-            g.text(L"Game", {x + 14, at + 30, 44, 22}, theme::text_dim, Font::Caption);
-            g.text(L"Chat", {x + w - 58, at + 30, 44, 22}, theme::text_dim, Font::Caption, Align::Right);
-            if (ui.slider("sonar:chatmix", {x + 58, at + 30, w - 116, 22}, value, -1, false, -1, 1, 0))
-                hub_.set_chat_mix(value);
-        } else {
-            ui.tile({x + 16, cy - 16, 32, 32}, glyph::chat, theme::accent);
-            g.text(L"ChatMix", {x + 62, cy - 19, 200, 20}, theme::text, Font::Strong);
-            g.text(L"Balance between game and chat", {x + 62, cy + 1, 240, 18}, theme::text_dim, Font::Caption);
-            float left = x + 62 + std::clamp(w * 0.30f, 150.0f, 250.0f) + 14;
-            g.text(L"Game", {left, at, 44, row_h}, theme::text_dim, Font::Caption);
-            g.text(L"Chat", {x + w - 16 - 44, at, 44, row_h}, theme::text_dim, Font::Caption, Align::Right);
-            if (ui.slider("sonar:chatmix", {left + 48, cy - 12, x + w - 16 - 48 - (left + 48), 24}, value, -1, false,
-                          -1, 1, 0))
-                hub_.set_chat_mix(value);
-        }
-    }
-    y += c.h + gap;
-}
-
-// ---------------------------------------------------------------- system
 
 void Pages::metric(Ui& ui, const Rect& r, std::wstring_view title, std::wstring_view model, std::wstring_view big,
                    std::wstring_view line1, std::wstring_view line2, const History& history, float top,
@@ -902,42 +527,8 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         return ui.toggle(id, {r.x, r.y, r.w - 18, r.h}, value);
     };
 
-    // Keys pressed while the shortcut button waits for new ones.
-    for (const Input::Key& k : ui.in.keys) {
-        if (!recording_) break;
-        ui.again = true;
-        if (k.vk == VK_ESCAPE && k.mods == 0) {
-            recording_ = shortcut_refused_ = false;
-        } else if (k.vk == VK_SHIFT || k.vk == VK_CONTROL || k.vk == VK_MENU || k.vk == VK_LWIN || k.vk == VK_RWIN ||
-                   (k.vk >= VK_LSHIFT && k.vk <= VK_RMENU)) {
-            // A modifier on its own: keep waiting for the rest.
-        } else if (valid_shortcut(k.mods, k.vk)) {
-            settings_.hotkey_mods = k.mods;
-            settings_.hotkey_key = k.vk;
-            settings_.hotkey = true;
-            hub_.save_settings(settings_);
-            recording_ = shortcut_refused_ = false;
-        } else {
-            shortcut_refused_ = true;
-        }
-    }
-    const std::wstring keys_name = shortcut_text(settings_.hotkey_mods, settings_.hotkey_key);
-    const bool taken = settings_.hotkey && hotkey_taken && !recording_;
-    std::wstring keys_detail;
-    if (recording_)
-        keys_detail = shortcut_refused_ ? L"Use Ctrl, Alt or the Windows key with one other key. Esc cancels."
-                                        : L"Press the keys you want to use, or Esc to cancel.";
-    else if (taken)
-        keys_detail = L"Another program is using " + keys_name + L". Click it to choose different keys.";
-    else
-        keys_detail = L"Shows the tray mixer from any app or game. Press it again, or Esc, to put it away.";
-    const float keys_w = 156;
-    const float keys_text_w = w - 18 - 40 - 16 - keys_w - 16 - 18;
-    const float keys_detail_h = g.text_height(keys_detail, Font::Caption, keys_text_w);
-    const float keys_row_h = std::max(66.0f, 34 + keys_detail_h + 14);
-
     section(ui, x, y, w, L"General");
-    Rect c{x, y, w, 132 + keys_row_h};
+    Rect c{x, y, w, 132};
     ui.card(c);
     bool start = autostart_;
     if (setting({x, y, w, 66}, "set:autostart", L"Start with Windows",
@@ -952,34 +543,33 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
         settings_.close_to_tray = keep;
         hub_.save_settings(settings_);
     }
-    g.fill({x + 18, y + 132, w - 36, 1}, theme::divider);
-    {
-        // The mixer's shortcut: a switch, and a button showing the keys that records new ones.
-        Rect r{x, y + 132, w, keys_row_h};
-        g.text(L"Open the mixer with a shortcut", {r.x + 18, r.y + 12, keys_text_w, 22}, theme::text, Font::Strong);
-        g.text(keys_detail, {r.x + 18, r.y + 34, keys_text_w, keys_detail_h + 4},
-               taken ? theme::orange : theme::text_dim, Font::Caption, Align::Left, true);
-        std::wstring label = keys_name;
-        if (recording_) {
-            // The modifiers show as they are held, so the person can see what is being read.
-            unsigned held = (GetKeyState(VK_MENU) < 0 ? MOD_ALT : 0) | (GetKeyState(VK_CONTROL) < 0 ? MOD_CONTROL : 0) |
-                            (GetKeyState(VK_SHIFT) < 0 ? MOD_SHIFT : 0) |
-                            (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0 ? MOD_WIN : 0);
-            label = held ? shortcut_text(held, 0) : L"Press keys…";
-        }
-        Rect keys{r.right() - 18 - 40 - 16 - keys_w, r.y + (r.h - 32) / 2, keys_w, 32};
-        if (ui.button("set:hotkey-keys", keys, label, recording_ ? ButtonKind::Primary : ButtonKind::Plain)) {
-            recording_ = !recording_;
-            shortcut_refused_ = false;
-        }
-        bool shortcut = settings_.hotkey;
-        if (ui.toggle("set:hotkey", {r.x, r.y, r.w - 18, r.h}, shortcut)) {
-            settings_.hotkey = shortcut;
-            recording_ = shortcut_refused_ = false;
-            hub_.save_settings(settings_);
-        }
-    }
     y += c.h + 24;
+
+    section(ui, x, y, w, L"Games", L"For the PC session on your Mac");
+    {
+        // Frame rates come from Windows' own event tracing, which this account needs to be
+        // allowed to read: membership of Performance Log Users, given once by an administrator.
+        std::wstring detail = frames_allowed_
+            ? L"Allowed. Your Mac shows the frame rate, 1% lows and frame times of the game in front."
+            : frames_note_.empty()
+                ? L"Lets your Mac show frame rates, 1% lows and frame times. Windows asks an administrator once."
+                : frames_note_;
+        const float text_w = w - 18 - 140 - 16 - 18;
+        const float h = std::max(66.0f, 34 + g.text_height(detail, Font::Caption, text_w) + 14);
+        Rect r{x, y, w, h};
+        ui.card(r);
+        g.text(L"Frame rate counter", {r.x + 18, r.y + 12, text_w, 22}, theme::text, Font::Strong);
+        g.text(detail, {r.x + 18, r.y + 34, text_w, h - 40}, theme::text_dim, Font::Caption, Align::Left, true);
+        if (!frames_allowed_) {
+            Rect b{r.right() - 18 - 140, r.y + (r.h - 32) / 2, 140, 32};
+            if (ui.button("set:frames", b, L"Allow", ButtonKind::Primary)) {
+                frames_note_ = GameEngine::request_permission()
+                    ? L"Done. Sign out of Windows and back in (or restart) to finish."
+                    : L"That didn't work. It needs an administrator's approval.";
+            }
+        }
+        y += h + 24;
+    }
 
     section(ui, x, y, w, L"Claude Code", L"For your Mac's Claude widget");
     {
@@ -1021,12 +611,9 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
             const wchar_t* what;
             const wchar_t* does;
         };
-        static const Tip tips[] = {{L"Click the tray icon", L"Opens the mixer"},
-                                   {L"Double-click the tray icon", L"Opens this window"},
-                                   {L"Middle-click the tray icon", L"Mutes or unmutes the sound"},
-                                   {L"Right-click the tray icon", L"A menu, with Windows sound settings"},
-                                   {L"Scroll over a slider", L"Changes its volume a little at a time"},
-                                   {L"Double-click a slider", L"Puts it back to 100%"}};
+        static const Tip tips[] = {{L"Click the tray icon", L"Opens this window"},
+                                   {L"Right-click the tray icon", L"A menu: pair a Mac, quit"},
+                                   {L"Option + Command + J on the Mac", L"Joins this PC's session"}};
         const float line = 32;
         Rect tip_card{x, y, w, line * static_cast<float>(std::size(tips)) + 16};
         ui.card(tip_card);
@@ -1046,7 +633,7 @@ void Pages::settings(Ui& ui, float x, float& y, float w) {
     ui.tile({about.x + 18, about.y + 20, 36, 36}, glyph::info, theme::accent);
     g.text(L"Halcyon Link " + widen(HL_VERSION), {about.x + 68, about.y + 17, about.w - 240, 22}, theme::text,
            Font::Strong);
-    g.text(L"The Windows side of Halcyon: a mixer, system figures and a private link to your Mac.",
+    g.text(L"The Windows side of Halcyon: system figures and a private link to your Mac.",
            {about.x + 68, about.y + 39, about.w - 230, 20}, theme::text_dim, Font::Caption);
     if (ui.button("set:quit", {about.right() - 18 - 130, about.y + 22, 130, 32}, L"Quit Halcyon Link")) wants_quit = true;
     y += about.h + 24;
@@ -1069,8 +656,7 @@ void Pages::draw_main(Ui& ui, float width, float height) {
         const wchar_t* label;
         const char* id;
     };
-    static const Item items[] = {{Page::Mixer, glyph::equalizer, L"Mixer", "nav:mixer"},
-                                 {Page::System, glyph::chart, L"System", "nav:system"},
+    static const Item items[] = {{Page::System, glyph::chart, L"System", "nav:system"},
                                  {Page::Link, glyph::link, L"Link", "nav:link"},
                                  {Page::Settings, glyph::settings, L"Settings", "nav:settings"}};
     float at = 88, chosen_y = at;
@@ -1079,7 +665,6 @@ void Pages::draw_main(Ui& ui, float width, float height) {
         bool selected = page == item.page;
         if (ui.click(item.id, r) && !selected) {
             page = item.page;
-            recording_ = false;  // a shortcut half-recorded is dropped
             slow_refresh_ = 0;
             ui.jump("page:rise", 14);  // the new page settles into place
             ui.again = true;
@@ -1116,12 +701,6 @@ void Pages::draw_main(Ui& ui, float width, float height) {
     const wchar_t* title = L"";
     std::wstring subtitle;
     switch (page) {
-    case Page::Mixer:
-        title = L"Mixer";
-        subtitle = is_linked ? L"Mirrored live on " + mac_name(link_.sessions.front().fingerprint) +
-                                   L". Changes made on either side show up on both."
-                             : std::wstring(L"The volume of every output and app on this PC.");
-        break;
     case Page::System:
         title = L"System";
         subtitle = widen(hub_.stats.info().os);
@@ -1137,42 +716,18 @@ void Pages::draw_main(Ui& ui, float width, float height) {
     case Page::Settings: title = L"Settings"; break;
     }
     g.text(title, {x, 22, w, 38}, theme::text, Font::Header);
-    if (page == Page::Mixer && is_linked) g.dot(x + 5, 73, 4, theme::green);
-    g.text(subtitle, {x + (page == Page::Mixer && is_linked ? 16.0f : 0.0f), 62, w - 16, 22}, theme::text_dim,
-           Font::Body);
+    g.text(subtitle, {x, 62, w - 16, 22}, theme::text_dim, Font::Body);
 
     Rect view{side, 98, width - side, height - 98};
-    const char* scroll_ids[] = {"scroll:mixer", "scroll:system", "scroll:link", "scroll:settings"};
+    const char* scroll_ids[] = {"scroll:system", "scroll:link", "scroll:settings"};
     float offset = ui.begin_scroll(scroll_ids[static_cast<int>(page)], view);
     float top = view.y + 8 - offset + ui.ease("page:rise", 0, 14), y = top;
     switch (page) {
-    case Page::Mixer: mixer(ui, x, y, w, false); break;
     case Page::System: system(ui, x, y, w); break;
     case Page::Link: link(ui, x, y, w); break;
     case Page::Settings: settings(ui, x, y, w); break;
     }
     ui.end_scroll(y - top + 16);
-}
-
-float Pages::draw_flyout(Ui& ui, float width, float height) {
-    Canvas& g = ui.g;
-    const float head = 46;
-    g.text(L"Mixer", {16, 8, 120, 30}, theme::text, Font::Title);
-    // Where the link stands, as a small pill.
-    std::wstring status = status_line();
-    bool is_linked = linked();
-    float pill_w = std::min(width - 150, g.text_width(status, Font::Caption) + 30);
-    Rect pill{width - 50 - pill_w, 12, pill_w, 22};
-    g.fill(pill, is_linked ? theme::green.alpha(0.14f) : Color{1, 1, 1, 0.06f}, 11);
-    g.dot(pill.x + 11, pill.y + 11, 3, is_linked ? theme::green : theme::text_faint);
-    g.text(status, {pill.x + 20, pill.y, pill.w - 26, pill.h}, is_linked ? theme::green : theme::text_dim, Font::Caption);
-    if (ui.icon_button("fly:open", {width - 42, 7, 32, 32}, L"\xE8A7", theme::text_dim)) wants_main_window = true;
-    Rect view{0, head, width, height - head};
-    float offset = ui.begin_scroll("scroll:flyout", view);
-    float top = view.y - offset, y = top;
-    mixer(ui, 10, y, width - 20, true);
-    ui.end_scroll(y - top);
-    return head + (y - top);
 }
 
 }  // namespace hl::ui

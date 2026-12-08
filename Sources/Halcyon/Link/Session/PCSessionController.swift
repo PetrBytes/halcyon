@@ -41,10 +41,15 @@ final class PCSessionController: NSObject, NSWindowDelegate {
             onLeave: { PCSessionController.shared.leave() },
             onToggleFullScreen: { PCSessionController.shared.toggleFullScreen() }))
         window = w
+        // A menu-bar-only (accessory) app can't take a full-screen Space: become a regular
+        // app first, while the session is open.
+        AppDelegate.updateActivationPolicy()
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        PCSessionStore.shared.page = .overview
+        PCSessionStore.shared.trail = []
         if PCSessionStore.shared.settings.fullScreen {
-            DispatchQueue.main.async { w.toggleFullScreen(nil) }
+            enterFullScreen(w, attempt: 0)
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             MainActor.assumeIsolated {
@@ -59,18 +64,42 @@ final class PCSessionController: NSObject, NSWindowDelegate {
 
     func toggleFullScreen() {
         guard let window else { return }
-        window.toggleFullScreen(nil)
+        if window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+        } else {
+            enterFullScreen(window, attempt: 0)
+        }
+    }
+
+    /// Full screen needs the app active and regular, and the window on screen; right after a
+    /// policy change macOS can ignore the request, so it is asked again once if it didn't take.
+    private func enterFullScreen(_ w: NSWindow, attempt: Int) {
+        AppDelegate.updateActivationPolicy()
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (attempt == 0 ? 0.15 : 0.4)) { [weak self] in
+            guard let self, self.window === w, !w.styleMask.contains(.fullScreen) else { return }
+            w.toggleFullScreen(nil)
+            guard attempt == 0 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self, self.window === w, !w.styleMask.contains(.fullScreen),
+                      !PCSessionStore.shared.isFullScreen else { return }
+                self.enterFullScreen(w, attempt: 1)
+            }
+        }
     }
 
     var isFullScreen: Bool { window?.styleMask.contains(.fullScreen) == true }
 
-    /// Esc: first closes the customise panel, then leaves the session.
+    /// Esc: first closes the customise panel, then goes back a page, then leaves the session.
     private func handleKey(_ event: NSEvent) -> Bool {
         guard let window, event.window === window, event.keyCode == 53,
               event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
         let store = PCSessionStore.shared
         if store.customizing {
             store.customizing = false
+        } else if store.back() {
+            // Went back a page.
         } else {
             leave()
         }
@@ -84,6 +113,8 @@ final class PCSessionController: NSObject, NSWindowDelegate {
         // Tear the views down now, so their demand on the link ends with the window.
         window?.contentView = nil
         window = nil
+        PCSessionStore.shared.isFullScreen = false
+        DispatchQueue.main.async { AppDelegate.updateActivationPolicy() }
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) { PCSessionStore.shared.isFullScreen = true }

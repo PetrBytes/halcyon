@@ -12,6 +12,10 @@ struct SessionTileView: View {
     let settings: PCSessionSettings
 
     var body: some View {
+        tile.modifier(TileOpens(page: kind.page, palette: palette))
+    }
+
+    @ViewBuilder private var tile: some View {
         let ctx = TileContext(size: size, palette: palette, settings: settings)
         switch kind {
         case .cpu: CPUTile(ctx: ctx)
@@ -23,12 +27,43 @@ struct SessionTileView: View {
         case .temps: TempsTile(ctx: ctx)
         case .cores: CoresTile(ctx: ctx)
         case .processes: ProcessesTile(ctx: ctx)
-        case .mixer: MixerTile(ctx: ctx)
+        case .game: GameTile(ctx: ctx)
         case .claude: ClaudeTile(ctx: ctx)
         case .system: SystemTile(ctx: ctx)
         case .battery: BatteryTile(ctx: ctx)
         case .clock: ClockTile(ctx: ctx)
         }
+    }
+}
+
+/// A tile opens its device's page when clicked; it lights up under the pointer to say so.
+/// Buttons and menus inside a tile still get their own clicks.
+struct TileOpens: ViewModifier {
+    let page: SessionPage
+    let palette: SessionPalette
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(palette.primary.opacity(hovering ? 0.55 : 0), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            )
+            .overlay(alignment: .bottomTrailing) {
+                if hovering {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(palette.primary)
+                        .padding(12)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onTapGesture { PCSessionStore.shared.open(page) }
+            .onHover { hovering = $0 }
+            .help("Open \(page.title)")
+            .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -466,7 +501,9 @@ private struct TempsTile: View {
         let rows: [(String, Double?, Color)] = [("CPU", s?.cpuTemp, p.primary), ("GPU", s?.gpuTemp, p.secondary),
                                                 ("System", s?.sysTemp, p.tertiary)]
         let known = rows.filter { $0.1 != nil }
-        SessionCard(title: "Temperatures", symbol: "thermometer.medium", tint: p.warm, palette: p) {
+        let fans = (s?.fans ?? []).prefix(ctx.size == .small ? 1 : 3)
+        SessionCard(title: "Temperatures", symbol: "thermometer.medium", tint: p.warm,
+                    trailing: (s?.temps?.count).map { "\($0) sensors" }, palette: p) {
             if known.isEmpty {
                 unavailable("This PC doesn't report temperatures to Halcyon Link.", p)
             } else {
@@ -482,6 +519,15 @@ private struct TempsTile: View {
                                     .foregroundStyle(temperatureColor(c))
                             }
                             SessionBar(fraction: (c - 20) / 80, tint: temperatureColor(c), height: 4)
+                        }
+                    }
+                    ForEach(Array(fans)) { fan in
+                        HStack(alignment: .firstTextBaseline) {
+                            Label(fan.n, systemImage: "fan").font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(p.muted).lineLimit(1)
+                            Spacer()
+                            Text(SensorFormat.value(fan.v, fan: true))
+                                .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                         }
                     }
                     if ctx.size != .small {
@@ -584,81 +630,144 @@ private struct ProcessesTile: View {
     }
 }
 
-// MARK: - Mixer
+// MARK: - Game
 
-private struct MixerTile: View {
+private struct GameTile: View {
     let ctx: TileContext
 
     var body: some View {
-        let link = ctx.link
         let p = ctx.palette
-        let device = link.audio?.devices.first { $0.isDefault == true } ?? link.audio?.devices.first
-        let sessions = (link.audio?.sessions ?? []).filter { device == nil || $0.dev == nil || $0.dev == device?.id }
-        SessionCard(title: "Volume mixer", symbol: "slider.vertical.3", tint: p.primary, palette: p) {
-            if let device {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            Menu {
-                                ForEach(link.audio?.devices ?? []) { d in
-                                    Button {
-                                        link.makeDefaultDevice(d.id)
-                                    } label: {
-                                        if d.isDefault == true { Label(d.name, systemImage: "checkmark") } else { Text(d.name) }
-                                    }
-                                }
-                            } label: {
-                                Text(device.name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-                            }
-                            .menuStyle(.borderlessButton)
-                            .fixedSize()
-                            .help("Switch the PC's output")
-                            Spacer()
-                        }
-                        row(name: "Master", icon: nil, symbol: device.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                            volume: device.volume, muted: device.muted, level: link.levels?.d?[device.id],
-                            set: { link.setDeviceVolume(device.id, $0) }, mute: { link.toggleDeviceMute(device.id) })
-                        ForEach(sessions) { session in
-                            row(name: session.name, icon: AppIcons.remoteIcon(session.icon, key: session.id),
-                                symbol: "app.dashed", volume: session.volume, muted: session.muted,
-                                level: link.levels?.s?[session.id],
-                                set: { link.setSessionVolume(session.id, $0) }, mute: { link.toggleSessionMute(session.id) })
-                        }
-                    }
-                }
+        let game = ctx.link.game
+        SessionCard(title: "Game", symbol: "gamecontroller.fill", tint: p.tertiary,
+                    trailing: game?.isPlaying == true ? game?.api : nil, palette: p) {
+            if !ctx.settings.gameStats {
+                unavailable("The frame rate counter is off. Turn it on in Customise.", p)
+            } else if let game, game.isPlaying {
+                playing(game)
             } else {
-                Text(link.phase == .connected ? "Loading the PC's mixer…" : "The mixer appears once the PC is connected.")
-                    .font(.system(size: 13)).foregroundStyle(p.muted)
+                GameStateNote(game: game, palette: p, compact: true)
             }
         }
     }
 
-    private func row(name: String, icon: NSImage?, symbol: String, volume: Double, muted: Bool, level: Double?,
-                     set: @escaping (Double) -> Void, mute: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Button(action: mute) {
-                    Group {
-                        if let icon {
-                            Image(nsImage: icon).resizable().interpolation(.high)
-                        } else {
-                            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
-                        }
-                    }
-                    .frame(width: 18, height: 18)
-                    .opacity(muted ? 0.4 : 1)
-                }
-                .buttonStyle(.plain)
-                .help(muted ? "Unmute" : "Mute")
-                Text(name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                    .foregroundStyle(muted ? ctx.palette.muted : ctx.palette.text)
-                Spacer()
-                Text(muted ? "Muted" : String(format: "%.0f", volume * 100))
-                    .font(.system(size: 12).monospacedDigit()).foregroundStyle(ctx.palette.muted)
+    @ViewBuilder private func playing(_ g: PCGame) -> some View {
+        let p = ctx.palette
+        let stats: [(String, String)] = [
+            ("1% low", GameFormat.fps(g.low1)), ("0.1% low", GameFormat.fps(g.low01)),
+            ("Frame time", GameFormat.ms(g.ft)), ("Average", GameFormat.fps(g.avg)),
+        ]
+        let header = VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                BigReading(value: g.fps.map { String(format: "%.0f", $0) } ?? "--", unit: "FPS", size: ctx.bigNumber,
+                           tint: GameFormat.tint(g.fps, p))
             }
-            VolumeSlider(value: Binding(get: { volume }, set: set), level: ctx.settings.liveMeters ? level : nil,
-                         muted: muted, tint: ctx.palette.primary)
-                .frame(height: 16)
+            HStack(spacing: 6) {
+                Text(g.name ?? "Game").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                SessionClock(since: g.since, palette: p)
+            }
+        }
+        let graph = SessionGraph(values: ctx.recent(ctx.link.history.fps), second: ctx.recent(ctx.link.history.low1),
+                                 tint: p.tertiary, secondTint: p.warm, slots: ctx.slots)
+        if ctx.isWide {
+            HStack(alignment: .top, spacing: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    header
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), alignment: .leading)], alignment: .leading, spacing: 8) {
+                        ForEach(stats, id: \.0) { TileStat(label: $0.0, value: $0.1, palette: p) }
+                    }
+                }
+                .frame(width: ctx.isBig ? 230 : 200, alignment: .leading)
+                graph
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                header
+                HStack(spacing: 14) {
+                    ForEach(stats.prefix(2), id: \.0) { TileStat(label: $0.0, value: $0.1, palette: p) }
+                }
+                graph
+            }
+        }
+    }
+}
+
+/// What the game counter is doing when no game is being played, with the way forward.
+struct GameStateNote: View {
+    let game: PCGame?
+    let palette: SessionPalette
+    var compact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(message)
+                .font(.system(size: 13))
+                .foregroundStyle(palette.muted)
+            if let last = game?.last {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Last played").font(.system(size: 10.5, weight: .medium)).foregroundStyle(palette.muted)
+                    Text(last.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text(lastLine(last)).font(.system(size: 12).monospacedDigit()).foregroundStyle(palette.muted)
+                }
+            }
+        }
+    }
+
+    private var message: String {
+        switch game?.state {
+        case "denied":
+            return compact ? "Allow Halcyon Link to read frame timings in its settings on the PC."
+                           : "Halcyon Link isn't allowed to read frame timings yet. On the PC, open Halcyon Link › Settings › Games, choose Allow, then sign out of Windows and back in."
+        case "failed": return "The PC couldn't start its frame counter. It tries again every 30 seconds."
+        case "idle": return "Start a game on the PC. Its frame rate shows up here after a few seconds."
+        case "off": return "Waiting for the PC's frame counter…"
+        case nil: return "Waiting for the PC. Older versions of Halcyon Link don't count frames."
+        default: return "No game right now."
+        }
+    }
+
+    private func lastLine(_ last: PCGame.Last) -> String {
+        var parts: [String] = []
+        if let a = last.avg { parts.append(String(format: "%.0f FPS average", a)) }
+        if let l = last.low1 { parts.append(String(format: "%.0f 1%% low", l)) }
+        if let s = last.since, let u = last.until, u > s { parts.append(GameFormat.duration(u - s)) }
+        return parts.joined(separator: "  ·  ")
+    }
+}
+
+/// A running "for 1:23:45" since a time on the PC's clock, ticking once a second.
+struct SessionClock: View {
+    let since: Double?
+    let palette: SessionPalette
+    var size: CGFloat = 12.5
+
+    var body: some View {
+        if let since {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(GameFormat.duration(context.date.timeIntervalSince1970 - since))
+                    .font(.system(size: size, weight: .medium).monospacedDigit())
+                    .foregroundStyle(palette.muted)
+            }
+        }
+    }
+}
+
+enum GameFormat {
+    static func fps(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "--" }
+    static func ms(_ v: Double?) -> String { v.map { String(format: "%.1f ms", $0) } ?? "--" }
+
+    static func duration(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds))
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+
+    /// Smooth is the palette's green-ish colour; low rates warm up.
+    static func tint(_ fps: Double?, _ p: SessionPalette) -> Color {
+        guard let fps else { return p.text }
+        switch fps {
+        case ..<30: return .red
+        case ..<55: return p.warm
+        default: return p.text
         }
     }
 }

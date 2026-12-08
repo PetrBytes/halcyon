@@ -12,7 +12,6 @@ constexpr std::string_view kPairMacLabel = "halcyon-pair-mac";
 constexpr std::string_view kSessionLabel = "halcyon-link-v1";
 constexpr std::string_view kKeysInfo = "halcyon-link-v1 keys";
 
-double clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 }  // namespace
 
 std::string fingerprint(ByteView public_key) {
@@ -93,45 +92,11 @@ Subscriptions parse_sub(const json::Value& m) {
     Subscriptions s;
     s.stats = m.bool_at("stats").value_or(false);
     s.procs = m.bool_at("procs").value_or(false);
-    s.audio = m.bool_at("audio").value_or(false);
-    s.levels = m.bool_at("levels").value_or(false);
     s.claude = m.bool_at("claude").value_or(false);
+    s.game = m.bool_at("game").value_or(false);
     double every = m.number_at("every").value_or(1);
     s.every = every >= 1 && every <= 10 ? static_cast<int>(every) : (every > 10 ? 10 : 1);
     return s;
-}
-
-std::optional<SetCommand> parse_set(const json::Value& m) {
-    const std::string* target = m.string_at("target");
-    if (!target) return std::nullopt;
-    SetCommand c;
-    if (*target == "session") c.target = SetCommand::Target::Session;
-    else if (*target == "device") c.target = SetCommand::Target::Device;
-    else if (*target == "sonar") c.target = SetCommand::Target::Sonar;
-    else if (*target == "chatmix") c.target = SetCommand::Target::ChatMix;
-    else return std::nullopt;
-
-    if (c.target == SetCommand::Target::ChatMix) {
-        auto value = m.number_at("value");
-        if (!value) return std::nullopt;
-        c.value = clamp(*value, -1.0, 1.0);
-        return c;
-    }
-
-    const std::string* id = m.string_at("id");
-    if (!id || id->empty() || id->size() > 64) return std::nullopt;
-    // Ids are opaque tokens the PC made up. Anything else can't be one of ours.
-    for (char ch : *id) {
-        bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
-                  ch == '-' || ch == '_' || ch == '.';
-        if (!ok) return std::nullopt;
-    }
-    c.id = *id;
-    if (auto volume = m.number_at("volume")) c.volume = clamp(*volume, 0.0, 1.0);
-    c.muted = m.bool_at("muted");
-    if (c.target == SetCommand::Target::Device) c.make_default = m.bool_at("default").value_or(false);
-    if (!c.volume && !c.muted && !c.make_default) return std::nullopt;
-    return c;
 }
 
 std::string clean_name(std::string_view raw, std::string_view fallback, size_t max_chars) {

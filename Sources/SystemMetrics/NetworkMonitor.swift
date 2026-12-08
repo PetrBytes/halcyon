@@ -29,6 +29,9 @@ public final class NetworkMonitor: Monitor {
     /// Round trip of the last ping in milliseconds; nil before the first or when none came back.
     public private(set) var latency: Double?
     public private(set) var latencyHistory = MetricHistory(capacity: 30)
+    /// Bytes received and sent since Halcyon started (counted from its first sample).
+    public private(set) var sessionReceived: UInt64 = 0
+    public private(set) var sessionSent: UInt64 = 0
 
     /// Ping `pingHost` every 5 seconds while sampling. Set by the views that show it.
     @ObservationIgnored public var pingEnabled = false
@@ -37,6 +40,10 @@ public final class NetworkMonitor: Monitor {
 
     @ObservationIgnored private var last: (received: UInt64, sent: UInt64, at: UInt64)?
     @ObservationIgnored private var tick = 0
+    /// The counters at Halcyon's first sample. Interface counters only grow (until an interface
+    /// goes away), so the session totals cost nothing while nobody watches.
+    @ObservationIgnored private var sessionBase: (received: UInt64, sent: UInt64)?
+    @ObservationIgnored private var sessionCarry: (received: UInt64, sent: UInt64) = (0, 0)
 
     private init() {
         schedule.onStart = { [weak self] in
@@ -82,6 +89,16 @@ public final class NetworkMonitor: Monitor {
             uploadHistory.append(upRate)
         }
         last = (sample.received, sample.sent, sample.at)
+        if let base = sessionBase, sample.received >= base.received, sample.sent >= base.sent {
+            let received = sessionCarry.received + (sample.received - base.received)
+            let sent = sessionCarry.sent + (sample.sent - base.sent)
+            if received != sessionReceived { sessionReceived = received }
+            if sent != sessionSent { sessionSent = sent }
+        } else {
+            // First sample, or a counter went backwards: keep what was counted and go on from here.
+            sessionCarry = (sessionReceived, sessionSent)
+            sessionBase = (sample.received, sample.sent)
+        }
         if let primary = sample.primary {
             let online = primary != nil
             if online != isOnline { isOnline = online }
