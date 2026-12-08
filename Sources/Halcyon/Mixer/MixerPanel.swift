@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The Mac's own volume mixer: output device, master volume and a row per app.
 /// Self-contained, so it can sit in the menu bar panel's Sound tab or in its own window.
-/// It only ever touches this Mac's sound; the PC's mixer is `PCMixerView` in the Remote PC window.
+/// It only ever touches this Mac's sound; Halcyon Link never changes the PC's.
 struct MixerPanel: View {
     var showsHeader = true
     private var mixer: AudioMixer { .shared }

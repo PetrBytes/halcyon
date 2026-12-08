@@ -74,7 +74,18 @@ enum DebugHooks {
                 LinkSession.shared.startDemo()
                 if mode.contains("window") { PCSessionStore.shared.settings.fullScreen = false }
                 PCSessionController.shared.join()
+                after(5) {
+                    NSLog("PC session: full screen %@, activation policy %d",
+                          PCSessionController.shared.isFullScreen ? "yes" : "no", NSApp.activationPolicy().rawValue)
+                }
                 if mode.contains("customize") { after(2) { PCSessionStore.shared.customizing = true } }
+                // A device page, e.g. "cpu" or "disk-1", optionally following one thing on it.
+                if let name = env["HALCYON_DEBUG_PC_SESSION_PAGE"], let page = SessionPage(debugName: name) {
+                    after(2) {
+                        PCSessionStore.shared.focus = env["HALCYON_DEBUG_PC_SESSION_FOCUS"]
+                        PCSessionStore.shared.open(page)
+                    }
+                }
             }
         }
         if let scene = env["HALCYON_DEBUG_OPEN_WINDOW"], !scene.isEmpty {

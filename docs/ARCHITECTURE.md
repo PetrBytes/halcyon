@@ -33,7 +33,7 @@ Halcyon is a Swift Package (no Xcode project needed). Build with
   palette, backdrop and update rate are customisable and saved as one JSON value
   (`pcSession.settings`). It subscribes only to what its visible tiles show, at 1, 2 or 5
   second intervals. `LinkSession.startDemo()` fills it with a made-up PC for screenshots.
-- **PC windows** (`Link/`, `Mixer/`): pairing and the Remote PC window (processes, mixer),
+- **PC windows** (`Link/`, `Mixer/`): pairing, the Remote PC window (processes) and the PC session (`Link/Session`: overview tiles, device sidebar, device pages),
   and the Mac's own mixer. The PC's Claude Code usage reaches the Claude widget through
   `Link/ClaudeRemoteBridge.swift` (opt-in on the PC, see docs/PC_LINK.md).
 

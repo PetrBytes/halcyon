@@ -2,7 +2,7 @@
 """Plays the Mac against a real Halcyon Link server, end to end over TCP on 127.0.0.1.
 
 It starts build/link_host.exe (the real key store and the real network server, with a
-made-up mixer behind them), pairs with it the way a person would, by typing the code the
+made-up figures behind them), pairs with it the way a person would, by typing the code the
 Mac shows into the PC, and then checks what a paired Mac can do and what nobody else can.
 
     py -3.13 tools/mac_sim.py [--host build/link_host.exe] [--port 47391]
@@ -271,14 +271,6 @@ def refused(port: int) -> bool:
         return True
 
 
-def device(audio: dict, device_id: str) -> dict:
-    return next((d for d in audio.get("devices", []) if d.get("id") == device_id), {})
-
-
-def channel(audio: dict, channel_id: str) -> dict:
-    return next((c for c in audio.get("sonar", {}).get("channels", []) if c.get("id") == channel_id), {})
-
-
 def is_error(message, code: str) -> bool:
     return bool(message) and message.get("t") == "error" and message.get("code") == code
 
@@ -310,10 +302,10 @@ def scenario(check: Checks, exe: str, folder: str, wanted_port: int, hosts: list
     wire.close()
 
     wire = Wire(port)
-    wire.send_json({"t": "set", "target": "session", "id": "app-1", "volume": 0})
+    wire.send_json({"t": "sub", "stats": True})
     reply = wire.read_json()
-    check("a command from a peer that has not authenticated is refused",
-          (reply is None or reply.get("t") == "error") and wire.ends() and host.ask()["commands"] == 0, reply)
+    check("a message from a peer that has not authenticated is refused",
+          (reply is None or reply.get("t") == "error") and wire.ends() and host.ask()["demand"] == "", reply)
     wire.close()
 
     # --- pairing with the wrong code
@@ -366,60 +358,33 @@ def scenario(check: Checks, exe: str, folder: str, wanted_port: int, hosts: list
     check("the PC says nothing more until the Mac has proved its key",
           extra == "nothing" and host.ask()["sessions"] == [], extra)
 
-    session.send({"t": "sub", "stats": True, "procs": True, "audio": True, "levels": True})
-    audio = session.expect("audio") or {}
-    check("the mixer arrives on subscribing, with the app's icon",
-          bool(audio.get("sessions")) and audio["sessions"][0].get("icon") and device(audio, "out-1").get("default"),
-          audio)
+    session.send({"t": "sub", "stats": True, "procs": True, "game": True})
     check("stats arrive", session.expect("stats") is not None)
     check("the process list arrives", session.expect("procs") is not None)
-    check("levels arrive", session.expect("levels") is not None)
+    game = session.expect("game")
+    check("the game's frame rate arrives", bool(game) and game.get("fps") == 144, game)
     status = host.ask()
     check("the PC knows its session and what is being watched",
-          status["sessions"] == [mac.fingerprint] and status["demand"] == "stats,procs,audio,levels", status)
-    session.send({"t": "sub", "stats": True, "audio": True})
+          status["sessions"] == [mac.fingerprint] and status["demand"] == "stats,procs,game", status)
+    session.send({"t": "sub", "stats": True})
     session.send({"t": "ping", "ts": 42})
     check("a ping is answered", session.expect("pong", lambda m: m.get("ts") == 42) is not None)
+    status = host.until(lambda s: s["demand"] == "stats")
+    check("watching less samples less", status["demand"] == "stats", status)
 
-    # --- the one command
-    session.send({"t": "set", "target": "session", "id": "app-1", "volume": 0.25})
-    audio = session.expect("audio", lambda m: m["sessions"][0]["volume"] == 0.25)
-    check("a volume change comes back as the PC's new state", audio is not None)
-    check("an icon is only sent once in a connection", audio is not None and "icon" not in audio["sessions"][0], audio)
-    session.send({"t": "set", "target": "session", "id": "app-1", "volume": 7, "muted": True})
-    audio = session.expect("audio", lambda m: m["sessions"][0]["muted"])
-    check("a volume out of range is clamped", audio is not None and audio["sessions"][0]["volume"] == 1, audio)
-
-    before = host.ask()
-    session.send({"t": "set", "target": "session", "id": "nope", "volume": 0})
+    # --- a Mac can only watch
+    session.send({"t": "set", "target": "session", "id": "app-1", "volume": 0})
     session.send({"t": "set", "target": "file", "id": "win.ini", "volume": 0})
-    session.send({"t": "set", "target": "session", "id": "C:\\Windows\\win.ini", "volume": 0})
-    session.send({"t": "set", "target": "session", "id": "app-1", "volume": "loud"})
     session.send({"t": "run", "cmd": "calc.exe"})
     session.send({"t": "ping", "ts": 7})
     pong = session.expect("pong", lambda m: m.get("ts") == 7)
-    after = host.ask()
-    check("unknown ids, targets and message types do nothing",
-          pong is not None and after["commands"] == before["commands"] and after["dropped"] == before["dropped"] + 1,
-          after)
-
-    session.send({"t": "set", "target": "device", "id": "out-2", "default": True, "volume": 0.4})
-    audio = session.expect("audio", lambda m: device(m, "out-2").get("default"))
-    check("the default output can be changed",
-          audio is not None and device(audio, "out-2")["volume"] == 0.4 and not device(audio, "out-1")["default"], audio)
-    session.send({"t": "set", "target": "sonar", "id": "game", "muted": True})
-    session.send({"t": "set", "target": "chatmix", "value": 5})
-    audio = session.expect("audio", lambda m: m["sonar"]["chatMix"] == 1)
-    check("Sonar channels and ChatMix can be changed", audio is not None and channel(audio, "game").get("muted"), audio)
+    check("commands and unknown message types do nothing", pong is not None and host.ask()["demand"] == "stats")
 
     # --- one session per Mac, and frames that were tampered with
     second = Session(mac, port)
     second.read()
-    second.send({"t": "sub", "audio": True})
-    audio = second.expect("audio") or {"sessions": [{}]}
-    check("a new connection gets the PC's current values, and the icons again",
-          audio["sessions"][0].get("volume") == 1 and audio["sessions"][0].get("muted") and
-          audio["sessions"][0].get("icon"), audio)
+    second.send({"t": "sub", "stats": True})
+    check("a new connection streams again", second.expect("stats") is not None)
     check("a new session from the same Mac replaces its old one", session.wire.ends())
     session.wire.close()
     changed = bytearray(second.seal({"t": "ping", "ts": 1}))
@@ -458,7 +423,7 @@ def scenario(check: Checks, exe: str, folder: str, wanted_port: int, hosts: list
     port = status["port"]
     session = Session(mac, port)
     info = session.read() if session.ok else None
-    session.send({"t": "sub", "audio": True})
+    session.send({"t": "sub", "stats": True})
     status = host.until(lambda s: s["sessions"] == [mac.fingerprint])
     check("the Mac connects again without pairing", bool(info) and status["sessions"] == [mac.fingerprint], status)
 

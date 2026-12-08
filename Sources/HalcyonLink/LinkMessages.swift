@@ -4,7 +4,7 @@ import Foundation
 // completes only the hello and pairing messages are accepted; after it, everything is
 // encrypted. Unknown types and fields are ignored, so either side can add things later.
 // The PC can only ever send data: nothing it sends makes the Mac run code, open files
-// or URLs. The Mac's commands are a fixed list (volumes, mutes, default device).
+// or URLs. The Mac only watches: it has no commands for the PC at all.
 
 // MARK: Handshake (plaintext)
 
@@ -59,25 +59,22 @@ public struct Subscription: Codable, Equatable, Sendable {
     var t = "sub"
     public var stats = false
     public var procs = false
-    public var audio = false
-    /// Live audio meters (~20 Hz). Only while a mixer is on screen.
-    public var levels = false
     /// Claude Code usage on the PC. The PC only sends it when its owner turned sharing on.
     public var claude = false
+    /// The frame rate of the game in front. The PC only listens for frames while asked.
+    public var game = false
     /// Seconds between stats messages (1...10). Processes come half as often.
     public var every = 1
 
-    public init(stats: Bool = false, procs: Bool = false, audio: Bool = false, levels: Bool = false,
-                claude: Bool = false, every: Int = 1) {
+    public init(stats: Bool = false, procs: Bool = false, claude: Bool = false, game: Bool = false, every: Int = 1) {
         self.stats = stats
         self.procs = procs
-        self.audio = audio
-        self.levels = levels
         self.claude = claude
+        self.game = game
         self.every = min(max(every, 1), 10)
     }
 
-    var isEmpty: Bool { !stats && !procs && !audio && !levels && !claude }
+    var isEmpty: Bool { !stats && !procs && !claude && !game }
 }
 
 public struct PCInfo: Codable, Equatable, Sendable {
@@ -88,7 +85,154 @@ public struct PCInfo: Codable, Equatable, Sendable {
     public var gpu: String?
     public var ram: UInt64?
     public var vram: UInt64?
+    public var cpuBaseMHz: Double?
+    public var physicalCores: Int?
+    public var sockets: Int?
+    /// Cache sizes in bytes, all caches of a level added together.
+    public var l1: UInt64?
+    public var l2: UInt64?
+    public var l3: UInt64?
+    public var virtualization: Bool?
+    /// MT/s as configured, e.g. 6000.
+    public var ramSpeed: Int?
+    public var ramType: String?
+    public var ramForm: String?
+    public var ramSlots: Int?
+    public var ramSlotsUsed: Int?
+    public var disks: [PCDiskInfo]?
+
+    public init(host: String? = nil, os: String? = nil, cpu: String? = nil, cores: Int? = nil, gpu: String? = nil,
+                ram: UInt64? = nil, vram: UInt64? = nil) {
+        self.host = host
+        self.os = os
+        self.cpu = cpu
+        self.cores = cores
+        self.gpu = gpu
+        self.ram = ram
+        self.vram = vram
+    }
+
+    public func disk(_ index: Int) -> PCDiskInfo? { disks?.first { $0.i == index } }
 }
+
+/// A physical disk, as the PC describes it once.
+public struct PCDiskInfo: Codable, Equatable, Sendable, Identifiable {
+    public var i: Int
+    public var model: String?
+    /// "NVMe", "SATA", "USB" ...
+    public var bus: String?
+    public var ssd: Bool?
+    public var size: UInt64?
+    public var id: Int { i }
+
+    public init(i: Int, model: String?, bus: String?, ssd: Bool?, size: UInt64?) {
+        self.i = i
+        self.model = model
+        self.bus = bus
+        self.ssd = ssd
+        self.size = size
+    }
+
+    public var kind: String {
+        let type = ssd == true ? "SSD" : (ssd == false ? "HDD" : "Disk")
+        if let bus, !bus.isEmpty, bus != "NVMe" || ssd != true { return "\(bus) \(type)" }
+        return bus == "NVMe" ? "NVMe SSD" : type
+    }
+}
+
+/// One temperature (°C) or fan (RPM) reading.
+public struct PCSensor: Codable, Equatable, Sendable, Identifiable {
+    public enum Kind: String, Codable, Sendable { case cpu = "c", gpu = "g", disk = "d", board = "b", other = "o" }
+    public var n: String
+    public var k: String?
+    public var v: Double
+    public var id: String { n }
+    public var kind: Kind { Kind(rawValue: k ?? "o") ?? .other }
+
+    public init(n: String, k: String?, v: Double) {
+        self.n = n
+        self.k = k
+        self.v = v
+    }
+}
+
+/// One physical disk's activity: bytes per second, and how busy it is (0...1).
+public struct PCDiskIO: Codable, Equatable, Sendable, Identifiable {
+    public var i: Int
+    public var letters: String?
+    public var r: Double
+    public var w: Double
+    public var a: Double
+    public var temp: Double?
+    public var id: Int { i }
+
+    public init(i: Int, letters: String?, r: Double, w: Double, a: Double, temp: Double?) {
+        self.i = i
+        self.letters = letters
+        self.r = r
+        self.w = w
+        self.a = a
+        self.temp = temp
+    }
+}
+
+/// One network adapter: bytes per second, link speed in bits per second.
+public struct PCNetIO: Codable, Equatable, Sendable, Identifiable {
+    public var name: String
+    /// "w" Wi-Fi, "e" Ethernet, "o" other
+    public var kind: String?
+    public var rx: Double
+    public var tx: Double
+    public var speed: UInt64?
+    public var ip: String?
+    public var id: String { name }
+
+    public init(name: String, kind: String?, rx: Double, tx: Double, speed: UInt64?, ip: String?) {
+        self.name = name
+        self.kind = kind
+        self.rx = rx
+        self.tx = tx
+        self.speed = speed
+        self.ip = ip
+    }
+
+    public var symbol: String { kind == "w" ? "wifi" : (kind == "e" ? "cable.connector" : "network") }
+}
+
+/// The game in front on the PC (docs/PC_LINK.md, `game`).
+public struct PCGame: Codable, Equatable, Sendable {
+    public struct Last: Codable, Equatable, Sendable {
+        public var name: String
+        public var since: Double?
+        public var until: Double?
+        public var avg: Double?
+        public var low1: Double?
+    }
+
+    /// "off", "denied", "failed", "idle" or "playing".
+    public var state: String
+    public var name: String?
+    public var exe: String?
+    public var pid: Int?
+    public var api: String?
+    public var fps: Double?
+    public var avg: Double?
+    public var low1: Double?
+    public var low01: Double?
+    /// Average and longest frame of the last second, milliseconds.
+    public var ft: Double?
+    public var ftMax: Double?
+    public var stutters: Int?
+    public var frames: UInt64?
+    /// When the game's process started, Unix seconds.
+    public var since: Double?
+    public var last: Last?
+
+    public init(state: String) { self.state = state }
+
+    public var isPlaying: Bool { state == "playing" }
+}
+
 
 public struct PCStats: Codable, Equatable, Sendable {
     /// CPU usage 0...1 and per logical core.
@@ -123,6 +267,24 @@ public struct PCStats: Codable, Equatable, Sendable {
     /// Watts into (+) or out of (-) the battery.
     public var batteryRate: Double?
     public var onAC: Bool?
+    public var processes: Int?
+    public var threads: Int?
+    public var handles: Int?
+    public var commit: UInt64?
+    public var commitLimit: UInt64?
+    public var cached: UInt64?
+    public var pagedPool: UInt64?
+    public var nonpagedPool: UInt64?
+    public var gpuMemMHz: Double?
+    /// 0...1: the memory controller, the video encoder and decoder.
+    public var gpuMemBusy: Double?
+    public var gpuEnc: Double?
+    public var gpuDec: Double?
+    public var gpuPowerLimit: Double?
+    public var temps: [PCSensor]?
+    public var fans: [PCSensor]?
+    public var disks: [PCDiskIO]?
+    public var nets: [PCNetIO]?
 
     public init() {}
 
@@ -155,82 +317,6 @@ public struct PCProcess: Codable, Equatable, Sendable, Identifiable {
     public var mem: UInt64
     public var gpu: Double?
     public var id: Int { pid }
-}
-
-public struct PCAudioDevice: Codable, Equatable, Sendable, Identifiable {
-    public var id: String
-    public var name: String
-    public var volume: Double
-    public var muted: Bool
-    public var isDefault: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case id, name, volume, muted
-        case isDefault = "default"
-    }
-}
-
-public struct PCAudioSession: Codable, Equatable, Sendable, Identifiable {
-    public var id: String
-    /// Device the session plays on.
-    public var dev: String?
-    public var name: String
-    public var pid: Int?
-    public var volume: Double
-    public var muted: Bool
-    /// Small PNG of the app icon, base64 (sent once per session).
-    public var icon: String?
-}
-
-public struct SonarChannel: Codable, Equatable, Sendable, Identifiable {
-    /// master, game, chatRender, media, aux, chatCapture
-    public var id: String
-    public var volume: Double
-    public var muted: Bool
-
-    public var title: String {
-        switch id {
-        case "master": return "Master"
-        case "game": return "Game"
-        case "chatRender": return "Chat"
-        case "media": return "Media"
-        case "aux": return "Aux"
-        case "chatCapture": return "Mic"
-        default: return id.prefix(1).uppercased() + id.dropFirst()
-        }
-    }
-
-    public var symbol: String {
-        switch id {
-        case "master": return "speaker.wave.3.fill"
-        case "game": return "gamecontroller.fill"
-        case "chatRender": return "bubble.left.and.bubble.right.fill"
-        case "media": return "music.note"
-        case "aux": return "slider.horizontal.3"
-        case "chatCapture": return "mic.fill"
-        default: return "waveform"
-        }
-    }
-}
-
-public struct SonarState: Codable, Equatable, Sendable {
-    /// "classic" or "stream"
-    public var mode: String?
-    public var channels: [SonarChannel]
-    /// -1 (all game) ... 1 (all chat), nil if ChatMix is unavailable.
-    public var chatMix: Double?
-}
-
-public struct PCAudio: Codable, Equatable, Sendable {
-    public var devices: [PCAudioDevice]
-    public var sessions: [PCAudioSession]
-    public var sonar: SonarState?
-}
-
-/// Live peak levels, 0...1, by session and device id.
-public struct PCLevels: Codable, Equatable, Sendable {
-    public var s: [String: Double]?
-    public var d: [String: Double]?
 }
 
 /// The PC's Claude Code usage (docs/PC_LINK.md, `claude`). Token counts only: the PC never
@@ -303,24 +389,6 @@ public struct PCClaudeUsage: Codable, Equatable, Sendable {
 
 struct ProcessList: Codable {
     var list: [PCProcess]
-}
-
-/// One command from the Mac. Only these targets exist; the PC ignores anything else.
-public struct SetCommand: Codable, Equatable, Sendable {
-    var t = "set"
-    /// "session", "device", "sonar" or "chatmix"
-    public var target: String
-    public var id: String?
-    public var volume: Double?
-    public var muted: Bool?
-    public var value: Double?
-    /// Make this device the default output.
-    public var makeDefault: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case t, target, id, volume, muted, value
-        case makeDefault = "default"
-    }
 }
 
 /// Decoding helpers with friendly errors.

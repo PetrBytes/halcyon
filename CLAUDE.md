@@ -36,7 +36,7 @@ file is for whoever works on it next, human or AI. Read it before changing anyth
 
 - Words in the commit message switch on extra CI steps:
   - `[shots]` runs `scripts/ci-screenshots.sh`: a screenshot of every main window page, each
-    panel tab, the widget HUD, Keep Awake on, the PC session (demo PC), the Remote PC and
+    panel tab, the widget HUD, Keep Awake on, the PC session and each of its device pages (demo PC), the Remote PC and
     mixer windows, and the reopen and migration checks. They land in `ci-results/<branch>/shots/`.
   - `[ui]` runs `scripts/ui-snapshot.sh`: the app writes down its own view tree and
     accessibility tree (`ui-snapshot/`). Use it for layout bugs that screenshots can't explain.
