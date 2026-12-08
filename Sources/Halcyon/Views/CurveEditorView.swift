@@ -1,5 +1,6 @@
 import AppKit
 import FanControlEngine
+import HUDKit
 import SwiftUI
 
 /// Interactive temperature (x) → fan speed % (y) graph.
@@ -175,15 +176,15 @@ struct CurveEditorView: View {
                 path.move(to: CGPoint(x: x, y: plot.minY))
                 path.addLine(to: CGPoint(x: x, y: plot.maxY))
             }
-            .stroke(Color.orange, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            .stroke(Palette.warning, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
 
             if let out = liveOutput {
                 let p = position(temperature: temp, percent: out, in: plot)
-                Circle().fill(Color.orange).frame(width: 10, height: 10).position(p)
+                Circle().fill(Palette.warning).frame(width: 10, height: 10).position(p)
                 Text("\(Format.temp(temp)) · \(Format.percent(out))")
                     .font(.caption.monospacedDigit().bold())
                     .padding(.horizontal, 5).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.orange.opacity(0.2)))
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Palette.warning.opacity(0.2)))
                     // Below-right of the dot, where the (rising) curve has no handles.
                     .position(x: min(max(p.x + 48, plot.minX + 50), plot.maxX - 50),
                               y: min(plot.maxY - 10, p.y + 20))

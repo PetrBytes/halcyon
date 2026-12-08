@@ -91,7 +91,7 @@ private struct DiskUsageSection: View {
                 Spacer(minLength: 6)
                 Text("\(Format.load(volume.usedFraction)) used").fontWeight(.semibold).monospacedDigit()
             }
-            HUDMeter(volume.usedFraction, tint: volume.usedFraction > 0.9 ? .orange : nil)
+            HUDMeter(volume.usedFraction, tint: volume.usedFraction > 0.9 ? Palette.warning : nil)
             HStack {
                 Text("\(Format.bytes(volume.used)) of \(Format.bytes(volume.total))")
                 Spacer(minLength: 6)
@@ -114,14 +114,14 @@ private struct DiskActivitySection: View {
         VStack(alignment: .leading, spacing: 6) {
             if context.isOn("activity") {
                 HStack(spacing: 10) {
-                    HUDRateTile("arrow.down", Format.rate(disks.readRate), caption: "Read", tint: Brand.cyan)
-                    HUDRateTile("arrow.up", Format.rate(disks.writeRate), caption: "Write", tint: Brand.ember)
+                    HUDRateTile("arrow.down", Format.rate(disks.readRate), caption: "Read", tint: Palette.incoming)
+                    HUDRateTile("arrow.up", Format.rate(disks.writeRate), caption: "Write", tint: Palette.outgoing)
                 }
             }
             if context.isOn("graph") {
                 let top = HUDScale.nice(max(disks.readHistory.peak ?? 0, disks.writeHistory.peak ?? 0), floor: 1_000_000)
-                HUDLineChart([HUDSeries(disks.readHistory.values, tint: Brand.cyan),
-                              HUDSeries(disks.writeHistory.values, tint: Brand.ember)],
+                HUDLineChart([HUDSeries(disks.readHistory.values, tint: Palette.incoming),
+                              HUDSeries(disks.writeHistory.values, tint: Palette.outgoing)],
                              max: top, scale: Format.rate(top), capacity: disks.readHistory.capacity)
             }
             if context.isOn("session"), let read = disks.sessionRead, let written = disks.sessionWritten {
@@ -139,8 +139,8 @@ private struct DiskHealthSection: View {
         VStack(alignment: .leading, spacing: 3) {
             HUDSectionTitle("Drive health")
             if let health = disks.health {
-                HUDRow("Status", health.verified ? "Verified" : "Failing", tint: health.verified ? .green : .red)
-                HUDRow("Health", Format.load(health.health), tint: health.health < 0.8 ? .orange : nil)
+                HUDRow("Status", health.verified ? "Verified" : "Failing", tint: health.verified ? Palette.good : Palette.critical)
+                HUDRow("Health", Format.load(health.health), tint: health.health < 0.8 ? Palette.warning : nil)
                 if let t = health.temperature { HUDRow("Temperature", Format.temp(t)) }
                 HUDRow("Total written", Format.bytes(health.bytesWritten))
                 HUDRow("Total read", Format.bytes(health.bytesRead))
@@ -191,7 +191,7 @@ private struct ExternalDisksSection: View {
                     .disabled(ejecting)
             }
             if let message {
-                Text(message).font(.system(size: 11)).foregroundStyle(.orange)
+                Text(message).font(.system(size: 11)).foregroundStyle(Palette.warning)
             }
         }
     }

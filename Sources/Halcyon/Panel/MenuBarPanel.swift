@@ -90,7 +90,6 @@ struct MenuBarPanel: View {
     @AppStorage("panel.tab.disks.shown") private var showDisksTab = true
     @AppStorage("panel.tab.awake.shown") private var showAwakeTab = true
     @State private var contentHeight: CGFloat = 320
-    @Environment(\.branded) private var branded
     @State private var closing: Task<Void, Never>?
 
     private var tabs: [PanelTab] {
@@ -145,9 +144,9 @@ struct MenuBarPanel: View {
         }
         .padding(12)
         .frame(width: 344)
-        // The Halcyon theme's night sky, with the stars kept still: the panel opens and closes
+        // The theme's canvas (Halcyon's night sky, Midnight's indigo), with the stars kept still: the panel opens and closes
         // too often for anything in it to move.
-        .background { if branded { Backdrop(twinkle: false) } }
+        .background { Backdrop(twinkle: false) }
         .buttonStyle(.premium)
         .background(WindowVisibilityReader(instant: true) { visible in
             Self.isOnScreen = visible

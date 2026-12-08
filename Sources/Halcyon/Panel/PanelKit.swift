@@ -122,7 +122,6 @@ struct PanelModule<Content: View, Accessory: View>: View {
     var symbol: String?
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
-    @Environment(\.branded) private var branded
 
     init(_ title: String, symbol: String? = nil,
          @ViewBuilder content: () -> Content,
@@ -147,14 +146,7 @@ struct PanelModule<Content: View, Accessory: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            if branded {
-                CardSurface(cornerRadius: 14)
-            } else {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panelModuleFill)
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
-            }
-        }
+        .background(CardSurface(cornerRadius: 14))
     }
 }
 
@@ -165,11 +157,6 @@ extension PanelModule where Accessory == EmptyView {
 }
 
 extension Theme {
-    /// Module surface on the panel's translucent background.
-    static let panelModuleFill = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            ? NSColor(white: 1, alpha: 0.06) : NSColor(white: 1, alpha: 0.6)
-    })
     /// A tile inside a module (temperature tiles, disk chips).
     static let panelTileFill = Color.primary.opacity(0.055)
 }

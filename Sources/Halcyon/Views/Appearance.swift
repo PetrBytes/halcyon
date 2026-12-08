@@ -15,27 +15,50 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// A colour theme: an accent colour (Apple's system palette) plus an optional soft wash
-/// behind the pages. Everything is a flat fill, so themes cost nothing at runtime. The
-/// Halcyon theme (the default) is the app's own look: see `Brand` and `Backdrop`.
+/// What a dark theme paints behind every window, sidebar, title bar and panel.
+struct ThemeCanvas {
+    /// The flat colour (also the windows' own background, so title bars and glass sample it).
+    var base: Color
+    var nsBase: NSColor
+    /// A soft glow of the accent at the top.
+    var glow: Color
+    /// A faint warm glow at the bottom right.
+    var warmGlow: Color?
+    /// The Halcyon night sky's stars.
+    var stars = false
+}
+
+/// A colour theme: an accent colour plus, for the dark themes, a canvas of its own. Every view
+/// takes its colours from the theme (`@Environment(\.appTheme)`) and `Palette`, never from a
+/// hard-coded colour, so each theme reaches every page, panel and widget. Everything is a flat
+/// fill or a gradient drawn once, so themes cost nothing at runtime. The Halcyon theme (the
+/// default) is the app's own look: see `Brand` and `Backdrop`.
 struct AppTheme: Identifiable, Equatable {
     let id: String
     let name: String
     /// nil = follow the accent colour chosen in System Settings.
     let accent: NSColor?
-    /// Background wash strength (0 = none).
+    /// Background wash strength (0 = none) for the light themes.
     let wash: Double
-    /// Midnight-style themes force Dark mode and use their own deep background.
+    /// Dark themes with their own canvas force Dark mode.
     var forcesDark = false
-    var background: Color?
-    /// Halcyon's own look: night sky backdrop, orange calls to action, gradient meters.
+    var canvas: ThemeCanvas?
+    /// Halcyon's own look: night sky with stars, orange calls to action.
     var branded = false
+    /// Light and dark ends of the accent, for icon chips, meters and the call to action.
+    var accentLight: Color?
+    var accentDeep: Color?
+    /// The widgets' colours.
+    var hud = HUDAppearance.plain
 
     static let defaultID = "halcyon"
 
     static let all: [AppTheme] = [
         AppTheme(id: "halcyon", name: "Halcyon", accent: Brand.accent, wash: 0, forcesDark: true,
-                 background: Brand.night, branded: true),
+                 canvas: ThemeCanvas(base: Palette.night, nsBase: Palette.nsP3(0.027, 0.039, 0.078),
+                                     glow: Palette.wing.opacity(0.24), warmGlow: Palette.ember.opacity(0.10),
+                                     stars: true),
+                 branded: true, accentLight: Palette.cyan, accentDeep: Palette.deepBlue, hud: .halcyon),
         AppTheme(id: "system", name: "System", accent: nil, wash: 0),
         AppTheme(id: "ocean", name: "Ocean", accent: .systemBlue, wash: 0.05),
         AppTheme(id: "lavender", name: "Lavender", accent: .systemPurple, wash: 0.05),
@@ -44,8 +67,10 @@ struct AppTheme: Identifiable, Equatable {
         AppTheme(id: "forest", name: "Forest", accent: .systemGreen, wash: 0.05),
         AppTheme(id: "mint", name: "Mint", accent: .systemTeal, wash: 0.05),
         AppTheme(id: "graphite", name: "Graphite", accent: .systemGray, wash: 0.03),
-        AppTheme(id: "midnight", name: "Midnight", accent: .systemIndigo, wash: 0, forcesDark: true,
-                 background: Color(red: 0.06, green: 0.07, blue: 0.14)),
+        AppTheme(id: "midnight", name: "Midnight", accent: Palette.nsP3(0.470, 0.500, 1.000), wash: 0, forcesDark: true,
+                 canvas: ThemeCanvas(base: Palette.midnight, nsBase: Palette.nsP3(0.059, 0.067, 0.137),
+                                     glow: Palette.indigo.opacity(0.22), warmGlow: nil),
+                 accentLight: Palette.lilac, accentDeep: Palette.indigo, hud: .midnight),
     ]
 
     static func named(_ id: String) -> AppTheme { all.first { $0.id == id } ?? all[0] }
@@ -56,6 +81,46 @@ struct AppTheme: Identifiable, Equatable {
     var accentColor: Color? { accent.map { Color(nsColor: $0) } }
     /// Swatch shown in Settings (the system accent for "System").
     var swatch: Color { accentColor ?? Color(nsColor: .controlAccentColor) }
+
+    // MARK: Fills every view shares
+
+    /// Icon chips (page headers, hero screens) and switched-on quick actions.
+    var chipFill: AnyShapeStyle {
+        if let light = accentLight, let deep = accentDeep, let accent = accentColor {
+            return AnyShapeStyle(LinearGradient(colors: [light, accent, deep],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        return AnyShapeStyle(Color.accentColor.gradient)
+    }
+
+    /// Meters that don't pick their own colour, left to right.
+    var meterGradient: LinearGradient {
+        if let light = accentLight, let accent = accentColor {
+            return LinearGradient(colors: [accent, light], startPoint: .leading, endPoint: .trailing)
+        }
+        return LinearGradient(colors: [Color.accentColor.opacity(0.75), Color.accentColor],
+                              startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// The one call to action on a page: the kingfisher's orange under Halcyon, the accent
+    /// otherwise (a gradient of it under the other dark themes).
+    func ctaFill(opacity: Double = 1) -> AnyShapeStyle {
+        if branded {
+            return AnyShapeStyle(LinearGradient(colors: [Brand.ember.opacity(opacity), Brand.flame.opacity(opacity)],
+                                                startPoint: .top, endPoint: .bottom))
+        }
+        if let light = accentLight, let accent = accentColor {
+            return AnyShapeStyle(LinearGradient(colors: [light.opacity(opacity * 0.9), accent.opacity(opacity)],
+                                                startPoint: .top, endPoint: .bottom))
+        }
+        return AnyShapeStyle(Color.accentColor.opacity(opacity))
+    }
+
+    /// Something switched on that is warm by nature (Boost): orange under Halcyon, otherwise
+    /// the theme's call to action.
+    var warmFill: AnyShapeStyle {
+        branded ? AnyShapeStyle(Brand.emberGradient) : ctaFill()
+    }
 
     static func == (a: AppTheme, b: AppTheme) -> Bool { a.id == b.id }
 }
@@ -94,26 +159,58 @@ struct ThemedModifier: ViewModifier {
         // Children format temperatures after this runs, so they see the new unit at once.
         let _ = { Format.fahrenheit = fahrenheit }()
         content
-            .accentColor(theme.accentColor)   // drives Color.accentColor in our own views
-            .tint(theme.accentColor)          // drives standard controls (toggles, sliders)
-            .environment(\.branded, theme.branded)
-            .environment(\.hudAppearance, theme.branded ? .halcyon : .plain)   // widget previews
+            // The background first, so the theme's environment below reaches it too.
             .background {
                 if showsBackground {
-                    if theme.branded {
+                    WindowCanvasColor(color: theme.canvas?.nsBase)
+                    if theme.canvas != nil {
                         Backdrop()
-                    } else if let bg = theme.background {
-                        bg.ignoresSafeArea()
                     } else if theme.wash > 0, let a = theme.accentColor {
                         a.opacity(theme.wash).ignoresSafeArea()
                     }
                 }
             }
+            .accentColor(theme.accentColor)   // drives Color.accentColor in our own views
+            .tint(theme.accentColor)          // drives standard controls (toggles, sliders)
+            .environment(\.branded, theme.branded)
+            .environment(\.appTheme, theme)
+            .environment(\.hudAppearance, theme.hud)   // widget previews
     }
 }
 
 extension View {
     func themed(background: Bool = true) -> some View { modifier(ThemedModifier(showsBackground: background)) }
+}
+
+/// Gives the window the theme's canvas colour as its own background, so the title bar, the
+/// sidebar's glass and the edges seen while resizing match the page instead of showing the
+/// system's grey. Puts the system colour back when the theme has no canvas.
+struct WindowCanvasColor: NSViewRepresentable {
+    var color: NSColor?
+
+    func makeNSView(context: Context) -> CanvasColorView { CanvasColorView() }
+
+    func updateNSView(_ view: CanvasColorView, context: Context) {
+        view.color = color
+        view.apply()
+    }
+
+    final class CanvasColorView: NSView {
+        var color: NSColor?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            guard let window else { return }
+            let wanted = color ?? .windowBackgroundColor
+            if window.backgroundColor != wanted { window.backgroundColor = wanted }
+        }
+    }
 }
 
 // MARK: - Settings pickers (styled after System Settings › Appearance)
@@ -137,8 +234,8 @@ struct ThemePicker: View {
                             Circle().fill(LinearGradient(colors: [Brand.night, Brand.deepBlue, Brand.cyan],
                                                          startPoint: .bottomLeading, endPoint: .topTrailing))
                             Circle().fill(Brand.ember).frame(width: 6, height: 6).offset(x: 5, y: 5)
-                        } else if t.forcesDark {
-                            Circle().fill(LinearGradient(colors: [Color(red: 0.06, green: 0.07, blue: 0.14), t.swatch],
+                        } else if let canvas = t.canvas {
+                            Circle().fill(LinearGradient(colors: [canvas.base, t.swatch],
                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                         } else {
                             Circle().fill(t.swatch)

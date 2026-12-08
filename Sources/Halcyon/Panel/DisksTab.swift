@@ -1,4 +1,5 @@
 import AppKit
+import HUDKit
 import SwiftUI
 import SystemMetrics
 
@@ -95,8 +96,8 @@ struct VolumeUsageModule: View {
 }
 
 struct DiskActivityModule: View {
-    static let readTint = Color.blue
-    static let writeTint = Color.pink
+    static let readTint = Palette.incoming
+    static let writeTint = Palette.outgoing
 
     var body: some View {
         let disks = DiskMonitor.shared
@@ -146,7 +147,7 @@ struct DriveHealthModule: View {
                     HStack {
                         Text("Status").foregroundStyle(.secondary)
                         Spacer()
-                        StatusPill(text: h.verified ? "Verified" : "Needs attention", tint: h.verified ? .green : .orange)
+                        StatusPill(text: h.verified ? "Verified" : "Needs attention", tint: h.verified ? Palette.good : Palette.warning)
                     }
                     .font(.callout)
                     DetailRow(title: "Health", value: Format.load(h.health))
@@ -198,7 +199,7 @@ struct DiskToolsModule: View {
                 Text("No external disk to eject.").font(.caption).foregroundStyle(.secondary)
             }
             if let message {
-                Text(message).font(.caption).foregroundStyle(.orange)
+                Text(message).font(.caption).foregroundStyle(Palette.warning)
             }
         }
     }

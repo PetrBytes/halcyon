@@ -82,6 +82,17 @@ for page in fans activity; do
   shot "dark-$page" "6" $MOCK $FRONT "HALCYON_START_PAGE=$page"
 done
 
+# The other themes must look like one app too: a few pages and the panel under Midnight, and
+# the Activity page under the System theme in light mode.
+for page in activity widgets fans; do
+  reset_prefs; pref theme midnight
+  shot "theme-midnight-$page" "6" $MOCK $FRONT "HALCYON_START_PAGE=$page"
+done
+reset_prefs; pref theme midnight; pref showWindowAtLaunch -bool false; pref panel.tab system
+shot "theme-midnight-panel" "6" $MOCK HALCYON_DEBUG_OPEN_PANEL=1
+reset_prefs; pref theme system; pref appearance light
+shot "theme-system-activity" "6" $MOCK $FRONT "HALCYON_START_PAGE=activity"
+
 # The menu bar panel, one shot per tab, with the main window hidden at launch.
 for tab in fans system disks awake; do
   reset_prefs; pref showWindowAtLaunch -bool false; pref panel.tab "$tab"

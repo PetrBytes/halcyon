@@ -1,5 +1,6 @@
 import AppKit
 import HalcyonLink
+import HUDKit
 import SwiftUI
 
 /// Window › Remote PC: live stats of a paired Windows PC and its processes.
@@ -121,9 +122,9 @@ private struct StatusDot: View {
     }
     private var color: Color {
         switch phase {
-        case .connected: return .green
-        case .connecting: return .yellow
-        case .failed: return .red
+        case .connected: return Palette.good
+        case .connecting: return Palette.caution
+        case .failed: return Palette.critical
         default: return .secondary
         }
     }
@@ -137,7 +138,7 @@ private struct ConnectingView: View {
         VStack(spacing: 12) {
             Spacer()
             if case let .failed(message) = phase {
-                Image(systemName: "wifi.exclamationmark").font(.system(size: 34)).foregroundStyle(.orange)
+                Image(systemName: "wifi.exclamationmark").font(.system(size: 34)).foregroundStyle(Palette.warning)
                 Text(message).multilineTextAlignment(.center).frame(maxWidth: 420)
                 Text("Retrying automatically.").font(.caption).foregroundStyle(.secondary)
             } else {
@@ -161,19 +162,19 @@ struct PCOverview: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 640), spacing: Theme.spacing)],
                   alignment: .leading, spacing: Theme.spacing) {
             GaugeCard(title: "CPU", symbol: "cpu",
-                      value: s?.cpu ?? 0, tint: .blue,
+                      value: s?.cpu ?? 0, tint: .accentColor,
                       details: [s?.cpuTemp.map { Format.temp($0) }, LinkFormat.clock(s?.cpuMHz),
                                 LinkFormat.watts(s?.cpuPower)],
                       history: link.history.cpu.values, model: info?.cpu)
             GaugeCard(title: "GPU", symbol: "rectangle.3.group",
-                      value: s?.gpu ?? 0, tint: .purple,
+                      value: s?.gpu ?? 0, tint: Palette.gpu,
                       details: [s?.gpuTemp.map { Format.temp($0) }, LinkFormat.clock(s?.gpuMHz),
                                 LinkFormat.watts(s?.gpuPower),
                                 s?.gpuFan.map { String(format: "%.0f%% fan", $0 * 100) }],
                       history: link.history.gpu.values, model: info?.gpu,
                       bar: vramBar(s, info))
             GaugeCard(title: "Memory", symbol: "memorychip",
-                      value: memoryFraction(s, info), tint: .teal,
+                      value: memoryFraction(s, info), tint: Palette.memory,
                       details: [memoryText(s, info)],
                       history: link.history.memory.values, model: nil)
             NetworkCard(stats: s, history: link.history)
@@ -261,11 +262,11 @@ private struct NetworkCard: View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle(title: "Network", symbol: "network")
             HStack(spacing: 22) {
-                rate("Download", stats?.netRx, symbol: "arrow.down", tint: .blue)
-                rate("Upload", stats?.netTx, symbol: "arrow.up", tint: .pink)
+                rate("Download", stats?.netRx, symbol: "arrow.down", tint: Palette.incoming)
+                rate("Upload", stats?.netTx, symbol: "arrow.up", tint: Palette.outgoing)
                 Spacer()
             }
-            PCSparkline(values: history.netRx.values, second: history.netTx.values, tint: .blue, secondTint: .pink, height: 70)
+            PCSparkline(values: history.netRx.values, second: history.netTx.values, tint: Palette.incoming, secondTint: Palette.outgoing, height: 70)
         }
         .card()
     }
@@ -306,7 +307,7 @@ private struct DisksCard: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     MeterBar(fraction: d.total > 0 ? Double(d.used) / Double(d.total) : 0,
-                             tint: d.total > 0 && Double(d.used) / Double(d.total) > 0.9 ? Color.orange : Color.accentColor)
+                             tint: d.total > 0 && Double(d.used) / Double(d.total) > 0.9 ? Palette.warning : Color.accentColor)
                 }
             }
         }
@@ -348,7 +349,7 @@ struct PCProcessesView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                TextField("Filter", text: $filter).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
+                SearchBox(text: $filter, prompt: "Filter").frame(maxWidth: 240)
                 Spacer()
                 PillPicker(options: [(false, "CPU", nil), (true, "Memory", nil)], selection: $sortByMemory)
                     .frame(width: 180)
@@ -362,6 +363,12 @@ struct PCProcessesView: View {
                 TableColumn("GPU") { p in Text(p.gpu.map { LinkFormat.percent($0) } ?? "–").monospacedDigit() }.width(60)
                 TableColumn("PID") { p in Text("\(p.pid)").monospacedDigit().foregroundStyle(.secondary) }.width(70)
             }
+            .alternatingRowBackgrounds(.disabled)
+            .seeThroughUnderTheme()
+            .padding(.vertical, 4)
+            .background(CardSurface())
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+            .padding([.horizontal, .bottom], Theme.pagePadding)
         }
     }
 

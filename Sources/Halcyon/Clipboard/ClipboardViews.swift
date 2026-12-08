@@ -38,7 +38,7 @@ struct ClipboardPane: View {
                 .disabled(!shortcutEnabled)
                 if enabled, shortcutEnabled, let refused = history.hotKey.refusedCombo {
                     RowNote(text: "macOS refused \(refused.display). Another app probably uses it: pick another.",
-                            tint: .orange, symbol: "exclamationmark.triangle")
+                            tint: Palette.warning, symbol: "exclamationmark.triangle")
                 }
             }
             .disabled(!enabled)
@@ -55,7 +55,7 @@ struct ClipboardPane: View {
                                 subtitle: canPaste
                                     ? "Allowed in System Settings › Privacy & Security › Accessibility."
                                     : "macOS asks you to turn Halcyon on under Privacy & Security › Accessibility. Halcyon only uses it to press ⌘V and to open the menu at your text cursor.",
-                                tint: canPaste ? .green : .orange) {
+                                tint: canPaste ? Palette.good : Palette.warning) {
                         if !canPaste {
                             Button("Allow…") { ClipboardPanel.requestPastePermission() }
                         }
@@ -82,7 +82,7 @@ struct ClipboardPane: View {
                 SettingsDivider()
                 SettingsRow(symbol: "trash", title: "Clear the history",
                             subtitle: "\(history.items.count) item\(history.items.count == 1 ? "" : "s") now, \(history.items.filter(\.pinned).count) pinned.",
-                            tint: .red) {
+                            tint: Palette.critical) {
                     Button("Clear…") { confirmClear = true }
                         .disabled(history.items.isEmpty)
                 }
@@ -115,7 +115,7 @@ private struct RecentClipRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            IconTile(symbol: item.pinned ? "pin.fill" : "text.alignleft", tint: item.pinned ? .orange : .secondary)
+            IconTile(symbol: item.pinned ? "pin.fill" : "text.alignleft", tint: item.pinned ? Palette.warning : .secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.preview(limit: 90)).lineLimit(1)
                 HStack(spacing: 6) {
@@ -184,7 +184,7 @@ private struct ClipboardWidgetView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 5) {
                                 if item.pinned {
-                                    Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.orange)
+                                    Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(Palette.warning)
                                 }
                                 Text(item.preview(limit: 80)).lineLimit(1)
                             }

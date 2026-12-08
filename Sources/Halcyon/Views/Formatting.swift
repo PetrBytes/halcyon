@@ -1,5 +1,6 @@
 import FanControlCore
 import Foundation
+import HUDKit
 import SwiftUI
 
 enum Format {
@@ -43,10 +44,10 @@ enum Format {
 /// Colour that goes from green (cool) to red (hot).
 func temperatureColor(_ c: Double) -> Color {
     switch c {
-    case ..<50: return .green
-    case ..<70: return .yellow
-    case ..<85: return .orange
-    default: return .red
+    case ..<50: return Palette.good
+    case ..<70: return Palette.caution
+    case ..<85: return Palette.warning
+    default: return Palette.critical
     }
 }
 
@@ -122,5 +123,5 @@ extension Format {
 
 /// Accent for normal load, orange when busy, red when maxed out.
 func loadColor(_ fraction: Double) -> Color {
-    fraction >= 0.9 ? .red : fraction >= 0.7 ? .orange : .accentColor
+    fraction >= 0.9 ? Palette.critical : fraction >= 0.7 ? Palette.warning : .accentColor
 }

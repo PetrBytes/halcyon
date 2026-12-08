@@ -94,7 +94,7 @@ private struct SpotifyWidgetView: View {
                     ControlButton(symbol: "shuffle", size: 12, help: shuffling ? "Turn shuffle off" : "Turn shuffle on") {
                         monitor.send(.shuffle(!shuffling))
                     }
-                    .foregroundStyle(shuffling ? Color.green : Color.secondary)
+                    .foregroundStyle(shuffling ? Palette.good : Color.secondary)
                 }
                 ControlButton(symbol: "backward.fill", help: "Previous") { monitor.send(.previous) }
                 ControlButton(symbol: monitor.state == .playing ? "pause.fill" : "play.fill", size: 18,
@@ -126,7 +126,7 @@ private struct PlaybackBar: View {
     private func bar(at date: Date) -> some View {
         let elapsed = Spotify.elapsed(position: position, since: since, playing: playing, duration: duration, at: date)
         return VStack(spacing: 3) {
-            HUDMeter(elapsed / duration, tint: .green)
+            HUDMeter(elapsed / duration, tint: Palette.good)
             HStack {
                 Text(Self.clock(elapsed))
                 Spacer(minLength: 6)
@@ -194,9 +194,9 @@ private struct SpotifyWidgetSettings: View {
             HStack(spacing: 10) {
                 switch monitor.controlAccess {
                 case .allowed:
-                    Label("Halcyon can control Spotify", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Halcyon can control Spotify", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.good)
                 case .denied:
-                    Label("Control is turned off", systemImage: "xmark.circle.fill").foregroundStyle(.orange)
+                    Label("Control is turned off", systemImage: "xmark.circle.fill").foregroundStyle(Palette.warning)
                     Button("Open Automation Settings") { monitor.openPrivacySettings() }
                 case .notAsked, .unknown:
                     Button("Allow Control") { monitor.requestControl() }.disabled(!monitor.isRunning)

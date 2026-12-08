@@ -1,5 +1,6 @@
 import AppKit
 import HUDKit
+import ObjectiveC
 import SwiftUI
 
 /// The app's small design system: one place for spacing, corner radii, card surfaces,
@@ -51,16 +52,19 @@ struct CardModifier: ViewModifier {
     }
 }
 
-/// The fill and edge of a card. Under the Halcyon theme it is a faint sheet of glass with a lit
-/// top edge; otherwise the plain card fill and a hairline.
+/// The fill and edge of every card, tile and module in the app. Under a theme with its own
+/// canvas (Halcyon, Midnight) it is a faint sheet of glass with a lit top edge; otherwise the
+/// plain card fill. The edge is one device pixel wide, so it stays crisp on a Retina display.
 struct CardSurface: View {
     var cornerRadius: CGFloat = Theme.radius
     var hovering = false
-    @Environment(\.branded) private var branded
+    @Environment(\.appTheme) private var theme
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if branded {
+        let hairline = 1 / max(scale, 1)
+        if theme.canvas != nil {
             shape
                 .fill(LinearGradient(colors: [Color.white.opacity(hovering ? 0.10 : 0.075),
                                               Color.white.opacity(hovering ? 0.055 : 0.035)],
@@ -69,11 +73,12 @@ struct CardSurface: View {
                     hovering ? AnyShapeStyle(Color.accentColor.opacity(0.5))
                              : AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.17), Color.white.opacity(0.045)],
                                                             startPoint: .top, endPoint: .bottom)),
-                    lineWidth: 1))
+                    lineWidth: hairline))
         } else {
             shape
                 .fill(hovering ? Theme.cardHoverFill : Theme.cardFill)
-                .overlay(shape.strokeBorder(hovering ? Color.accentColor.opacity(0.25) : Theme.border, lineWidth: 1))
+                .overlay(shape.strokeBorder(hovering ? Color.accentColor.opacity(0.25) : Theme.border.opacity(1.6),
+                                            lineWidth: hairline))
         }
     }
 }
@@ -123,7 +128,7 @@ struct PremiumButtonStyle: ButtonStyle {
         let kind: Kind
         @Environment(\.isEnabled) private var enabled
         @Environment(\.controlSize) private var controlSize
-        @Environment(\.branded) private var branded
+        @Environment(\.appTheme) private var theme
         @State private var hovering = false
 
         var body: some View {
@@ -152,7 +157,7 @@ struct PremiumButtonStyle: ButtonStyle {
         private func foreground(_ k: Kind) -> Color {
             switch k {
             case .prominent: return .white
-            case .destructive: return .red
+            case .destructive: return Palette.critical
             default: return .primary
             }
         }
@@ -161,13 +166,9 @@ struct PremiumButtonStyle: ButtonStyle {
             switch k {
             case .prominent:
                 // The Halcyon theme's call to action is the kingfisher's orange.
-                let opacity = pressed ? 0.75 : hovering ? 0.9 : 1
-                return branded
-                    ? AnyShapeStyle(LinearGradient(colors: [Brand.ember.opacity(opacity), Brand.flame.opacity(opacity)],
-                                                   startPoint: .top, endPoint: .bottom))
-                    : AnyShapeStyle(Color.accentColor.opacity(opacity))
+                return theme.ctaFill(opacity: pressed ? 0.75 : hovering ? 0.9 : 1)
             case .destructive:
-                return AnyShapeStyle(Color.red.opacity(pressed ? 0.2 : hovering ? 0.12 : 0.06))
+                return AnyShapeStyle(Palette.critical.opacity(pressed ? 0.2 : hovering ? 0.12 : 0.06))
             case .standard:
                 return AnyShapeStyle(pressed ? Theme.pressFill : hovering ? Theme.hoverFill.opacity(1.6) : Theme.hoverFill.opacity(0.6))
             case .plain:
@@ -179,7 +180,7 @@ struct PremiumButtonStyle: ButtonStyle {
             switch k {
             case .standard: return AnyShapeStyle(Theme.border)
             // A lit top edge makes the orange read as a raised button.
-            case .prominent where branded:
+            case .prominent where theme.canvas != nil:
                 return AnyShapeStyle(LinearGradient(colors: [Color.white.opacity(0.45), Color.white.opacity(0.05)],
                                                     startPoint: .top, endPoint: .bottom))
             default: return AnyShapeStyle(Color.clear)
@@ -245,12 +246,12 @@ struct PillPicker<Value: Hashable>: View {
     }
 }
 
-/// A slim rounded meter with an accent gradient, used for fan speed. Under the Halcyon theme
-/// an untinted meter runs from wing blue to cyan.
+/// A slim rounded meter with the theme's gradient (wing blue to cyan under Halcyon), used for
+/// fan speed.
 struct MeterBar: View {
     var fraction: Double
     var tint: Color?
-    @Environment(\.branded) private var branded
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
         Capsule().fill(Color.primary.opacity(0.08))
@@ -261,8 +262,7 @@ struct MeterBar: View {
     }
 
     private var gradient: LinearGradient {
-        if tint == nil, branded { return Brand.meterGradient }
-        let color = tint ?? .accentColor
+        guard let color = tint else { return theme.meterGradient }
         return LinearGradient(colors: [color.opacity(0.75), color], startPoint: .leading, endPoint: .trailing)
     }
 }
@@ -303,3 +303,67 @@ struct PageHeader: View {
 // Note: live numbers deliberately don't use `.contentTransition(.numericText())`. That
 // transition blurs digits on the CPU for every frame, and with values changing every
 // second it kept the app at ~50% CPU with the window open.
+
+/// A search field drawn like the rest of the app: a magnifying glass on the card surface, and an
+/// accent edge while you type. The system's rounded field is grey and square on a dark canvas.
+struct SearchBox: View {
+    @Binding var text: String
+    var prompt = "Search"
+    @FocusState private var focused: Bool
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous)
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).imageScale(.small)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain)
+                .focused($focused)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(shape.fill(Color.primary.opacity(0.06)))
+        .overlay(shape.strokeBorder(focused ? Color.accentColor.opacity(0.8) : Theme.border.opacity(1.6),
+                                    lineWidth: focused ? 1.5 : 1 / max(scale, 1)))
+    }
+}
+
+/// Thin scroll bars that float over the content and fade out when you stop scrolling, in every
+/// window, whatever "Show scroll bars" says in System Settings. With a mouse plugged in, macOS
+/// otherwise gives each list a permanent grey gutter that cuts into the theme's canvas.
+///
+/// AppKit asks `NSScroller.preferredScrollerStyle` when it makes a scroll view and when the
+/// setting changes, so answering `.overlay` there reaches every scroll view, SwiftUI's
+/// included, at no cost while the app runs.
+enum OverlayScrollers {
+    private static var installed = false
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let metaclass: AnyClass? = object_getClass(NSScroller.self)
+        guard let metaclass,
+              let original = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle)),
+              let replacement = class_getClassMethod(NSScroller.self, #selector(NSScroller.halcyonPreferredScrollerStyle))
+        else { return }
+        // Added on the metaclass first, so only NSScroller's own answer changes.
+        if class_addMethod(metaclass, method_getName(original), method_getImplementation(replacement),
+                           method_getTypeEncoding(replacement)) {
+            class_replaceMethod(metaclass, method_getName(replacement), method_getImplementation(original),
+                                method_getTypeEncoding(original))
+        } else {
+            method_exchangeImplementations(original, replacement)
+        }
+    }
+}
+
+extension NSScroller {
+    @objc class func halcyonPreferredScrollerStyle() -> NSScroller.Style { .overlay }
+}

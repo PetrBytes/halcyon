@@ -1,5 +1,6 @@
 import AppKit
 import FanControlEngine
+import HUDKit
 import SwiftUI
 import SystemMetrics
 import UniformTypeIdentifiers
@@ -23,7 +24,7 @@ struct GeneralPane: View {
                 }
                 if let message = loginItemMessage {
                     HStack {
-                        RowNote(text: message, tint: .orange)
+                        RowNote(text: message, tint: Palette.warning)
                         if LaunchAtLogin.needsApproval {
                             Button("Open Login Items…") { LaunchAtLogin.openSystemSettings() }.controlSize(.small)
                         }
@@ -36,13 +37,9 @@ struct GeneralPane: View {
                 }
                 SettingsDivider()
                 SettingsRow(symbol: "thermometer.medium", title: "Temperature unit") {
-                    Picker("Temperature unit", selection: $fahrenheit) {
-                        Text("°C").tag(false)
-                        Text("°F").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    PillPicker(options: [(false, "°C", nil), (true, "°F", nil)], selection: $fahrenheit)
+                        .frame(width: 110)
+                        .accessibilityLabel("Temperature unit")
                 }
                 SettingsDivider()
                 SettingsRow(symbol: "timer", title: "Read sensors every",
@@ -259,7 +256,7 @@ struct MenuBarPane: View {
                 }
                 if !showMenuBarIcon && hideFromDock {
                     RowNote(text: "Halcyon will keep running with no icons. To get back here, open it again from Applications, Spotlight or Launchpad.",
-                            tint: .orange, symbol: "info.circle")
+                            tint: Palette.warning, symbol: "info.circle")
                 } else {
                     RowNote(text: hideFromDock
                             ? "Halcyon stays out of the Dock. Use the menu bar icon to open this window."
@@ -401,7 +398,7 @@ struct SafetyPane: View {
                     .fixedSize()
                 }
                 if let alertMessage {
-                    RowNote(text: alertMessage, tint: .orange)
+                    RowNote(text: alertMessage, tint: Palette.warning)
                 } else if alertTemperature > 0 {
                     HStack {
                         Spacer()
@@ -503,7 +500,7 @@ struct AboutPane: View {
                 SettingsRow(symbol: model.canControlFans ? "checkmark.shield" : "lock.shield",
                             title: model.isMock ? "Demo mode: simulated hardware"
                                 : model.canControlFans ? "Helper connected" : "Helper not installed",
-                            tint: model.canControlFans ? .green : .orange) {
+                            tint: model.canControlFans ? Palette.good : Palette.warning) {
                     if !model.isMock {
                         HStack(spacing: 6) {
                             Button(model.canControlFans ? "Reinstall…" : "Install…") { model.runHelperInstall() }

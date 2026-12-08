@@ -4,21 +4,22 @@ import QuartzCore
 import SwiftUI
 
 /// Halcyon's own colours, taken from the kingfisher in the app icon: the blues of its wings, a
-/// bright cyan highlight and the warm orange of its breast, over a deep night blue.
+/// bright cyan highlight and the warm orange of its breast, over a deep night blue. The values
+/// live in `Palette` (HUDKit, Display P3), so the widgets and the PC session share them.
 ///
 /// The Halcyon theme (the default) uses them: wing blue for selection and meters, the orange
 /// for the one call to action on a page, the night blue with stars behind it all.
 enum Brand {
-    static let night = Color(red: 0.027, green: 0.039, blue: 0.071)       // #070A12
-    static let navy = Color(red: 0.043, green: 0.165, blue: 0.369)        // #0B2A5E
-    static let deepBlue = Color(red: 0.027, green: 0.341, blue: 0.788)    // #0757C9
-    static let blue = Color(red: 0.078, green: 0.569, blue: 0.902)        // #1491E6
-    static let cyan = Color(red: 0.133, green: 0.827, blue: 1.0)          // #22D3FF
-    static let ember = Color(red: 1.0, green: 0.608, blue: 0.239)         // #FF9B3D
-    static let flame = Color(red: 0.941, green: 0.337, blue: 0.102)       // #F0561A
+    static let night = Palette.night
+    static let navy = Palette.navy
+    static let deepBlue = Palette.deepBlue
+    static let blue = Palette.wing
+    static let cyan = Palette.cyan
+    static let ember = Palette.ember
+    static let flame = Palette.flame
 
     /// The theme's accent (controls, selection, links).
-    static let accent = NSColor(red: 0.078, green: 0.569, blue: 0.902, alpha: 1)
+    static let accent = Palette.nsP3(0.090, 0.560, 0.960)
 
     /// The call to action: Boost, Install, Pair.
     static let emberGradient = LinearGradient(colors: [ember, flame], startPoint: .top, endPoint: .bottom)
@@ -37,11 +38,19 @@ extension HUDAppearance {
                                        washBottom: Brand.night.opacity(0.55),
                                        border: Brand.blue.opacity(0.30),
                                        meter: Brand.cyan)
+
+    /// The Midnight theme's widgets: an indigo wash, a periwinkle edge and meters.
+    static let midnight = HUDAppearance(accent: Palette.lilac,
+                                        washTop: Palette.indigo.opacity(0.26),
+                                        washBottom: Palette.midnight.opacity(0.60),
+                                        border: Palette.periwinkle.opacity(0.30),
+                                        meter: Palette.periwinkle)
 }
 
 // MARK: - Environment
 
 private struct BrandedKey: EnvironmentKey { static let defaultValue = false }
+private struct AppThemeKey: EnvironmentKey { static let defaultValue = AppTheme.named(AppTheme.defaultID) }
 private struct PageSymbolKey: EnvironmentKey { static let defaultValue: String? = nil }
 
 extension EnvironmentValues {
@@ -50,6 +59,12 @@ extension EnvironmentValues {
     var branded: Bool {
         get { self[BrandedKey.self] }
         set { self[BrandedKey.self] = newValue }
+    }
+
+    /// The theme in use: its accent, gradients and canvas. Set by `.themed()`.
+    var appTheme: AppTheme {
+        get { self[AppThemeKey.self] }
+        set { self[AppThemeKey.self] = newValue }
     }
 
     /// The symbol of the main window page being shown, for its header's icon chip.
@@ -61,25 +76,30 @@ extension EnvironmentValues {
 
 // MARK: - Backdrop
 
-/// The Halcyon theme's window background: night blue, a soft wing-blue glow at the top, a
-/// faint warm one at the bottom, and stars. The gradients are drawn once; see `Starfield` for
-/// what the stars cost.
+/// A theme's window background (Halcyon and Midnight): the canvas colour, a soft glow of the
+/// accent at the top, a faint warm one at the bottom, and, under Halcyon, stars. The gradients
+/// are drawn once; see `Starfield` for what the stars cost. Themes without a canvas draw nothing.
 struct Backdrop: View {
     /// Stars may twinkle (main window). The menu bar panel keeps them still.
     var twinkle = true
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
-        ZStack {
-            Brand.night
-            RadialGradient(colors: [Brand.blue.opacity(0.24), Brand.blue.opacity(0)],
-                           center: UnitPoint(x: 0.3, y: -0.15), startRadius: 0, endRadius: 560)
-            RadialGradient(colors: [Brand.ember.opacity(0.10), Brand.ember.opacity(0)],
-                           center: UnitPoint(x: 1.0, y: 1.1), startRadius: 0, endRadius: 480)
-            Starfield(twinkle: twinkle)
+        if let canvas = theme.canvas {
+            ZStack {
+                canvas.base
+                RadialGradient(colors: [canvas.glow, canvas.glow.opacity(0)],
+                               center: UnitPoint(x: 0.3, y: -0.15), startRadius: 0, endRadius: 560)
+                if let warm = canvas.warmGlow {
+                    RadialGradient(colors: [warm, warm.opacity(0)],
+                                   center: UnitPoint(x: 1.0, y: 1.1), startRadius: 0, endRadius: 480)
+                }
+                if canvas.stars { Starfield(twinkle: twinkle) }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -282,7 +302,7 @@ private struct StarRandom {
 struct IconChip: View {
     let symbol: String
     var size: CGFloat = 34
-    @Environment(\.branded) private var branded
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
         Image(systemName: symbol)
@@ -291,7 +311,7 @@ struct IconChip: View {
             .frame(width: size, height: size)
             .background(
                 RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                    .fill(branded ? AnyShapeStyle(Brand.wingGradient) : AnyShapeStyle(Color.accentColor.gradient)))
+                    .fill(theme.chipFill))
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
@@ -343,16 +363,16 @@ struct HeroState<Actions: View>: View {
     }
 }
 
-/// Lets the Halcyon backdrop show through a List, Form or Table; other themes keep the
-/// system's background.
+/// Lets a theme's canvas (Halcyon, Midnight) show through a List, Form or Table; other themes
+/// keep the system's background.
 struct SeeThroughScrollBackground: ViewModifier {
-    @Environment(\.branded) private var branded
+    @Environment(\.appTheme) private var theme
 
     func body(content: Content) -> some View {
-        content.scrollContentBackground(branded ? .hidden : .automatic)
+        content.scrollContentBackground(theme.canvas != nil ? .hidden : .automatic)
     }
 }
 
 extension View {
-    func seeThroughUnderBrand() -> some View { modifier(SeeThroughScrollBackground()) }
+    func seeThroughUnderTheme() -> some View { modifier(SeeThroughScrollBackground()) }
 }

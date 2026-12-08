@@ -37,20 +37,44 @@ On quit the app calls `setAllAuto()`.
 
 ## The look
 
-The default theme, Halcyon, takes its colours from the kingfisher in the app icon (`Brand` in
-`Views/Brand.swift`): a night-blue backdrop with stars, the wing blues for selection, meters
-and icon chips, and the bird's orange for the one call to action on a page (buttons styled
-`.prominentPremium`). The other themes in Settings › Appearance keep the system look with an
-accent colour of their own.
+The default theme, Halcyon, takes its colours from the kingfisher in the app icon: a
+night-blue backdrop with stars, the wing blues for selection, meters and icon chips, and the
+bird's orange for the one call to action on a page (buttons styled `.prominentPremium`).
+Midnight is the same design on a deep indigo with a periwinkle accent and no stars. The light
+themes keep the system look with an accent colour of their own.
 
-- `Backdrop` draws the night sky behind the main window, the Remote PC and mixer windows and,
-  without twinkling, the menu bar panel. Each star is a small Core Animation layer. The few
-  that twinkle are animated by the render server at about ten frames a second, and only while
-  their window is the key window and on screen with Reduce Motion off. "Twinkling stars" in
-  Settings › Appearance turns it off.
-- `CardSurface` is every card's fill and edge, `IconChip` the icon of each page header,
-  `HeroState` the welcome on an empty page (no curves yet, no PC paired).
-- A view that looks different under the Halcyon theme reads `@Environment(\.branded)`.
+### Tokens: where every colour comes from
+
+- `Palette` (`Sources/HUDKit/Palette.swift`) holds every colour, in Display P3: the kingfisher
+  colours, Midnight's, the status colours (`good`, `caution`, `warning`, `critical`, with
+  light-mode variants), the data series (`incoming`/`outgoing` for download/upload and disk
+  read/write, `gpu`, `memory`, `efficiency`) and `Palette.temperature(_:)`. It lives in HUDKit so
+  the app, the widgets (`Integrations`) and the PC session share it. Don't write `.green`,
+  `.orange` or `Color(red:)` in a view: take a token, the theme's accent (`Color.accentColor`),
+  or the widget appearance's `meter`.
+- `AppTheme` (`Views/Appearance.swift`) is a theme: its accent and the light and deep ends of
+  it, its `canvas` (the dark themes' backdrop colour, glow and stars), and the fills every view
+  shares: `chipFill` (icon chips, switched-on quick actions), `meterGradient`, `ctaFill` (the
+  call to action) and `warmFill` (Boost), plus `hud`, the widgets' `HUDAppearance`.
+  Views read it with `@Environment(\.appTheme)`, set by `.themed()`.
+- `Theme` (`Views/Theme.swift`) holds the measurements (radii, spacing) and the shared views:
+  `CardSurface` is every card's, tile's and module's fill and edge (one device pixel wide),
+  `PillPicker` every segmented choice, `OverlayScrollers` keeps every scroll bar thin and
+  floating, `SearchBox` every search field, `PremiumButtonStyle`
+  every button, `MeterBar` every meter, `PageHeader` every page's title.
+
+### The canvas
+
+- Under a theme with a canvas (Halcyon, Midnight), `Backdrop` draws it behind the main window
+  (detail and sidebar), the Remote PC and mixer windows, the menu bar panel and the quick menu.
+  The window's own background is set to the canvas colour too (`WindowCanvasColor`), and the
+  main window hides the toolbar's background, so neither the title bar nor the sidebar shows
+  the system's grey. Lists, forms and tables call `.seeThroughUnderTheme()`.
+- The Halcyon stars are small Core Animation layers. The few that twinkle are animated by the
+  render server at about ten frames a second, and only while their window is the key window
+  and on screen with Reduce Motion off. "Twinkling stars" in Settings › Appearance turns it off.
+- `IconChip` is the icon of each page header, `HeroState` the welcome on an empty page (no
+  curves yet, no PC paired).
 
 ## Trying the UI without hardware
 

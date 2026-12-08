@@ -31,17 +31,17 @@ private struct NetworkWidgetView: View {
     var body: some View {
         HUDCard("Network", symbol: "network") {
             if !network.isOnline {
-                Text("Offline").foregroundStyle(.orange)
+                Text("Offline").foregroundStyle(Palette.warning)
             }
             HStack(spacing: 10) {
-                HUDRateTile("arrow.down", Format.rate(network.downloadRate), caption: "Download", tint: Brand.cyan)
-                HUDRateTile("arrow.up", Format.rate(network.uploadRate), caption: "Upload", tint: Brand.ember)
+                HUDRateTile("arrow.down", Format.rate(network.downloadRate), caption: "Download", tint: Palette.incoming)
+                HUDRateTile("arrow.up", Format.rate(network.uploadRate), caption: "Upload", tint: Palette.outgoing)
             }
             if context.isOn("graphs") {
                 let top = HUDScale.nice(max(network.downloadHistory.peak ?? 0, network.uploadHistory.peak ?? 0),
                                         floor: 100_000)
-                HUDLineChart([HUDSeries(network.downloadHistory.values, tint: Brand.cyan),
-                              HUDSeries(network.uploadHistory.values, tint: Brand.ember)],
+                HUDLineChart([HUDSeries(network.downloadHistory.values, tint: Palette.incoming),
+                              HUDSeries(network.uploadHistory.values, tint: Palette.outgoing)],
                              max: top, scale: Format.rate(top), capacity: network.downloadHistory.capacity)
             }
             if context.isOn("apps") {
@@ -82,7 +82,7 @@ private struct NetworkWidgetView: View {
     }
 
     private func latencyColor(_ ms: Double) -> Color {
-        ms < 60 ? .green : ms < 150 ? .yellow : .orange
+        ms < 60 ? Palette.good : ms < 150 ? Palette.caution : Palette.warning
     }
 }
 
@@ -136,7 +136,7 @@ private struct SpeedTestSection: View {
                         .font(.system(size: 12))
                 } else if test.failed {
                     Text("The speed test didn't finish. Check the connection and try again.")
-                        .font(.system(size: 11)).foregroundStyle(.orange)
+                        .font(.system(size: 11)).foregroundStyle(Palette.warning)
                 }
                 if interactive, !test.isRunning {
                     Button { test.start() } label: { Label("Speed test", systemImage: "gauge.with.dots.needle.67percent") }
@@ -214,13 +214,13 @@ private struct PowerWidgetView: View {
                         if let health = info.healthPercent {
                             HUDRow("Battery health", "\(health)%",
                                    caption: info.cycleCount.map { "\(Format.count($0)) cycles" },
-                                   symbol: "heart.fill", tint: health < 80 ? .orange : .pink)
+                                   symbol: "heart.fill", tint: health < 80 ? Palette.warning : Palette.good)
                         }
                         if let t = info.temperature {
                             HUDRow("Battery temperature", Format.temp(t), symbol: "thermometer.medium")
                         }
                         if let condition = info.condition, condition != "Normal" {
-                            Text(condition).font(.system(size: 11)).foregroundStyle(.orange)
+                            Text(condition).font(.system(size: 11)).foregroundStyle(Palette.warning)
                         }
                     }
                     .font(.system(size: 12))
@@ -254,9 +254,9 @@ private struct PowerWidgetView: View {
     }
 
     private func meterColor(_ info: PowerInfo) -> Color {
-        if info.isCharging { return .green }
+        if info.isCharging { return Palette.good }
         let p = info.percent ?? 100
-        return p <= 10 ? .red : p <= 20 ? .orange : Brand.cyan
+        return p <= 10 ? Palette.critical : p <= 20 ? Palette.warning : Palette.cyan
     }
 }
 
@@ -270,10 +270,10 @@ private struct PowerDrawSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HUDRow("System", info.drawWatts.map { String(format: "%.1f W", $0) } ?? "–",
-                   symbol: "bolt.fill", tint: Brand.ember)
+                   symbol: "bolt.fill", tint: Palette.outgoing)
             if showGraph, power.drawHistory.count > 1 {
                 let top = HUDScale.nice(power.drawHistory.peak ?? 0, floor: 10)
-                HUDLineChart([HUDSeries(power.drawHistory.values, tint: Brand.ember)],
+                HUDLineChart([HUDSeries(power.drawHistory.values, tint: Palette.outgoing)],
                              max: top, scale: "\(Int(top)) W", capacity: power.drawHistory.capacity, height: 34)
             }
             if showRows {
