@@ -35,6 +35,9 @@ struct PCSessionView: View {
         .foregroundStyle(palette.text)
         .environment(\.colorScheme, .dark)
         .tint(palette.primary)
+        // No keyboard focus rings: the window makes its first button the key view, and its blue
+        // square looked like a selection. Esc and the other keys go through the controller's monitor.
+        .focusEffectDisabled()
         .task(id: demand(settings)) {
             await link.demand(demand(settings))
         }
@@ -179,6 +182,7 @@ private struct SessionHeader: View {
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
+                .focusable(false)
                 .help("Leave the session (Esc)")
             }
         }
@@ -246,6 +250,7 @@ private struct SessionHeader: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .focusable(false)
         .fixedSize()
         .help("How often the PC sends new figures")
     }
@@ -291,6 +296,8 @@ struct SessionIconButton: View {
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.1)))
         }
         .buttonStyle(.plain)
+        // Never the key view: it only looks selected while `active` (the customise panel is open).
+        .focusable(false)
         .onHover { hovering = $0 }
         .help(help)
     }
