@@ -1,5 +1,6 @@
 import AppKit
 import HalcyonLink
+import HUDKit
 import SwiftUI
 
 /// "Join session": the paired PC's live dashboard in a window of its own, full screen by
@@ -44,6 +45,9 @@ final class PCSessionController: NSObject, NSWindowDelegate {
         // A menu-bar-only (accessory) app can't take a full-screen Space: become a regular
         // app first, while the session is open.
         AppDelegate.updateActivationPolicy()
+        // Its own look in Command-Tab and the Dock while it's open, so the session is easy to
+        // find among other apps.
+        NSApp.applicationIconImage = Self.sessionIcon()
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         PCSessionStore.shared.page = .overview
@@ -114,7 +118,39 @@ final class PCSessionController: NSObject, NSWindowDelegate {
         window?.contentView = nil
         window = nil
         PCSessionStore.shared.isFullScreen = false
+        NSApp.applicationIconImage = nil  // back to the app's own icon
         DispatchQueue.main.async { AppDelegate.updateActivationPolicy() }
+    }
+
+    /// The app icon with a display badge in the corner, drawn once.
+    private static var cachedIcon: NSImage?
+    private static func sessionIcon() -> NSImage {
+        if let cachedIcon { return cachedIcon }
+        // The bundle's own icon (applicationIconImage may already be this one).
+        let base = NSImage(named: NSImage.applicationIconName) ?? NSApp.applicationIconImage ?? NSImage()
+        let side: CGFloat = 512
+        let icon = NSImage(size: NSSize(width: side, height: side))
+        icon.lockFocus()
+        base.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        let d = side * 0.46
+        let badge = NSRect(x: side - d - side * 0.02, y: side * 0.02, width: d, height: d)
+        let ring = NSBezierPath(ovalIn: badge)
+        Palette.nsP3(0.027, 0.039, 0.078).setFill()   // Palette.night
+        ring.fill()
+        let inner = NSBezierPath(ovalIn: badge.insetBy(dx: d * 0.07, dy: d * 0.07))
+        Palette.nsP3(0.090, 0.560, 0.960).setFill()   // Palette.wing
+        inner.fill()
+        let config = NSImage.SymbolConfiguration(pointSize: d * 0.42, weight: .semibold)
+            .applying(.init(paletteColors: [.white]))
+        if let glyph = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) {
+            let g = glyph.size
+            glyph.draw(in: NSRect(x: badge.midX - g.width / 2, y: badge.midY - g.height / 2,
+                                  width: g.width, height: g.height))
+        }
+        icon.unlockFocus()
+        cachedIcon = icon
+        return icon
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) { PCSessionStore.shared.isFullScreen = true }
