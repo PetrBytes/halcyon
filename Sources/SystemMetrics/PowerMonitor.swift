@@ -29,6 +29,14 @@ public struct PowerInfo: Equatable, Sendable {
     public var condition: String?
 
     public init() {}
+
+    /// What the whole Mac draws right now, in watts: from the adapter when plugged in, else
+    /// what flows out of the battery.
+    public var drawWatts: Double? {
+        if let systemWatts, systemWatts > 0 { return systemWatts }
+        if let batteryWatts, batteryWatts < 0 { return -batteryWatts }
+        return nil
+    }
 }
 
 /// Reads the battery and power every 5 seconds while something shows them. Two cheap reads:
@@ -41,15 +49,59 @@ public final class PowerMonitor: Monitor {
     public private(set) var info = PowerInfo()
     /// True after the first read (tells "no battery" from "not read yet").
     public private(set) var hasRead = false
+    /// Battery charge 0...100, one point every 30 seconds while something watches (up to 2 hours).
+    public private(set) var chargeHistory = MetricHistory(capacity: 240)
+    /// What the Mac draws in watts (`PowerInfo.drawWatts`), one point per sample.
+    public private(set) var drawHistory = MetricHistory(capacity: 60)
+
+    /// Made-up readings for CI screenshots (`HALCYON_DEBUG_DEMO_METRICS`): the runner has no battery.
+    @ObservationIgnored public var demo = false
+    @ObservationIgnored private var chargeAt: UInt64 = 0
+    @ObservationIgnored private var demoTick = 0
 
     private init() {
         schedule.onTick = { [weak self] in await self?.refresh() }
     }
 
     private func refresh() async {
-        let fresh = await MetricsQueue.run { PowerReader.read() }
+        let fresh: PowerInfo
+        if demo {
+            fresh = Self.demoInfo(demoTick)
+            demoTick += 1
+        } else {
+            fresh = await MetricsQueue.run { PowerReader.read() }
+        }
         if fresh != info { info = fresh }
         if !hasRead { hasRead = true }
+        if let watts = fresh.drawWatts { drawHistory.append(watts) }
+        let now = monotonicNanoseconds()
+        if let percent = fresh.percent, chargeHistory.isEmpty || now &- chargeAt >= 30_000_000_000 {
+            chargeHistory.append(Double(percent))
+            chargeAt = now
+        }
+    }
+
+    private static func demoInfo(_ tick: Int) -> PowerInfo {
+        var info = PowerInfo()
+        info.hasBattery = true
+        info.percent = 62
+        info.minutesLeft = 204
+        info.batteryWatts = -(9.5 + 3 * sin(Double(tick) / 2))
+        info.cycleCount = 412
+        info.healthPercent = 91
+        info.temperature = 31.4
+        info.condition = "Normal"
+        return info
+    }
+
+    /// Fills the histories with a made-up past, for CI screenshots.
+    public func startDemo() {
+        demo = true
+        chargeHistory.removeAll()
+        drawHistory.removeAll()
+        for i in 0..<120 { chargeHistory.append(Swift.max(62, 100 - Double(i) * 0.33)) }
+        for i in 0..<60 { drawHistory.append(9 + 4 * abs(sin(Double(i) / 5)) + (i % 17 == 0 ? 12 : 0)) }
+        chargeAt = monotonicNanoseconds()
     }
 }
 

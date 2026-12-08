@@ -1,6 +1,7 @@
 import AppKit
 import HalcyonLink
 import HUDKit
+import SystemMetrics
 
 /// Launch-time hooks for CI's UI screenshots (scripts/ci-screenshots.sh). Each one is switched
 /// on by an environment variable and does nothing otherwise.
@@ -10,6 +11,11 @@ import HUDKit
 ///  - `HALCYON_DEBUG_REOPEN=1`: closes the main window like its close button, then opens it
 ///    again the way the menu bar, the Dock and Spotlight do. The window must come back whole.
 ///  - `HALCYON_DEBUG_HUD=1`: shows the widget overlay.
+///  - `HALCYON_DEBUG_HUD_WIDGETS=<id,id>`: shows only these widgets, with every feature on.
+///  - `HALCYON_DEBUG_WIDGET=<id>`: opens that widget's row on the Widgets page
+///    (`WidgetsSettingsPane.focusedWidget`).
+///  - `HALCYON_DEBUG_DEMO_METRICS=1`: made-up battery, drive health and brightness, which the
+///    CI runner doesn't have.
 ///  - `HALCYON_DEBUG_OPEN_WINDOW=<scene id>`: opens another window, e.g. `remote-pc` or `mixer`.
 ///  - `HALCYON_DEBUG_PC_SESSION=demo`: joins the PC session with a made-up PC (no network).
 ///    `customize` also opens the customise panel; `window` keeps it out of full screen.
@@ -44,6 +50,20 @@ enum DebugHooks {
                     window.performClose(nil)
                 }
                 after(2) { AppDelegate.showMainWindow() }
+            }
+        }
+        if env["HALCYON_DEBUG_DEMO_METRICS"] == "1" {
+            PowerMonitor.shared.startDemo()
+            DiskMonitor.shared.demo = true
+            DisplayMonitor.shared.demo = true
+        }
+        if let list = env["HALCYON_DEBUG_HUD_WIDGETS"], !list.isEmpty {
+            let ids = Set(list.split(separator: ",").map(String.init))
+            let store = HUDStore.shared
+            for kind in WidgetRegistry.shared.kinds {
+                store.setEnabled(kind.id, ids.contains(kind.id))
+                guard ids.contains(kind.id) else { continue }
+                for feature in kind.info.features { store.setFeature(feature.id, on: true, widget: kind.id) }
             }
         }
         if env["HALCYON_DEBUG_HUD"] == "1" {

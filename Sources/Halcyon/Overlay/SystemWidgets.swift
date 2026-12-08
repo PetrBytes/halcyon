@@ -9,14 +9,17 @@ import UniformTypeIdentifiers
 struct SystemWidget: HUDWidget {
     static let info = WidgetInfo(
         id: "halcyon.system", title: "System", symbol: "cpu",
-        summary: "CPU, GPU and memory use with graphs, and temperatures.",
+        summary: "CPU, GPU and memory use with graphs, temperatures, uptime and USB devices.",
         features: [
             WidgetFeature("cpu", "CPU usage"),
             WidgetFeature("gpu", "GPU usage"),
             WidgetFeature("memory", "Memory use"),
+            WidgetFeature("memoryDetails", "Memory pressure, compressed, cached and swap", on: false),
             WidgetFeature("graphs", "Graphs"),
             WidgetFeature("cores", "Per-core bars", on: false),
             WidgetFeature("temps", "CPU and GPU temperatures"),
+            WidgetFeature("uptime", "Uptime", on: false),
+            WidgetFeature("devices", "Connected USB devices", on: false),
         ],
         width: 260, enabledByDefault: true, defaultPosition: .topRight)
 
@@ -52,9 +55,23 @@ private struct SystemWidgetView: View {
                     HUDMeter(memory.usedFraction, tint: pressureColor)
                 }
                 .help("\(HUDFormat.bytes(memory.used)) of \(HUDFormat.bytes(memory.total)) used")
+                if context.isOn("memoryDetails") {
+                    MemoryDetails(graph: graphs, pressureColor: pressureColor)
+                }
             }
             if context.isOn("temps") {
                 HUDTemperatureStats()
+            }
+            if context.isOn("uptime") || context.isOn("devices") {
+                HUDDivider()
+                VStack(alignment: .leading, spacing: 4) {
+                    if context.isOn("uptime") {
+                        // Redrawn with the other live numbers; minutes are all it shows.
+                        HUDRow("Up for", Format.duration(SystemInfo.uptime), symbol: "clock")
+                    }
+                    if context.isOn("devices") { ConnectedDevicesList() }
+                }
+                .font(.system(size: 12))
             }
         } accessory: {
             if context.isOn("memory"), memory.pressure != .normal {
@@ -72,6 +89,9 @@ private struct SystemWidgetView: View {
         .task(id: context.isOn("memory")) {
             if context.isOn("memory") { await MemoryMonitor.shared.demand() }
         }
+        .task(id: context.isOn("devices")) {
+            if context.isOn("devices") { await DeviceMonitor.shared.demand() }
+        }
     }
 
     private var pressureColor: Color {
@@ -79,6 +99,60 @@ private struct SystemWidgetView: View {
         case .normal: return .green
         case .warning: return .yellow
         case .critical: return .red
+        }
+    }
+}
+
+/// Memory pressure, what the compressor and the file cache hold, swap, and a graph of use.
+private struct MemoryDetails: View {
+    let graph: Bool
+    let pressureColor: Color
+    private var memory: MemoryMonitor { .shared }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("Pressure").foregroundStyle(.secondary)
+                HUDBadge(pressureName, tint: pressureColor, dot: true)
+                Spacer(minLength: 6)
+                Text("\(Format.bytes(memory.used, binary: true)) of \(Format.bytes(memory.total, binary: true))")
+                    .fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+            }
+            HUDRow("Compressed", Format.bytes(memory.compressed, binary: true))
+            HUDRow("Cached files", Format.bytes(memory.cached, binary: true))
+            HUDRow("Swap used", Format.bytes(memory.swapUsed, binary: true),
+                   tint: memory.swapUsed > memory.total / 4 ? .orange : nil)
+            if graph {
+                HUDLineChart([HUDSeries(memory.history.values, tint: pressureColor)],
+                             max: 1, scale: "100%", capacity: memory.history.capacity, height: 30)
+            }
+        }
+        .font(.system(size: 12))
+        .padding(.bottom, 2)
+    }
+
+    private var pressureName: String {
+        switch memory.pressure {
+        case .normal: return "Normal"
+        case .warning: return "Caution"
+        case .critical: return "Critical"
+        }
+    }
+}
+
+/// USB devices plugged in, by name.
+private struct ConnectedDevicesList: View {
+    private var monitor: DeviceMonitor { .shared }
+
+    var body: some View {
+        HUDRow("Connected devices", monitor.hasRead ? "\(monitor.devices.count)" : "–", symbol: "cable.connector")
+        ForEach(monitor.devices.prefix(5)) { device in
+            Text(device.name).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                .padding(.leading, 21)
+        }
+        if monitor.devices.count > 5 {
+            Text("and \(monitor.devices.count - 5) more").font(.system(size: 11)).foregroundStyle(.tertiary)
+                .padding(.leading, 21)
         }
     }
 }
