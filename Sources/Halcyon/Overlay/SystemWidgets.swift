@@ -116,7 +116,7 @@ private struct MemoryDetails: View {
                 HUDBadge(pressureName, tint: pressureColor, dot: true)
                 Spacer(minLength: 6)
                 Text("\(Format.bytes(memory.used, binary: true)) of \(Format.bytes(memory.total, binary: true))")
-                    .fontWeight(.semibold).monospacedDigit()
+                    .fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
             }
             HUDRow("Compressed", Format.bytes(memory.compressed, binary: true))
             HUDRow("Cached files", Format.bytes(memory.cached, binary: true))
