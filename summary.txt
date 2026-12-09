@@ -1,0 +1,4 @@
+status: success
+branch: claude/project-thread-ucu2of
+commit: d0434029f6bd57455cd3219c97ee21e4336c8d6e
+run: https://github.com/PetrBytes/halcyon/actions/runs/48208531153
