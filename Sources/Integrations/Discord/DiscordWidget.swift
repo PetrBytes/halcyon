@@ -81,6 +81,11 @@ private struct DiscordWidgetView: View {
         case .unknown:
             EmptyView()
         case .granted:
+            if monitor.previewsSilenced {
+                HUDPlaceholder(symbol: "moon.fill", title: "No previews from Discord",
+                               message: "New messages came in without a notification, which is what Do Not Disturb does. Use Invisible instead and turn off Discord's banners in macOS, and previews keep coming here quietly.",
+                               actionTitle: "Silence Discord's Banners") { notifications.openDiscordNotificationSettings() }
+            }
             if shown.isEmpty {
                 Text("No new messages").font(.system(size: 11.5)).foregroundStyle(.secondary)
             } else {
@@ -161,6 +166,12 @@ private struct DiscordWidgetSettings: View {
             Text("Previews only include what Discord chose to notify you about, and disappear when you clear the notification.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Divider().padding(.vertical, 2)
+            Text("Quiet without losing previews").font(.callout.weight(.semibold))
+            Text("Discord's Do Not Disturb stops all of its notifications, so nothing reaches the Mac to preview. To stay quiet and still see messages here: set your Discord status to Invisible (or Online), then in System Settings › Notifications › Discord set the alert style to None, turn off sounds, and leave Show in Notification Center on. Discord keeps notifying, macOS shows nothing, and this widget still gets every preview.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Discord's Notification Settings") { notifications.openDiscordNotificationSettings() }
         }
         .task { await notifications.demand() }
     }
