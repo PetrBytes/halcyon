@@ -74,6 +74,14 @@ enum PowerFormat {
         }
     }
 
+    static func sinceShort(_ e: PCEnergy) -> String {
+        switch e.from {
+        case "boot": return "Since startup"
+        case "wake": return "Since waking"
+        default: return "Since Link started"
+        }
+    }
+
     static func source(_ power: PCPower?, _ s: PCStats?) -> String {
         switch power?.src {
         case "psu": return "The whole system, read by its power supply"
@@ -115,7 +123,7 @@ struct PowerSeriesPicker: View {
 
     var body: some View {
         let chosen = Set(store.settings.powerSeries)
-        HStack(spacing: 6) {
+        FlowRow(spacing: 6) {
             ForEach(available) { series in
                 let on = chosen.contains(series.rawValue)
                 Button { toggle(series, on: on, chosen: chosen) } label: {
@@ -137,7 +145,6 @@ struct PowerSeriesPicker: View {
                 .focusable(false)
                 .help(on ? "Take \(series.title) off the graph" : "Add \(series.title) to the graph")
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -250,3 +257,4 @@ struct PowerBreakdownView: View {
         (PowerSeries(rawValue: part.k) ?? .rest).tint(palette)
     }
 }
+

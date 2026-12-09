@@ -52,8 +52,8 @@ struct PageEnv {
     @MainActor func summary(_ name: String, _ format: (Double) -> String, above: Double? = nil,
                  aboveLabel: String = "") -> [SummaryRow.Item] {
         guard let r = session(name), let avg = r.average, let high = r.highest else { return [] }
-        var items = [SummaryRow.Item(label: "Average this session", value: format(avg)),
-                     SummaryRow.Item(label: "Highest this session", value: format(high))]
+        var items = [SummaryRow.Item(label: "Average", value: format(avg)),
+                     SummaryRow.Item(label: "Highest", value: format(high))]
         if let above, let share = r.share(above: above) {
             items.append(SummaryRow.Item(label: aboveLabel, value: String(format: "%.0f%%", share * 100)))
         }
@@ -310,12 +310,12 @@ private struct CPUPage: View {
     }
 
     private func summary(_ cores: [Double]?) -> [SummaryRow.Item] {
-        var items = env.summary("cpu", PageFormat.percent, above: 0.8, aboveLabel: "Time at 80% or more")
+        var items = env.summary("cpu", PageFormat.percent, above: 0.8, aboveLabel: "At 80% or more")
         if let cores, let top = cores.indices.max(by: { cores[$0] < cores[$1] }) {
-            items.append(SummaryRow.Item(label: "Busiest processor now", value: "#\(top)  \(PageFormat.percent(cores[top]))"))
+            items.append(SummaryRow.Item(label: "Busiest core now", value: PageFormat.percent(cores[top]), detail: "Logical processor \(top)"))
         }
         if let t = env.session("cpuTemp")?.highest {
-            items.append(SummaryRow.Item(label: "Hottest this session", value: PageFormat.temp(t)))
+            items.append(SummaryRow.Item(label: "Hottest", value: PageFormat.temp(t)))
         }
         if let m = env.session("cpuMHz")?.highest {
             items.append(SummaryRow.Item(label: "Fastest clock", value: PageFormat.mhz(m)))
@@ -432,10 +432,10 @@ private struct GPUPage: View {
 
 extension GPUPage {
     fileprivate func summary() -> [SummaryRow.Item] {
-        var items = env.summary("gpu", PageFormat.percent, above: 0.8, aboveLabel: "Time at 80% or more")
-        if let t = env.session("gpuTemp")?.highest { items.append(.init(label: "Hottest this session", value: PageFormat.temp(t))) }
+        var items = env.summary("gpu", PageFormat.percent, above: 0.8, aboveLabel: "At 80% or more")
+        if let t = env.session("gpuTemp")?.highest { items.append(.init(label: "Hottest", value: PageFormat.temp(t))) }
         if let w = env.session("gpuPower")?.highest { items.append(.init(label: "Most power", value: PageFormat.watts(w))) }
-        if let v = env.session("vram")?.highest { items.append(.init(label: "Most graphics memory", value: PageFormat.bytes(v))) }
+        if let v = env.session("vram")?.highest { items.append(.init(label: "Most memory", value: PageFormat.bytes(v))) }
         return items
     }
 }
@@ -488,7 +488,7 @@ private struct MemoryPage: View {
     private func summary(_ total: UInt64?) -> [SummaryRow.Item] {
         var items = env.summary("memory", PageFormat.percent)
         if let f = env.session("memory")?.highest, let total {
-            items.append(.init(label: "Least available", value: LinkFormat.bytes(UInt64(Double(total) * max(0, 1 - f)))))
+            items.append(.init(label: "Least free", value: LinkFormat.bytes(UInt64(Double(total) * max(0, 1 - f)))))
         }
         if let c = env.session("commit")?.highest { items.append(.init(label: "Most committed", value: PageFormat.percent(c))) }
         return items
@@ -601,7 +601,7 @@ private struct DiskPage: View {
     }
 
     private func summary() -> [SummaryRow.Item] {
-        var items = env.summary("disk.\(index).active", PageFormat.percent, above: 0.9, aboveLabel: "Time 90% busy or more")
+        var items = env.summary("disk.\(index).active", PageFormat.percent, above: 0.9, aboveLabel: "At 90% busy or more")
         if let r = env.session("disk.\(index).read")?.highest { items.append(.init(label: "Fastest read", value: PageFormat.rate(r))) }
         if let w = env.session("disk.\(index).write")?.highest { items.append(.init(label: "Fastest write", value: PageFormat.rate(w))) }
         return items
@@ -657,12 +657,12 @@ private struct NetworkPage: View {
     private func summary() -> [SummaryRow.Item] {
         var items: [SummaryRow.Item] = []
         if let r = env.session("netRx") {
-            if let a = r.average { items.append(.init(label: "Average download", value: PageFormat.rate(a))) }
-            if let h = r.highest { items.append(.init(label: "Fastest download", value: PageFormat.rate(h))) }
+            if let a = r.average { items.append(.init(label: "Average down", value: PageFormat.rate(a))) }
+            if let h = r.highest { items.append(.init(label: "Fastest down", value: PageFormat.rate(h))) }
         }
         if let t = env.session("netTx") {
-            if let a = t.average { items.append(.init(label: "Average upload", value: PageFormat.rate(a))) }
-            if let h = t.highest { items.append(.init(label: "Fastest upload", value: PageFormat.rate(h))) }
+            if let a = t.average { items.append(.init(label: "Average up", value: PageFormat.rate(a))) }
+            if let h = t.highest { items.append(.init(label: "Fastest up", value: PageFormat.rate(h))) }
         }
         return items
     }
@@ -708,7 +708,7 @@ private struct PowerPage: View {
                     .font(.system(size: 13)).foregroundStyle(p.muted)
             }
         } else {
-            SummaryRow(palette: p, items: energyItems(s, h, hours))
+            SummaryRow(palette: p, title: s?.energy == nil ? "This session" : "Energy", items: energyItems(s, h, hours))
             HStack(alignment: .top, spacing: 16) {
                 SessionCard(title: "Watts", symbol: "waveform.path.ecg", tint: p.warm,
                             trailing: "Pick the lines to draw", palette: p) {
@@ -760,12 +760,13 @@ private struct PowerPage: View {
         if let e = s?.energy {
             let energy = PowerFormat.energy(e.wh)
             let span = max(Date().timeIntervalSince1970 - e.since, 1)
-            items.append(.init(label: PowerFormat.since(e), value: "\(energy.0) \(energy.1)", estimate: e.est == true))
-            items.append(.init(label: "Average since then", value: PowerFormat.watts(e.wh / (span / 3600)), estimate: e.est == true))
-            if let peak = e.peak { items.append(.init(label: "Highest since then", value: PowerFormat.watts(peak))) }
+            items.append(.init(label: PowerFormat.sinceShort(e), value: "\(energy.0) \(energy.1)", estimate: e.est == true,
+                               detail: PowerFormat.since(e)))
+            items.append(.init(label: "Average since", value: PowerFormat.watts(e.wh / (span / 3600)), estimate: e.est == true))
+            if let peak = e.peak { items.append(.init(label: "Highest since", value: PowerFormat.watts(peak))) }
             items.append(.init(label: "On for", value: GameFormat.duration(span)))
         }
-        if h.energy > 0 {
+        if h.energy > 0, s?.energy == nil {
             let session = PowerFormat.energy(h.energy)
             items.append(.init(label: "This session", value: "\(session.0) \(session.1)", estimate: s?.power?.isEstimate == true))
         }
@@ -782,15 +783,23 @@ struct SummaryRow: View {
         let label: String
         let value: String
         var estimate = false
+        /// A smaller line under the value, such as which sensor it is.
+        var detail: String?
         var id: String { label }
     }
 
     let palette: SessionPalette
+    var title: String? = "This session"
     let items: [Item]
 
     var body: some View {
         if !items.isEmpty {
-            HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+            if let title {
+                Text(title.uppercased()).font(.system(size: 10.5, weight: .semibold)).tracking(1.1)
+                    .foregroundStyle(palette.muted)
+            }
+            HStack(alignment: .top, spacing: 12) {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.label).font(.system(size: 11)).foregroundStyle(palette.muted).lineLimit(1)
@@ -800,12 +809,17 @@ struct SummaryRow: View {
                                 .lineLimit(1).minimumScaleFactor(0.6)
                             if item.estimate { EstimateMark(palette: palette) }
                         }
+                        if let detail = item.detail {
+                            Text(detail).font(.system(size: 10.5)).foregroundStyle(palette.muted).lineLimit(1)
+                                .truncationMode(.middle)
+                        }
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
                 }
+            }
             }
         }
     }
@@ -887,15 +901,15 @@ private struct SensorsPage: View {
         guard !temps.isEmpty else { return [] }
         var items: [SummaryRow.Item] = []
         if let hot = temps.max(by: { $0.v < $1.v }) {
-            items.append(.init(label: "Hottest now: \(hot.n)", value: PageFormat.temp(hot.v)))
+            items.append(.init(label: "Hottest now", value: PageFormat.temp(hot.v), detail: hot.n))
         }
         let peaks = temps.compactMap { t in h.ranges[t.n].map { (t.n, $0.high) } }
         if let top = peaks.max(by: { $0.1 < $1.1 }) {
-            items.append(.init(label: "Hottest this session: \(top.0)", value: PageFormat.temp(top.1)))
+            items.append(.init(label: "Hottest this session", value: PageFormat.temp(top.1), detail: top.0))
         }
         items.append(.init(label: "At 80 °C or more now", value: "\(temps.filter { $0.v >= 80 }.count)"))
         if let fastest = fans.max(by: { $0.v < $1.v }) {
-            items.append(.init(label: "Fastest fan: \(fastest.n)", value: SensorFormat.value(fastest.v, fan: true)))
+            items.append(.init(label: "Fastest fan", value: SensorFormat.value(fastest.v, fan: true), detail: fastest.n))
         }
         return items
     }
