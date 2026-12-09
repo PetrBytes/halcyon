@@ -61,12 +61,17 @@ enum PowerFormat {
         return (String(format: wh < 10 ? "%.1f" : "%.0f", wh), "Wh")
     }
 
-    /// "Since it started at 9:02 AM", "Since it woke at 1:15 PM"...
-    static func since(_ e: PCEnergy) -> String {
+    /// "9:02 AM" today, "Tue 10:00 PM" before.
+    static func time(_ e: PCEnergy) -> String {
         let date = Date(timeIntervalSince1970: e.since)
-        let time = Calendar.current.isDateInToday(date)
+        return Calendar.current.isDateInToday(date)
             ? date.formatted(date: .omitted, time: .shortened)
             : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
+    /// "Since the PC started at 9:02 AM", "Since the PC woke at 1:15 PM"...
+    static func since(_ e: PCEnergy) -> String {
+        let time = time(e)
         switch e.from {
         case "boot": return "Since the PC started at \(time)"
         case "wake": return "Since the PC woke at \(time)"

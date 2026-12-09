@@ -761,7 +761,7 @@ private struct PowerPage: View {
             let energy = PowerFormat.energy(e.wh)
             let span = max(Date().timeIntervalSince1970 - e.since, 1)
             items.append(.init(label: PowerFormat.sinceShort(e), value: "\(energy.0) \(energy.1)", estimate: e.est == true,
-                               detail: PowerFormat.since(e)))
+                               detail: PowerFormat.time(e)))
             items.append(.init(label: "Average since", value: PowerFormat.watts(e.wh / (span / 3600)), estimate: e.est == true))
             if let peak = e.peak { items.append(.init(label: "Highest since", value: PowerFormat.watts(peak))) }
             items.append(.init(label: "On for", value: GameFormat.duration(span)))
