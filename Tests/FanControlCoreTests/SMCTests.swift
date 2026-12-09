@@ -160,6 +160,43 @@ final class HelperProtocolTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(HelperRequest.self, from: Data(json.utf8)).cmd, .setAllAuto)
     }
 
+    func testLidAwakeRequest() throws {
+        let r = HelperRequest(cmd: .setLidAwake, on: true)
+        XCTAssertEqual(try JSONDecoder().decode(HelperRequest.self, from: JSONEncoder().encode(r)), r)
+        let json = #"{"cmd":"setLidAwake","on":false}"#
+        let decoded = try JSONDecoder().decode(HelperRequest.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.cmd, .setLidAwake)
+        XCTAssertEqual(decoded.on, false)
+    }
+
+    func testLidAwakeLeaseRunsOutWithoutRenewal() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var lease = LidAwakeLease()
+        XCTAssertFalse(lease.isHeld)
+        lease.set(true, now: start)
+        XCTAssertTrue(lease.isHeld)
+        // Renewed every 30 s: never runs out.
+        for tick in 1...10 {
+            let now = start.addingTimeInterval(Double(tick) * 30)
+            XCTAssertFalse(lease.expire(now: now))
+            lease.set(true, now: now)
+        }
+        // The app stopped renewing (quit, crash): the Mac may sleep again after the lease.
+        let last = start.addingTimeInterval(300)
+        XCTAssertFalse(lease.expire(now: last.addingTimeInterval(HelperProtocol.lidAwakeLease - 1)))
+        XCTAssertTrue(lease.expire(now: last.addingTimeInterval(HelperProtocol.lidAwakeLease)))
+        XCTAssertFalse(lease.isHeld)
+        XCTAssertFalse(lease.expire(now: last.addingTimeInterval(1_000)), "expires once")
+    }
+
+    func testLidAwakeLeaseEndsWhenTurnedOff() {
+        var lease = LidAwakeLease()
+        lease.set(true)
+        lease.set(false)
+        XCTAssertFalse(lease.isHeld)
+        XCTAssertFalse(lease.expire(now: .distantFuture))
+    }
+
     #if os(macOS)
     func testShellQuoting() {
         XCTAssertEqual(HelperInstaller.shellQuote("/Applications/My App.app/x"), "'/Applications/My App.app/x'")

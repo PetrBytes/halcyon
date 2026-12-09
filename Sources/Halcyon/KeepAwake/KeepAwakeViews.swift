@@ -8,6 +8,7 @@ import SwiftUI
 struct AwakeTab: View {
     @AppStorage(KeepAwake.Keys.durationMinutes) private var durationMinutes = 0
     @AppStorage(KeepAwake.Keys.keepDisplayOn) private var keepDisplayOn = true
+    @AppStorage(KeepAwake.Keys.lidClosed) private var lidClosed = false
     @AppStorage(KeepAwake.Keys.shortcutEnabled) private var shortcutEnabled = false
     @AppStorage(KeepAwake.Keys.shortcut) private var shortcutData = Data()
 
@@ -43,6 +44,22 @@ struct AwakeTab: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
+                }
+                Divider().opacity(0.5)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Stay awake with the lid closed").font(.callout)
+                        Text("Sleep from the Apple menu waits too.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("Stay awake with the lid closed", isOn: $lidClosed)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+                if lidClosed, let note = awake.lidNote {
+                    LidHelperNote(text: note)
                 }
                 Divider().opacity(0.5)
                 HStack(spacing: 8) {
@@ -114,6 +131,25 @@ struct AwakeStatus: View {
     }
 }
 
+/// Shown when "with the lid closed" can't be held: the helper is missing or out of date.
+struct LidHelperNote: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle")
+            Text(text)
+            Spacer(minLength: 4)
+            if let model = AppDelegate.shared?.model, model.installHelper != nil {
+                Button("Install helper") { model.runHelperInstall() }
+                    .controlSize(.small)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Palette.warning)
+    }
+}
+
 /// One length in the row of chips: "15m", "1h", "∞".
 private struct DurationChip: View {
     let minutes: Int
@@ -149,6 +185,7 @@ struct KeepAwakePane: View {
     @AppStorage(KeepAwake.Keys.shortcutEnabled) private var shortcutEnabled = false
     @AppStorage(KeepAwake.Keys.shortcut) private var shortcutData = Data()
     @AppStorage(KeepAwake.Keys.startAtLaunch) private var startAtLaunch = false
+    @AppStorage(KeepAwake.Keys.lidClosed) private var lidClosed = false
     @AppStorage(KeepAwake.Keys.stopOnLowBattery) private var stopOnLowBattery = true
     @AppStorage(KeepAwake.Keys.lowBatteryPercent) private var lowBatteryPercent = 20
     @AppStorage(KeepAwake.Keys.menuBarIndicator) private var menuBarIndicator = true
@@ -173,8 +210,16 @@ struct KeepAwakePane: View {
                 }
                 SettingsDivider()
                 SettingsRow(symbol: "display", title: "Keep the display on",
-                            subtitle: "Off: only the Mac stays awake. The screen can turn off while apps, downloads and builds keep running.") {
+                            subtitle: "On: the screen stays on, with no screen saver or lock. Off: only the Mac stays awake, and the screen can turn off while apps keep running.") {
                     RowSwitch(title: "Keep the display on", isOn: $keepDisplayOn)
+                }
+                SettingsDivider()
+                SettingsRow(symbol: "laptopcomputer", title: "Stay awake with the lid closed",
+                            subtitle: "Uses Halcyon's helper. Sleep from the Apple menu waits too, until Keep Awake turns off. Don't leave the Mac in a bag like this.") {
+                    RowSwitch(title: "Stay awake with the lid closed", isOn: $lidClosed)
+                }
+                if lidClosed, let note = awake.lidNote {
+                    LidHelperNote(text: note).padding(.leading, 42).padding(.bottom, 6)
                 }
             }
 
@@ -196,7 +241,7 @@ struct KeepAwakePane: View {
             }
 
             SettingsCard(title: "Automatic",
-                         footer: "Keep Awake holds a power assertion, like the caffeinate command. It needs no permission, and macOS releases it when Halcyon quits. Closing the lid or choosing Sleep still puts the Mac to sleep.") {
+                         footer: "Keep Awake holds a power assertion, like the caffeinate command. It needs no permission, and macOS releases it when Halcyon quits. Closing the lid or choosing Sleep still puts the Mac to sleep, unless \"Stay awake with the lid closed\" is on: then the helper turns sleep off, and turns it back on within 90 seconds if Halcyon quits.") {
                 SettingsRow(symbol: "power", title: "Turn on when Halcyon starts") {
                     RowSwitch(title: "Turn on when Halcyon starts", isOn: $startAtLaunch)
                 }

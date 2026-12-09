@@ -67,6 +67,10 @@ use a plain launchd daemon:
   thermal management takes over.
 - It periodically re-applies manual mode, because on M3+ macOS's `thermalmonitord`
   takes fans back and sleep/wake resets the unlock.
+- Keep Awake with the lid closed (`setLidAwake`) turns system sleep off with
+  `pmset -a disablesleep 1` for a 90 s lease that the app renews every 30 s. If the
+  app stops renewing, on SIGTERM, and at the next start after a crash (a marker file in
+  `/var/run` says Halcyon turned it off), the helper turns sleep back on.
 
 ## App bundle layout (produced by scripts/)
 

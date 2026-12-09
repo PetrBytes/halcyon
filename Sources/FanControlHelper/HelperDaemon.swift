@@ -13,6 +13,8 @@ final class HelperDaemon {
     private var targets: [Int: Double] = [:]
     private var lastContact = Date()
     private var overheatTripped = false
+    /// Keep Awake with the lid closed: system sleep is off while this is held.
+    private var lidAwake = LidAwakeLease()
 
     init(smc: AppleSMC) {
         self.smc = smc
@@ -66,11 +68,59 @@ final class HelperDaemon {
             } catch {
                 return HelperResponse(ok: false, error: "\(error)")
             }
+        case .setLidAwake:
+            guard let on = req.on else { return HelperResponse(ok: false, error: "setLidAwake needs on") }
+            let was = lidAwake.isHeld
+            lidAwake.set(on)
+            if on != was, !setSleepDisabled(on) {
+                lidAwake.set(false)
+                return HelperResponse(ok: false, error: "pmset couldn't change sleep")
+            }
+            return HelperResponse(ok: true, manualFans: targets.keys.sorted())
         case .setAllAuto:
             targets.removeAll()
             let errs = controller.setAllAuto()
             return errs.isEmpty ? HelperResponse(ok: true, manualFans: [])
                                 : HelperResponse(ok: false, error: errs.map { "\($0)" }.joined(separator: "; "))
+        }
+    }
+
+    // MARK: Sleep (Keep Awake with the lid closed)
+
+    /// Turns system sleep off or back on with `pmset disablesleep`, the only switch that keeps
+    /// a Mac awake with its lid closed. A marker file records that Halcyon turned it off.
+    @discardableResult
+    private func setSleepDisabled(_ disabled: Bool) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        p.arguments = ["-a", "disablesleep", disabled ? "1" : "0"]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do {
+            try p.run()
+            p.waitUntilExit()
+        } catch {
+            log("pmset failed to start: \(error)")
+            return false
+        }
+        guard p.terminationStatus == 0 else {
+            log("pmset disablesleep \(disabled ? 1 : 0) exited with \(p.terminationStatus)")
+            return false
+        }
+        let marker = HelperProtocol.sleepDisabledMarker
+        if disabled {
+            FileManager.default.createFile(atPath: marker, contents: nil)
+        } else {
+            unlink(marker)
+        }
+        log(disabled ? "Sleep off: Keep Awake with the lid closed" : "Sleep back on")
+        return true
+    }
+
+    /// Turns sleep back on if Halcyon turned it off (a crash or kill left the marker behind).
+    private func restoreSleepIfLeftOff() {
+        if FileManager.default.fileExists(atPath: HelperProtocol.sleepDisabledMarker) {
+            setSleepDisabled(false)
         }
     }
 
@@ -92,6 +142,12 @@ final class HelperDaemon {
         } else if overheatTripped && hottest < HelperProtocol.overheatCelsius - 10 {
             overheatTripped = false
             log("Cooled down (\(hottest) °C): manual control allowed again")
+        }
+
+        // Keep Awake with the lid closed: the app stopped renewing, so let the Mac sleep.
+        if lidAwake.expire() {
+            log("Lid-closed Keep Awake wasn't renewed: turning sleep back on")
+            setSleepDisabled(false)
         }
 
         guard !targets.isEmpty else { return }
@@ -123,6 +179,7 @@ final class HelperDaemon {
         lock.lock()
         log("\(why): returning all fans to automatic")
         controller.setAllAuto()
+        restoreSleepIfLeftOff()
         unlink(HelperProtocol.socketPath)
         exit(0)
     }
@@ -138,6 +195,7 @@ final class HelperDaemon {
         log("Starting Halcyon helper v\(HelperProtocol.version)")
         // Clean slate in case a previous instance crashed with fans manual.
         controller.setAllAuto()
+        restoreSleepIfLeftOff()
 
         // SIGTERM (launchctl bootout, shutdown) / SIGINT: restore auto, then exit.
         for sig in [SIGTERM, SIGINT, SIGHUP] {
@@ -180,7 +238,8 @@ final class HelperDaemon {
         }
         guard bound == 0 else { shutdown("bind(\(path)) failed: errno \(errno)") }
         // Any local user may talk to the helper. Requests are limited to
-        // setting fan speeds within the SMC's own min/max, with failsafes.
+        // setting fan speeds within the SMC's own min/max, and turning sleep off for a
+        // 90 s lease (Keep Awake with the lid closed), with failsafes.
         chmod(path, 0o666)
         guard listen(fd, 8) == 0 else { shutdown("listen failed") }
         log("Listening on \(path)")

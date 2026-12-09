@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import FanControlCore
 import HUDKit
 import IOKit.ps
 import IOKit.pwr_mgt
@@ -10,10 +11,16 @@ import Observation
 ///
 /// It holds an IOKit power assertion, the mechanism the `caffeinate` command uses. That needs
 /// no permission, and macOS drops the assertion by itself when Halcyon quits or crashes, so a
-/// Mac is never left unable to sleep. Closing the lid or choosing Sleep still sleeps the Mac.
+/// Mac is never left unable to sleep. Closing the lid or choosing Sleep still sleeps the Mac,
+/// unless "with the lid closed" is on: then Halcyon's root helper turns system sleep off for a
+/// 90 s lease that this renews every 30 s, so a quit or crash lets the Mac sleep again soon.
 ///
-/// Costs nothing while off. While on there is one timer for the end time and, if the low
-/// battery stop is on, a battery check once a minute.
+/// Keeping the display on also tells macOS the user is active every 30 s. The display assertion
+/// alone stops the screen from sleeping, but not the screen saver or the lock that follows it,
+/// so the screen still went dark or locked while Keep Awake was on.
+///
+/// Costs nothing while off. While on there is one timer for the end time, with the display on
+/// a 30 s activity tick, and, if the low battery stop is on, a battery check once a minute.
 @MainActor @Observable
 final class KeepAwake {
     static let shared = KeepAwake()
@@ -26,6 +33,8 @@ final class KeepAwake {
     private(set) var sessionMinutes = 0
     /// Why it last turned itself off early, e.g. low battery. Cleared by the next start.
     private(set) var stopNote: String?
+    /// Set while "with the lid closed" is wanted but the helper couldn't hold it.
+    private(set) var lidNote: String?
 
     /// The global shortcut that turns it on and off (Settings › Keep Awake).
     let hotKey: GlobalHotKey
@@ -34,6 +43,14 @@ final class KeepAwake {
     @ObservationIgnored private var displayAssertion: IOPMAssertionID?
     @ObservationIgnored private var endTimer: Timer?
     @ObservationIgnored private var batteryTimer: Timer?
+    @ObservationIgnored private var activityTimer: Timer?
+    @ObservationIgnored private var activityAssertion = IOPMAssertionID(0)
+    @ObservationIgnored private var lidTimer: Timer?
+    /// The helper was last asked to keep the Mac awake with the lid closed.
+    @ObservationIgnored private var lidRequested = false
+    @ObservationIgnored private var lidRetryPending = false
+    /// Talks to the helper off the main thread, in order.
+    private static let lidQueue = DispatchQueue(label: "com.petrbytes.halcyon.keepawake.lid")
 
     private init() {
         hotKey = GlobalHotKey(id: 2)   // 1 is the widget HUD's
@@ -57,6 +74,8 @@ final class KeepAwake {
         static let stopOnLowBattery = "keepAwake.stopOnLowBattery"
         /// Int, percent, default 20.
         static let lowBatteryPercent = "keepAwake.lowBatteryPercent"
+        /// Bool, default off: stay awake with the lid closed too (through the helper).
+        static let lidClosed = "keepAwake.lidClosed"
         /// Bool, default on: a sun replaces the menu bar icon while it's on.
         static let menuBarIndicator = "keepAwake.menuBarIndicator"
     }
@@ -72,6 +91,7 @@ final class KeepAwake {
 
     static var durationMinutes: Int { int(Keys.durationMinutes, default: 0) }
     static var keepDisplayOn: Bool { bool(Keys.keepDisplayOn, default: true) }
+    static var lidClosed: Bool { bool(Keys.lidClosed, default: false) }
     static var shortcutEnabled: Bool { bool(Keys.shortcutEnabled, default: false) }
     static var startAtLaunch: Bool { bool(Keys.startAtLaunch, default: false) }
     static var stopOnLowBattery: Bool { bool(Keys.stopOnLowBattery, default: true) }
@@ -113,6 +133,7 @@ final class KeepAwake {
         guard isActive else { return }
         updateDisplayAssertion()
         updateBatteryWatch()
+        updateLid()
     }
 
     func toggle() {
@@ -134,6 +155,7 @@ final class KeepAwake {
         scheduleEnd()
         updateDisplayAssertion()
         updateBatteryWatch()
+        updateLid()
     }
 
     func turnOff() {
@@ -145,6 +167,8 @@ final class KeepAwake {
         batteryTimer = nil
         isActive = false
         endsAt = nil
+        updateActivity()
+        updateLid()
     }
 
     // MARK: Power assertions
@@ -172,6 +196,90 @@ final class KeepAwake {
         } else {
             Self.release(&displayAssertion)
         }
+        updateActivity()
+    }
+
+    /// While the display is kept on: tell macOS the user is active now and every 30 s, so the
+    /// screen saver and the idle lock don't start (the shortest screen saver delay is 1 min).
+    private func updateActivity() {
+        guard isActive && Self.keepDisplayOn else {
+            activityTimer?.invalidate()
+            activityTimer = nil
+            if activityAssertion != 0 { IOPMAssertionRelease(activityAssertion) }
+            activityAssertion = 0
+            return
+        }
+        guard activityTimer == nil else { return }
+        let timer = Timer(timeInterval: 30, repeats: true) { _ in
+            MainActor.assumeIsolated { KeepAwake.shared.declareActivity() }
+        }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        activityTimer = timer
+        declareActivity()
+    }
+
+    private func declareActivity() {
+        // Reuses the same assertion each time; macOS times it out by itself.
+        IOPMAssertionDeclareUserActivity("Halcyon Keep Awake" as CFString, kIOPMUserActiveLocal,
+                                         &activityAssertion)
+    }
+
+    // MARK: Lid closed
+
+    /// Holds or lets go of "awake with the lid closed": asks the helper now and every 30 s.
+    private func updateLid() {
+        if isActive && Self.lidClosed {
+            guard lidTimer == nil else { return }
+            let timer = Timer(timeInterval: 30, repeats: true) { _ in
+                MainActor.assumeIsolated { KeepAwake.shared.sendLid(true) }
+            }
+            timer.tolerance = 5
+            RunLoop.main.add(timer, forMode: .common)
+            lidTimer = timer
+            sendLid(true)
+        } else {
+            lidTimer?.invalidate()
+            lidTimer = nil
+            if lidRequested { sendLid(false) }
+            if lidNote != nil { lidNote = nil }
+        }
+    }
+
+    private func sendLid(_ on: Bool) {
+        lidRequested = on
+        Self.lidQueue.async {
+            let client = HelperClient()
+            client.timeout = 3
+            let ok = (try? client.send(HelperRequest(cmd: .setLidAwake, on: on)))?.ok == true
+            guard on else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { KeepAwake.shared.lidAnswered(ok: ok) }
+            }
+        }
+    }
+
+    private func lidAnswered(ok: Bool) {
+        guard lidTimer != nil else { return }   // turned off meanwhile
+        let note: String? = ok ? nil
+            : "Staying awake with the lid closed needs Halcyon's helper, installed and up to date."
+        if lidNote != note { lidNote = note }
+        // While it fails (helper missing or being installed), try again soon.
+        if !ok && !lidRetryPending {
+            lidRetryPending = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                MainActor.assumeIsolated {
+                    let awake = KeepAwake.shared
+                    awake.lidRetryPending = false
+                    if awake.lidTimer != nil && awake.lidNote != nil { awake.sendLid(true) }
+                }
+            }
+        }
+    }
+
+    /// At quit: waits for the last message to the helper, so sleep comes back right away.
+    func finishPendingWork() {
+        Self.lidQueue.sync {}
     }
 
     // MARK: Timers
