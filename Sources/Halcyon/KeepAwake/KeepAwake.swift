@@ -12,8 +12,12 @@ import Observation
 /// no permission, and macOS drops the assertion by itself when Halcyon quits or crashes, so a
 /// Mac is never left unable to sleep. Closing the lid or choosing Sleep still sleeps the Mac.
 ///
-/// Costs nothing while off. While on there is one timer for the end time and, if the low
-/// battery stop is on, a battery check once a minute.
+/// Keeping the display on also tells macOS the user is active every 30 s. The display assertion
+/// alone stops the screen from sleeping, but not the screen saver or the lock that follows it,
+/// so the screen still went dark or locked while Keep Awake was on.
+///
+/// Costs nothing while off. While on there is one timer for the end time, with the display on
+/// a 30 s activity tick, and, if the low battery stop is on, a battery check once a minute.
 @MainActor @Observable
 final class KeepAwake {
     static let shared = KeepAwake()
@@ -34,6 +38,8 @@ final class KeepAwake {
     @ObservationIgnored private var displayAssertion: IOPMAssertionID?
     @ObservationIgnored private var endTimer: Timer?
     @ObservationIgnored private var batteryTimer: Timer?
+    @ObservationIgnored private var activityTimer: Timer?
+    @ObservationIgnored private var activityAssertion = IOPMAssertionID(0)
 
     private init() {
         hotKey = GlobalHotKey(id: 2)   // 1 is the widget HUD's
@@ -144,6 +150,7 @@ final class KeepAwake {
         batteryTimer?.invalidate()
         batteryTimer = nil
         isActive = false
+        updateActivity()
         endsAt = nil
     }
 
@@ -172,6 +179,33 @@ final class KeepAwake {
         } else {
             Self.release(&displayAssertion)
         }
+        updateActivity()
+    }
+
+    /// While the display is kept on: tell macOS the user is active now and every 30 s, so the
+    /// screen saver and the idle lock don't start (the shortest screen saver delay is 1 min).
+    private func updateActivity() {
+        guard isActive && Self.keepDisplayOn else {
+            activityTimer?.invalidate()
+            activityTimer = nil
+            if activityAssertion != 0 { IOPMAssertionRelease(activityAssertion) }
+            activityAssertion = 0
+            return
+        }
+        guard activityTimer == nil else { return }
+        let timer = Timer(timeInterval: 30, repeats: true) { _ in
+            MainActor.assumeIsolated { KeepAwake.shared.declareActivity() }
+        }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        activityTimer = timer
+        declareActivity()
+    }
+
+    private func declareActivity() {
+        // Reuses the same assertion each time; macOS times it out by itself.
+        IOPMAssertionDeclareUserActivity("Halcyon Keep Awake" as CFString, kIOPMUserActiveLocal,
+                                         &activityAssertion)
     }
 
     // MARK: Timers

@@ -173,7 +173,7 @@ struct KeepAwakePane: View {
                 }
                 SettingsDivider()
                 SettingsRow(symbol: "display", title: "Keep the display on",
-                            subtitle: "Off: only the Mac stays awake. The screen can turn off while apps, downloads and builds keep running.") {
+                            subtitle: "On: the screen stays on, with no screen saver or lock. Off: only the Mac stays awake, and the screen can turn off while apps keep running.") {
                     RowSwitch(title: "Keep the display on", isOn: $keepDisplayOn)
                 }
             }
