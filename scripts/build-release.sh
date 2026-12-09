@@ -186,6 +186,15 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 echo "Designated requirement:"
 codesign --display --requirements - "$APP" 2>&1 | sed -n 's/^designated => /  /p'
 codesign --display --verbose=2 "$APP" 2>&1 | grep -E "^(Identifier|Authority|Signature)=" || true
+# The Halcyon certificate must never change silently: a new one makes every user grant the
+# permissions again. EXPECTED_CERT_SHA1 (set in CI) is its SHA-1.
+if [[ "$CERT_KIND" == "the Halcyon certificate" && -n "${EXPECTED_CERT_SHA1:-}" ]]; then
+  if [[ "$(echo "$IDENTITY" | tr 'A-F' 'a-f')" != "$(echo "$EXPECTED_CERT_SHA1" | tr 'A-F' 'a-f')" ]]; then
+    echo "error: MACOS_SIGNING_P12 holds certificate $IDENTITY, not the Halcyon one ($EXPECTED_CERT_SHA1)" >&2
+    exit 1
+  fi
+  echo "Certificate matches the Halcyon one"
+fi
 
 echo "==> Packaging"
 ZIP="$DIST_DIR/$APP_NAME-$VERSION.zip"
