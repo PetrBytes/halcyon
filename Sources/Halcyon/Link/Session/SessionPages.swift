@@ -45,6 +45,21 @@ struct PageEnv {
     var slots: Int { max(20, settings.graphSeconds / max(settings.every, 1)) }
     var step: Double { Double(max(settings.every, 1)) }
 
+    /// A reading over the whole session.
+    func session(_ name: String) -> PCHistory.Running? { link.history.session[name] }
+
+    /// Average, highest and (optionally) share above a level of a session-long reading.
+    func summary(_ name: String, _ format: (Double) -> String, above: Double? = nil,
+                 aboveLabel: String = "") -> [SummaryRow.Item] {
+        guard let r = session(name), let avg = r.average, let high = r.highest else { return [] }
+        var items = [SummaryRow.Item(label: "Average this session", value: format(avg)),
+                     SummaryRow.Item(label: "Highest this session", value: format(high))]
+        if let above, let share = r.share(above: above) {
+            items.append(SummaryRow.Item(label: aboveLabel, value: String(format: "%.0f%%", share * 100)))
+        }
+        return items
+    }
+
     /// Colours for any number of lines.
     func tint(_ i: Int) -> Color {
         let all = [palette.primary, palette.secondary, palette.tertiary, palette.warm, palette.cool,
@@ -53,8 +68,9 @@ struct PageEnv {
     }
 
     func chart(_ series: [ChartSeries], max: Double? = nil, format: @escaping (Double) -> String,
-               fill: Bool = true) -> SessionChart {
-        SessionChart(series: series, maxValue: max, slots: slots, step: step, format: format, palette: palette, fill: fill)
+               fill: Bool = true, chips: Bool = true) -> SessionChart {
+        SessionChart(series: series, maxValue: max, slots: slots, step: step, format: format, palette: palette, fill: fill,
+                     showChips: chips)
     }
 }
 
@@ -243,6 +259,7 @@ private struct CPUPage: View {
         let logical = info?.cores ?? s?.cores?.count
         SessionPageHeader(symbol: "cpu", title: "CPU", subtitle: info?.cpu, tint: p.primary,
                    value: s?.cpu.map { String(format: "%.0f", $0 * 100) }, unit: "%", palette: p)
+        SummaryRow(palette: p, items: summary(s?.cores))
         HStack(alignment: .top, spacing: 16) {
             SessionCard(title: core.map { "Logical processor \($0)" } ?? "Utilisation", symbol: "waveform.path.ecg",
                         tint: p.primary, trailing: core == nil ? nil : "Click it again to go back", palette: p) {
@@ -290,6 +307,20 @@ private struct CPUPage: View {
             MiniChart(env: env, title: "Power", symbol: "bolt.fill", tint: p.warm, history: h.cpuPower, format: PageFormat.watts),
         ])
         TopProcesses(env: env, by: .cpu)
+    }
+
+    private func summary(_ cores: [Double]?) -> [SummaryRow.Item] {
+        var items = env.summary("cpu", PageFormat.percent, above: 0.8, aboveLabel: "Time at 80% or more")
+        if let cores, let top = cores.indices.max(by: { cores[$0] < cores[$1] }) {
+            items.append(SummaryRow.Item(label: "Busiest processor now", value: "#\(top)  \(PageFormat.percent(cores[top]))"))
+        }
+        if let t = env.session("cpuTemp")?.highest {
+            items.append(SummaryRow.Item(label: "Hottest this session", value: PageFormat.temp(t)))
+        }
+        if let m = env.session("cpuMHz")?.highest {
+            items.append(SummaryRow.Item(label: "Fastest clock", value: PageFormat.mhz(m)))
+        }
+        return items
     }
 
     private func series(_ h: PCHistory) -> [ChartSeries] {
@@ -350,6 +381,7 @@ private struct GPUPage: View {
         let vramTotal = s?.vramTotal ?? info?.vram
         SessionPageHeader(symbol: "rectangle.3.group", title: "GPU", subtitle: info?.gpu, tint: p.secondary,
                    value: s?.gpu.map { String(format: "%.0f", $0 * 100) }, unit: "%", palette: p)
+        SummaryRow(palette: p, items: summary())
         HStack(alignment: .top, spacing: 16) {
             SessionCard(title: "Utilisation", symbol: "waveform.path.ecg", tint: p.secondary, palette: p) {
                 env.chart([ChartSeries(id: "gpu", name: "Graphics", values: h.gpu.values, tint: p.secondary),
@@ -380,6 +412,14 @@ private struct GPUPage: View {
                 SessionBar(fraction: w / limit, tint: w / limit > 0.95 ? p.warm : p.secondary, height: 10)
             }
         }
+        let gpuSensors: [(String, String?)] =
+            (s?.temps ?? []).filter { $0.kind == .gpu }.map { x -> (String, String?) in (x.n, SensorFormat.value(x.v, fan: false)) }
+            + (s?.fans ?? []).filter { $0.kind == .gpu }.map { x -> (String, String?) in (x.n, SensorFormat.value(x.v, fan: true)) }
+        if gpuSensors.count > 1 {
+            SessionCard(title: "Its sensors", symbol: "thermometer.medium", tint: p.warm, palette: p) {
+                StatSheet(rows: gpuSensors, palette: p, columns: 4)
+            }
+        }
         MiniCharts(env: env, charts: [
             MiniChart(env: env, title: "Temperature", symbol: "thermometer.medium", tint: p.warm, history: h.gpuTemp,
                       format: PageFormat.temp),
@@ -387,6 +427,16 @@ private struct GPUPage: View {
             MiniChart(env: env, title: "Clock", symbol: "speedometer", tint: p.secondary, history: h.gpuClock, format: PageFormat.mhz),
         ])
         TopProcesses(env: env, by: .gpu)
+    }
+}
+
+extension GPUPage {
+    fileprivate func summary() -> [SummaryRow.Item] {
+        var items = env.summary("gpu", PageFormat.percent, above: 0.8, aboveLabel: "Time at 80% or more")
+        if let t = env.session("gpuTemp")?.highest { items.append(.init(label: "Hottest this session", value: PageFormat.temp(t))) }
+        if let w = env.session("gpuPower")?.highest { items.append(.init(label: "Most power", value: PageFormat.watts(w))) }
+        if let v = env.session("vram")?.highest { items.append(.init(label: "Most graphics memory", value: PageFormat.bytes(v))) }
+        return items
     }
 }
 
@@ -401,6 +451,7 @@ private struct MemoryPage: View {
         let total = s?.ramTotal ?? info?.ram
         SessionPageHeader(symbol: "memorychip", title: "Memory", subtitle: total.map { "\(LinkFormat.bytes($0)) installed" },
                    tint: p.tertiary, value: h.memory.last.map { String(format: "%.0f", $0 * 100) }, unit: "%", palette: p)
+        SummaryRow(palette: p, items: summary(total))
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 16) {
                 SessionCard(title: "In use", symbol: "waveform.path.ecg", tint: p.tertiary, palette: p) {
@@ -432,6 +483,15 @@ private struct MemoryPage: View {
             .frame(width: 330)
         }
         TopProcesses(env: env, by: .memory)
+    }
+
+    private func summary(_ total: UInt64?) -> [SummaryRow.Item] {
+        var items = env.summary("memory", PageFormat.percent)
+        if let f = env.session("memory")?.highest, let total {
+            items.append(.init(label: "Least available", value: LinkFormat.bytes(UInt64(Double(total) * max(0, 1 - f)))))
+        }
+        if let c = env.session("commit")?.highest { items.append(.init(label: "Most committed", value: PageFormat.percent(c))) }
+        return items
     }
 
     private struct Composition: View {
@@ -503,6 +563,7 @@ private struct DiskPage: View {
         SessionPageHeader(symbol: model?.ssd == false ? "internaldrive" : "internaldrive.fill", title: "Disk \(index)\(letters)",
                    subtitle: [model?.model, model?.kind].compactMap { $0 }.joined(separator: "  ·  "),
                    tint: p.cool, value: io.map { String(format: "%.0f", $0.a * 100) }, unit: "% active", palette: p)
+        SummaryRow(palette: p, items: summary())
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 16) {
                 SessionCard(title: "Transfer rate", symbol: "arrow.up.arrow.down", tint: p.cool, palette: p) {
@@ -539,6 +600,13 @@ private struct DiskPage: View {
         }
     }
 
+    private func summary() -> [SummaryRow.Item] {
+        var items = env.summary("disk.\(index).active", PageFormat.percent, above: 0.9, aboveLabel: "Time 90% busy or more")
+        if let r = env.session("disk.\(index).read")?.highest { items.append(.init(label: "Fastest read", value: PageFormat.rate(r))) }
+        if let w = env.session("disk.\(index).write")?.highest { items.append(.init(label: "Fastest write", value: PageFormat.rate(w))) }
+        return items
+    }
+
     @ViewBuilder private func volumes(_ letters: String?, drives: [PCDrive]) -> some View {
         let names = Set((letters ?? "").split(separator: " ").map { String($0) })
         let mine = drives.filter { names.contains($0.name) }
@@ -572,6 +640,7 @@ private struct NetworkPage: View {
         let s = link.stats, h = link.history
         SessionPageHeader(symbol: "network", title: "Network", subtitle: "This session  ↓ \(PageFormat.bytes(h.received))  ↑ \(PageFormat.bytes(h.sent))",
                    tint: p.cool, value: LinkFormat.rate(s?.netRx), palette: p)
+        SummaryRow(palette: p, items: summary())
         SessionCard(title: "All adapters", symbol: "waveform.path.ecg", tint: p.cool, palette: p) {
             env.chart([ChartSeries(id: "rx", name: "Download", values: h.netRx.values, tint: p.cool),
                        ChartSeries(id: "tx", name: "Upload", values: h.netTx.values, tint: p.warm)],
@@ -583,6 +652,19 @@ private struct NetworkPage: View {
                 adapter(n, h.nets[n.name])
             }
         }
+    }
+
+    private func summary() -> [SummaryRow.Item] {
+        var items: [SummaryRow.Item] = []
+        if let r = env.session("netRx") {
+            if let a = r.average { items.append(.init(label: "Average download", value: PageFormat.rate(a))) }
+            if let h = r.highest { items.append(.init(label: "Fastest download", value: PageFormat.rate(h))) }
+        }
+        if let t = env.session("netTx") {
+            if let a = t.average { items.append(.init(label: "Average upload", value: PageFormat.rate(a))) }
+            if let h = t.highest { items.append(.init(label: "Fastest upload", value: PageFormat.rate(h))) }
+        }
+        return items
     }
 
     private func adapter(_ n: PCNetIO, _ h: PCHistory.Pair?) -> some View {
@@ -616,8 +698,9 @@ private struct PowerPage: View {
         let link = env.link, p = env.palette
         let s = link.stats, h = link.history
         let hours = h.since.map { Date().timeIntervalSince($0) / 3600 } ?? 0
-        SessionPageHeader(symbol: "bolt.fill", title: "Power draw",
-                   subtitle: s?.sysPower != nil ? "The whole system, from its power supply or battery" : "Processor and graphics card",
+        let available = PowerSeries.available(h)
+        let chosen = available.filter { env.settings.powerSeries.contains($0.rawValue) }
+        SessionPageHeader(symbol: "bolt.fill", title: "Power draw", subtitle: PowerFormat.source(s?.power, s),
                    tint: p.warm, value: s?.totalPower.map { String(format: "%.0f", $0) }, unit: "W", palette: p)
         if s?.totalPower == nil {
             SessionCard(title: "Not reported", symbol: "bolt.slash", tint: p.warm, palette: p) {
@@ -625,27 +708,104 @@ private struct PowerPage: View {
                     .font(.system(size: 13)).foregroundStyle(p.muted)
             }
         } else {
+            SummaryRow(palette: p, items: energyItems(s, h, hours))
             HStack(alignment: .top, spacing: 16) {
-                SessionCard(title: "Watts", symbol: "waveform.path.ecg", tint: p.warm, palette: p) {
-                    env.chart([ChartSeries(id: "total", name: "Total", values: h.power.values, tint: p.warm),
-                               ChartSeries(id: "cpu", name: "CPU", values: h.cpuPower.values, tint: p.primary),
-                               ChartSeries(id: "gpu", name: "GPU", values: h.gpuPower.values, tint: p.secondary)],
-                              format: PageFormat.watts)
+                SessionCard(title: "Watts", symbol: "waveform.path.ecg", tint: p.warm,
+                            trailing: "Pick the lines to draw", palette: p) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        PowerSeriesPicker(available: available, palette: p) { $0.history(h)?.last }
+                        env.chart((chosen.isEmpty ? [PowerSeries.total] : chosen).compactMap { series in
+                            series.history(h).map {
+                                ChartSeries(id: series.rawValue, name: series.title, values: $0.values, tint: series.tint(p))
+                            }
+                        }, format: PageFormat.watts, fill: chosen.first == .total, chips: false)
                         .frame(height: 260)
+                    }
                 }
                 SessionCard(title: "Details", symbol: "info.circle", tint: p.warm, palette: p) {
                     StatSheet(rows: [
                         ("Now", s?.totalPower.map(PageFormat.watts)),
-                        ("Highest this session", h.power.peak.map(PageFormat.watts)),
+                        ("Highest this session", h.session["power"]?.highest.map(PageFormat.watts)),
+                        ("Average this session", h.session["power"]?.average.map(PageFormat.watts)),
+                        ("Lowest this session", h.session["power"]?.lowest.map(PageFormat.watts)),
                         ("CPU", LinkFormat.watts(s?.cpuPower)),
                         ("GPU", LinkFormat.watts(s?.gpuPower)),
                         ("GPU limit", LinkFormat.watts(s?.gpuPowerLimit)),
-                        ("Energy this session", h.energy > 0 ? String(format: h.energy < 10 ? "%.2f Wh" : "%.0f Wh", h.energy) : nil),
-                        ("Average this session", hours > 0.002 ? String(format: "%.0f W", h.energy / hours) : nil),
+                        ("GPU at its limit", s?.gpuPower.flatMap { w in s?.gpuPowerLimit.map { String(format: "%.0f%%", w / max($0, 1) * 100) } }),
                         ("Battery", s?.battery.map { "\(PageFormat.percent($0))\(s?.charging == true ? ", charging" : "")" }),
+                        ("Battery rate", s?.batteryRate.map { String(format: "%+.1f W", $0) }),
+                        ("Plugged in", s?.onAC.map { $0 ? "Yes" : "No" }),
                     ], palette: p)
                 }
                 .frame(width: 330)
+            }
+            if let power = s?.power {
+                SessionCard(title: "Where it goes", symbol: "chart.bar.fill", tint: p.warm,
+                            trailing: power.isEstimate ? "Total \(PowerFormat.watts(power.total)), part estimated" : nil,
+                            palette: p) {
+                    PowerBreakdownView(power: power, history: h, palette: p, slots: env.slots)
+                }
+                if power.isEstimate {
+                    SessionCard(title: "About the estimates", symbol: "lightbulb", tint: p.primary, palette: p) {
+                        Text("The CPU and graphics card measure themselves. Memory, drives, fans, the board and the power supply's own loss use typical figures for this PC's parts, so the total is close but not exact, and monitors aren't included. For a true reading from the wall, run HWiNFO with “Shared Memory Support” on a power supply that reports to it (Corsair HXi and AXi, for example), or use a smart plug.")
+                            .font(.system(size: 13)).foregroundStyle(p.muted)
+                    }
+                }
+            }
+        }
+    }
+
+    private func energyItems(_ s: PCStats?, _ h: PCHistory, _ hours: Double) -> [SummaryRow.Item] {
+        var items: [SummaryRow.Item] = []
+        if let e = s?.energy {
+            let energy = PowerFormat.energy(e.wh)
+            let span = max(Date().timeIntervalSince1970 - e.since, 1)
+            items.append(.init(label: PowerFormat.since(e), value: "\(energy.0) \(energy.1)", estimate: e.est == true))
+            items.append(.init(label: "Average since then", value: PowerFormat.watts(e.wh / (span / 3600)), estimate: e.est == true))
+            if let peak = e.peak { items.append(.init(label: "Highest since then", value: PowerFormat.watts(peak))) }
+            items.append(.init(label: "On for", value: GameFormat.duration(span)))
+        }
+        if h.energy > 0 {
+            let session = PowerFormat.energy(h.energy)
+            items.append(.init(label: "This session", value: "\(session.0) \(session.1)", estimate: s?.power?.isEstimate == true))
+        }
+        if s?.energy == nil, hours > 0.002 {
+            items.append(.init(label: "Average this session", value: PowerFormat.watts(h.energy / hours)))
+        }
+        return items
+    }
+}
+
+/// A row of headline figures in boxes, like a game's stats.
+struct SummaryRow: View {
+    struct Item: Identifiable {
+        let label: String
+        let value: String
+        var estimate = false
+        var id: String { label }
+    }
+
+    let palette: SessionPalette
+    let items: [Item]
+
+    var body: some View {
+        if !items.isEmpty {
+            HStack(spacing: 12) {
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.label).font(.system(size: 11)).foregroundStyle(palette.muted).lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(item.value).font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                            if item.estimate { EstimateMark(palette: palette) }
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06)))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+                }
             }
         }
     }
@@ -673,6 +833,7 @@ private struct SensorsPage: View {
         SessionPageHeader(symbol: "thermometer.medium", title: "Temperatures and fans",
                    subtitle: "\(temps.count) temperatures, \(fans.count) fans. Click a row to add it to the graph.",
                    tint: p.warm, value: temps.map(\.v).max().map(PageFormat.temp), palette: p)
+        SummaryRow(palette: p, items: sensorSummary(temps, fans, h))
         if !temps.isEmpty {
             SessionCard(title: "Temperatures", symbol: "waveform.path.ecg", tint: p.warm, palette: p) {
                 env.chart(temps.filter { chosen.contains($0.n) }.enumerated().map { i, t in
@@ -720,6 +881,23 @@ private struct SensorsPage: View {
                     .font(.system(size: 13)).foregroundStyle(p.muted)
             }
         }
+    }
+
+    private func sensorSummary(_ temps: [PCSensor], _ fans: [PCSensor], _ h: PCHistory) -> [SummaryRow.Item] {
+        guard !temps.isEmpty else { return [] }
+        var items: [SummaryRow.Item] = []
+        if let hot = temps.max(by: { $0.v < $1.v }) {
+            items.append(.init(label: "Hottest now: \(hot.n)", value: PageFormat.temp(hot.v)))
+        }
+        let peaks = temps.compactMap { t in h.ranges[t.n].map { (t.n, $0.high) } }
+        if let top = peaks.max(by: { $0.1 < $1.1 }) {
+            items.append(.init(label: "Hottest this session: \(top.0)", value: PageFormat.temp(top.1)))
+        }
+        items.append(.init(label: "At 80 °C or more now", value: "\(temps.filter { $0.v >= 80 }.count)"))
+        if let fastest = fans.max(by: { $0.v < $1.v }) {
+            items.append(.init(label: "Fastest fan: \(fastest.n)", value: SensorFormat.value(fastest.v, fan: true)))
+        }
+        return items
     }
 
     /// The PC's sensors, or the basics when it has no list.
@@ -980,6 +1158,10 @@ private struct ClaudePage: View {
                    tint: p.warm, palette: p)
         SessionTileView(kind: .claude, size: .large, palette: p, settings: env.settings)
             .frame(height: 300)
+        SessionCard(title: "What's counted", symbol: "info.circle", tint: p.warm, palette: p) {
+            Text("Claude Code run on the PC: in a terminal, an editor, or the Claude app's Code tab. The PC reads the token counts from Claude Code's own logs every 10 seconds. Chats in the Claude app or on claude.ai, and sessions that run in the cloud, happen elsewhere and aren't counted here.")
+                .font(.system(size: 13)).foregroundStyle(p.muted)
+        }
         let sessions = (env.link.claude?.sessions ?? []).sorted { ($0.l ?? 0) > ($1.l ?? 0) }.prefix(12)
         if !sessions.isEmpty {
             SessionCard(title: "Recent sessions", symbol: "terminal", tint: p.warm, palette: p) {

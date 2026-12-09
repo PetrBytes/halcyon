@@ -123,6 +123,8 @@ struct PCSessionSettings: Codable, Equatable {
     var sidebar = true
     /// The frame rate of the game in front (the PC listens for frames only while this is on).
     var gameStats = true
+    /// The lines the power graphs draw (PowerSeries ids): the total and any of the parts.
+    var powerSeries: [String] = ["total", "cpu", "gpu"]
 
     init() {}
 
@@ -138,6 +140,7 @@ struct PCSessionSettings: Codable, Equatable {
         fullScreen = (try? c.decode(Bool.self, forKey: .fullScreen)) ?? defaults.fullScreen
         sidebar = (try? c.decode(Bool.self, forKey: .sidebar)) ?? defaults.sidebar
         gameStats = (try? c.decode(Bool.self, forKey: .gameStats)) ?? defaults.gameStats
+        powerSeries = (try? c.decode([String].self, forKey: .powerSeries)) ?? defaults.powerSeries
     }
 
     static let defaultTiles: [Tile] = [
@@ -167,6 +170,7 @@ struct PCSessionSettings: Codable, Equatable {
         every = [1, 2, 5].contains(every) ? every : 1
         graphSeconds = [60, 120, 300].contains(graphSeconds) ? graphSeconds : 120
         if SessionPalette.named(palette).id != palette { palette = SessionPalette.kingfisher.id }
+        powerSeries = powerSeries.filter { PowerSeries(rawValue: $0) != nil }
     }
 }
 

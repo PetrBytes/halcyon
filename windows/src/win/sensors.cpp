@@ -221,7 +221,8 @@ void HwInfo::close() {
     mapping_ = nullptr;
 }
 
-bool HwInfo::read(std::vector<Sensor>& temps, std::vector<Sensor>& fans, double& cpu_temp, double& cpu_power) {
+bool HwInfo::read(std::vector<Sensor>& temps, std::vector<Sensor>& fans, double& cpu_temp, double& cpu_power,
+                  std::vector<Sensor>* powers) {
     if (!view_) {
         // Looking for it costs a system call; when it isn't there, look again in 10 seconds.
         if (now_ms() < retry_at_) return false;
@@ -275,11 +276,25 @@ bool HwInfo::read(std::vector<Sensor>& temps, std::vector<Sensor>& fans, double&
         std::string group = sensor_name(sensor);
         if (type == 5) {
             if (contains(label, "CPU Package Power") || contains(label, "CPU PPT")) power = std::max(power, value);
+            if (powers && value >= 0 && value < 3000 && powers->size() < 64) {
+                // The rest go to the power breakdown: a power supply's input, memory, graphics.
+                char kind = 'o';
+                if (contains(group, "PSU") || contains(label, "Power In") || contains(label, "Input Power") ||
+                    contains(label, "Total Power"))
+                    kind = 's';
+                else if (contains(group, "GPU") || contains(label, "GPU"))
+                    kind = 'g';
+                else if (contains(label, "DRAM") || contains(label, "Memory") || contains(label, "DIMM"))
+                    kind = 'm';
+                else if (contains(group, "CPU") || contains(label, "CPU") || contains(label, "Core"))
+                    kind = 'c';
+                powers->push_back({label, kind, value});
+            }
             continue;
         }
         if (type == 3) {
             if (value < 0 || value > 20000) continue;
-            found_fans.push_back({label, 'o', value});
+            found_fans.push_back({label, contains(group, "GPU") || contains(label, "GPU") ? 'g' : 'o', value});
             continue;
         }
         if (value < -40 || value > 150 || contains(label, "distance") || contains(label, "tjmax")) continue;

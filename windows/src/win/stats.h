@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "../core/power.h"
 #include "sensors.h"
 
 namespace hl {
@@ -71,6 +72,16 @@ struct StatsSnapshot {
         std::string ip;       // its private IPv4 address
     };
     std::vector<NetIO> nets;
+
+    // Every part's power, measured or estimated (src/core/power.h), and the energy used since
+    // the PC started or woke. Counted every 10 seconds even while nobody watches.
+    power::Breakdown power;
+    struct Energy {
+        double wh = -1, peak = 0;
+        int64_t since = 0;       // Unix seconds
+        std::string from;        // "boot", "wake" or "start" (when Halcyon Link started)
+        bool estimate = false;
+    } energy;
 };
 
 /// One row per program: every process with the same executable name is added together.
