@@ -102,6 +102,8 @@ done
 # Keep Awake on (it starts with the app): the panel's switch, and the sun in the menu bar.
 reset_prefs; pref showWindowAtLaunch -bool false; pref panel.tab awake
 pref keepAwake.startAtLaunch -bool true; pref keepAwake.durationMinutes -int 60
+# With the lid closed on and no helper on the runner: the note with "Install helper" shows.
+pref keepAwake.lidClosed -bool true
 # The power assertions must name "Halcyon Keep Awake" while it runs: system sleep, display
 # sleep, and the user activity that holds off the screen saver and the idle lock.
 CHECK='pmset -g assertions | grep -i "halcyon"'

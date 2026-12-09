@@ -14,25 +14,57 @@ public enum HelperProtocol {
     public static let legacyLabels = ["com.petrbytes.macfancontrol.helper"]
     /// Bump when the request/response format or helper behavior changes, so the
     /// app knows to reinstall the helper.
-    public static let version = "2"
+    public static let version = "3"
     public static let socketPath = "/var/run/\(label).sock"
     public static let installedBinaryPath = "/Library/PrivilegedHelperTools/\(label)"
     public static let installedPlistPath = "/Library/LaunchDaemons/\(label).plist"
     public static let heartbeatTimeout: TimeInterval = 15
     /// Fans go back to auto if any CPU/GPU sensor reaches this (°C).
     public static let overheatCelsius: Double = 100
+    /// Keep Awake with the lid closed: the helper turns system sleep off (`pmset disablesleep`)
+    /// for this long after each `setLidAwake` request, so the app renews it more often (every
+    /// 30 s). If the app quits, crashes or hangs, the Mac can sleep again within this time.
+    public static let lidAwakeLease: TimeInterval = 90
+    /// Exists while the helper has system sleep turned off, so a helper that crashed or was
+    /// killed turns it back on when it next starts, without touching a setting the user made.
+    public static let sleepDisabledMarker = "/var/run/\(label).sleepdisabled"
+}
+
+/// When the helper's "keep awake with the lid closed" ends: `lidAwakeLease` after the last
+/// renewal, or right away when the app says so.
+public struct LidAwakeLease: Equatable, Sendable {
+    public private(set) var until: Date?
+
+    public init() {}
+
+    public var isHeld: Bool { until != nil }
+
+    /// Applies a `setLidAwake` request.
+    public mutating func set(_ on: Bool, now: Date = Date()) {
+        until = on ? now.addingTimeInterval(HelperProtocol.lidAwakeLease) : nil
+    }
+
+    /// True once the lease has run out; it is then dropped.
+    public mutating func expire(now: Date = Date()) -> Bool {
+        guard let until, now >= until else { return false }
+        self.until = nil
+        return true
+    }
 }
 
 public struct HelperRequest: Codable, Equatable, Sendable {
     public enum Command: String, Codable, Sendable {
         case ping, setTarget, setAuto, setAllAuto
+        /// Keep the Mac awake with the lid closed (`on` true, renewed every 30 s) or not.
+        case setLidAwake
     }
     public var cmd: Command
     public var fan: Int?
     public var rpm: Double?
+    public var on: Bool?
 
-    public init(cmd: Command, fan: Int? = nil, rpm: Double? = nil) {
-        self.cmd = cmd; self.fan = fan; self.rpm = rpm
+    public init(cmd: Command, fan: Int? = nil, rpm: Double? = nil, on: Bool? = nil) {
+        self.cmd = cmd; self.fan = fan; self.rpm = rpm; self.on = on
     }
 }
 

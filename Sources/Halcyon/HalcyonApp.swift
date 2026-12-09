@@ -140,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AudioMixer.shared.shutdown()
         // macOS would drop the power assertions anyway; release them right away.
         KeepAwake.shared.turnOff()
+        KeepAwake.shared.finishPendingWork()
     }
 
     /// Closing the window keeps the app running in the menu bar.

@@ -224,6 +224,7 @@ struct PanelTabOptions: View {
     @AppStorage(PanelKeys.disksHealth) private var disksHealth = true
     @AppStorage(PanelKeys.disksTools) private var disksTools = true
     @AppStorage(KeepAwake.Keys.keepDisplayOn) private var keepDisplayOn = true
+    @AppStorage(KeepAwake.Keys.lidClosed) private var lidClosed = false
     @AppStorage(KeepAwake.Keys.menuBarIndicator) private var awakeIndicator = true
 
     var body: some View {
@@ -244,6 +245,7 @@ struct PanelTabOptions: View {
                 Toggle("Tools", isOn: $disksTools)
             case .awake:
                 Toggle("Keep the display on", isOn: $keepDisplayOn)
+                Toggle("Stay awake with the lid closed", isOn: $lidClosed)
                 Toggle("Sun in the menu bar while on", isOn: $awakeIndicator)
             }
         }
