@@ -145,6 +145,7 @@ shot "dock-and-icon-hidden-at-launch" "2 8" $MOCK $FRONT HALCYON_DEBUG_DOCK=1 HA
 {
   echo "== Dock checks:"
   grep -E "^(== dock|DOCK|!! dock)" "$LOG"
+  if grep -q "NO WAY BACK IN" "$LOG"; then echo "!! FAILED: no Dock icon and no menu bar icon"; else echo "OK: always a Dock icon or a menu bar icon"; fi
   for report in "$HOME"/Library/Logs/DiagnosticReports/Halcyon*; do
     [[ -f "$report" ]] || continue
     echo "== crash report: $report"

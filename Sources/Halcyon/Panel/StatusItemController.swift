@@ -40,10 +40,7 @@ final class StatusItemController: NSObject {
             .store(in: &cancellables)
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.applyVisibility()
-                self?.updateButton()
-            }
+            MainActor.assumeIsolated { self?.scheduleRefresh() }
         }
         trackKeepAwake()
         // Like a menu, the panel doesn't follow you to another Space.
@@ -58,6 +55,24 @@ final class StatusItemController: NSObject {
     /// Whether the menu bar icon exists and macOS shows it (not removed by the user).
     var isIconShown: Bool { item?.isVisible == true }
 
+    private var refreshPending = false
+
+    /// Settings changes arrive while SwiftUI is still handling the click that made them (and
+    /// adding a status item writes defaults of its own): apply them on the next turn of the
+    /// run loop, once.
+    private func scheduleRefresh() {
+        guard !refreshPending else { return }
+        refreshPending = true
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshPending = false
+                self.applyVisibility()
+                self.updateButton()
+            }
+        }
+    }
+
     private func applyVisibility() {
         let show = AppPreferences.showMenuBarIcon
         if show, item == nil {
@@ -70,14 +85,19 @@ final class StatusItemController: NSObject {
                 button.sendAction(on: [.leftMouseDown, .rightMouseDown])
                 button.setAccessibilityTitle("Halcyon")
             }
+            // Turning the setting on means "show it", even if macOS remembers it as removed.
+            made.isVisible = true
             item = made
             lastTitle = nil
             lastSun = nil
             updateButton()
+            AppDelegate.scheduleActivationPolicyUpdate()
         } else if !show, let made = item {
             close()
             NSStatusBar.system.removeStatusItem(made)
             item = nil
+            // No icon in the menu bar: the Dock icon comes back right away.
+            AppDelegate.scheduleActivationPolicyUpdate()
         }
     }
 
