@@ -49,6 +49,8 @@ public:
     void save_window(const int rect[4], bool maximized);
     static bool autostart();
     static void set_autostart(bool on);
+    /// Points "Start with Windows" at this copy of the app when it was on for another.
+    static void refresh_autostart();
 
     KeyStore keys;
     StatsEngine stats;

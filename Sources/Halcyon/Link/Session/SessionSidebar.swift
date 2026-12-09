@@ -23,7 +23,7 @@ struct SessionSidebar: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 ForEach(items) { item in
                     Row(item: item, selected: selected(item.page), palette: palette) {
                         store.open(item.page)
@@ -77,7 +77,7 @@ struct SessionSidebar: View {
                          subtitle: adapter?.name,
                          value: "↓ " + LinkFormat.rate(s?.netRx), values: h.netRx.values, tint: p.cool))
         if let w = s?.totalPower {
-            list.append(Item(page: .power, symbol: "bolt.fill", title: "Power", subtitle: s?.sysPower != nil ? "Whole system" : "CPU + GPU",
+            list.append(Item(page: .power, symbol: "bolt.fill", title: "Power", subtitle: PowerFormat.short(s?.power, s),
                              value: String(format: "%.0f W", w), values: h.power.values, tint: p.warm))
         }
         let hottest = (s?.temps ?? []).max { $0.v < $1.v }
@@ -113,35 +113,38 @@ struct SessionSidebar: View {
         let palette: SessionPalette
         let action: () -> Void
         @State private var hovering = false
+        static let height: CGFloat = 36
 
         var body: some View {
             Button(action: action) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 9) {
-                        Image(systemName: item.symbol)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(item.tint)
-                            .frame(width: 18)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                            if let subtitle = item.subtitle {
-                                Text(subtitle).font(.system(size: 10.5)).foregroundStyle(palette.muted).lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
+                // Every row is the same height, with or without a graph, so the list reads evenly.
+                HStack(spacing: 9) {
+                    Image(systemName: item.symbol)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(item.tint)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        if let subtitle = item.subtitle {
+                            Text(subtitle).font(.system(size: 10.5)).foregroundStyle(palette.muted).lineLimit(1)
+                                .truncationMode(.middle)
                         }
-                        Spacer(minLength: 4)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .trailing, spacing: 3) {
                         if let value = item.value {
                             Text(value).font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(selected ? palette.text : palette.muted)
                                 .lineLimit(1)
                         }
+                        if item.values.count > 1 {
+                            SessionSparkline(values: item.values, maxValue: item.maxValue, tint: item.tint, slots: 40)
+                                .frame(width: 64, height: 14)
+                        }
                     }
-                    if item.values.count > 1 {
-                        SessionSparkline(values: item.values, maxValue: item.maxValue, tint: item.tint, slots: 60)
-                            .frame(height: 20)
-                            .padding(.leading, 27)
-                    }
+                    .fixedSize()
                 }
+                .frame(height: Self.height)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)

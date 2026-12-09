@@ -611,6 +611,8 @@ public struct PCHistory: Equatable, Sendable {
     public var power = MetricHistory(capacity: capacity)
     public var cpuPower = MetricHistory(capacity: capacity)
     public var gpuPower = MetricHistory(capacity: capacity)
+    /// Each part of the power breakdown, by kind (cpu, gpu, mem, disk, fan, board, psu, rest).
+    public var powerParts: [String: MetricHistory] = [:]
     public var cpuClock = MetricHistory(capacity: capacity)
     public var gpuClock = MetricHistory(capacity: capacity)
     public var diskRead = MetricHistory(capacity: capacity)
@@ -643,6 +645,43 @@ public struct PCHistory: Equatable, Sendable {
     public var since: Date?
     private var lastAt: Date?
 
+    /// Average, highest and lowest of a reading over the whole session (the graphs only keep
+    /// the last few minutes).
+    public struct Running: Equatable, Sendable {
+        public private(set) var count = 0
+        public private(set) var sum = 0.0
+        public private(set) var peak = -Double.infinity
+        public private(set) var low = Double.infinity
+        public var average: Double? { count > 0 ? sum / Double(count) : nil }
+        public var highest: Double? { count > 0 ? peak : nil }
+        public var lowest: Double? { count > 0 ? low : nil }
+        /// How many samples were at or above a level.
+        public private(set) var above: [Double: Int] = [:]
+
+        mutating func add(_ v: Double, levels: [Double] = []) {
+            guard v.isFinite else { return }
+            count += 1
+            sum += v
+            peak = max(peak, v)
+            low = min(low, v)
+            for l in levels where v >= l { above[l, default: 0] += 1 }
+        }
+
+        /// Share of the session at or above a level, 0...1.
+        public func share(above level: Double) -> Double? {
+            count > 0 ? Double(above[level] ?? 0) / Double(count) : nil
+        }
+    }
+
+    /// Session-long figures, by name: cpu, gpu, memory, vram, cpuTemp, gpuTemp, power,
+    /// cpuPower, gpuPower, netRx, netTx, and disk.N.read / .write / .active.
+    public var session: [String: Running] = [:]
+
+    mutating func track(_ name: String, _ v: Double?, levels: [Double] = []) {
+        guard let v else { return }
+        session[name, default: Running()].add(v, levels: levels)
+    }
+
     public init() {}
 
     mutating func append(_ s: PCStats, info: PCInfo?, seconds: Double = 1, at now: Date = Date()) {
@@ -654,6 +693,25 @@ public struct PCHistory: Equatable, Sendable {
 
         if let v = s.cpu { cpu.append(v) }
         if let v = s.gpu { gpu.append(v) }
+        track("cpu", s.cpu, levels: [0.8])
+        track("gpu", s.gpu, levels: [0.8])
+        track("cpuTemp", s.cpuTemp ?? s.sysTemp)
+        track("gpuTemp", s.gpuTemp)
+        track("power", s.totalPower)
+        track("cpuPower", s.cpuPower)
+        track("gpuPower", s.gpuPower)
+        track("cpuMHz", s.cpuMHz)
+        track("gpuMHz", s.gpuMHz)
+        track("netRx", s.netRx)
+        track("netTx", s.netTx)
+        if let used = s.ramUsed, let total = s.ramTotal ?? info?.ram, total > 0 { track("memory", Double(used) / Double(total)) }
+        if let used = s.vramUsed { track("vram", Double(used)) }
+        if let c = s.commit, let l = s.commitLimit, l > 0 { track("commit", Double(c) / Double(l)) }
+        for d in s.disks ?? [] {
+            track("disk.\(d.i).read", d.r)
+            track("disk.\(d.i).write", d.w)
+            track("disk.\(d.i).active", d.a, levels: [0.9])
+        }
         if let used = s.ramUsed, let total = s.ramTotal ?? info?.ram, total > 0 {
             memory.append(Double(used) / Double(total))
         }
@@ -672,6 +730,12 @@ public struct PCHistory: Equatable, Sendable {
         }
         if let w = s.cpuPower { cpuPower.append(w) }
         if let w = s.gpuPower { gpuPower.append(w) }
+        for part in s.power?.parts ?? [] {
+            powerParts[part.k, default: MetricHistory(capacity: Self.capacity)].append(part.w)
+        }
+        if powerParts.count > 12 {
+            powerParts = powerParts.filter { k, _ in s.power?.parts.contains { $0.k == k } == true }
+        }
         if let m = s.cpuMHz { cpuClock.append(m) }
         if let m = s.gpuMHz { gpuClock.append(m) }
         if let r = s.diskRead {
@@ -871,6 +935,19 @@ extension LinkSession {
                   PCSensor(n: "Pump", k: "o", v: 2_400),
                   PCSensor(n: "Front fans", k: "o", v: (720 + 300 * load).rounded()),
                   PCSensor(n: "GPU fan 1", k: "g", v: (1_200 + 700 * (s.gpu ?? 0)).rounded())]
+        let cpuW = s.cpuPower ?? 60, gpuW = s.gpuPower ?? 200
+        let fansW = 0.6 + 2.2 * load
+        let dc = cpuW + gpuW + 5 + 1.2 + 3 * pow(wave(5, 1), 4) + fansW + 20
+        s.power = PCPower(total: dc / 0.9, est: true, src: "parts", parts: [
+            .init(n: "CPU", k: "cpu", w: cpuW), .init(n: "GPU", k: "gpu", w: gpuW),
+            .init(n: "Memory", k: "mem", w: 5, e: true),
+            .init(n: "Drives", k: "disk", w: 1.2 + 3 * pow(wave(5, 1), 4), e: true),
+            .init(n: "Fans", k: "fan", w: fansW, e: true),
+            .init(n: "Motherboard, chipset and USB", k: "board", w: 20, e: true),
+            .init(n: "Power supply loss", k: "psu", w: dc / 0.9 - dc, e: true),
+        ])
+        s.energy = PCEnergy(wh: 412.6 + Double(demoTick) * (dc / 0.9) / 3600, peak: 486,
+                            since: demoStarted - 3 * 3600 - 1_260, from: "boot", est: true)
         history.append(s, info: info, seconds: 1, at: now)
         stats = s
         bandwidth = 1_480 + 120 * wave(3)

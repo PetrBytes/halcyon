@@ -42,8 +42,10 @@ class HwInfo {
 public:
     ~HwInfo();
     /// False when HWiNFO isn't sharing right now. `cpu_temp` and `cpu_power` are only set
-    /// when HWiNFO has them.
-    bool read(std::vector<Sensor>& temps, std::vector<Sensor>& fans, double& cpu_temp, double& cpu_power);
+    /// when HWiNFO has them. `powers` (optional) gets every power reading in watts, by kind:
+    /// s a power supply's input, g graphics, m memory, c processor, o other.
+    bool read(std::vector<Sensor>& temps, std::vector<Sensor>& fans, double& cpu_temp, double& cpu_power,
+              std::vector<Sensor>* powers = nullptr);
     void close();
 
 private:

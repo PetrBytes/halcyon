@@ -230,8 +230,17 @@ struct StatsEngine::Impl {
 
     uint64_t stats_rev = 0, procs_rev = 0;
 
+    // Energy since the PC started or woke. The meter keeps NVML and the power counters open
+    // and samples them every 10 seconds while nobody watches: a few system calls, no more.
+    power::Energy energy;
+    bool energy_started = false;
+    uint64_t last_tick = 0, last_unbiased = 0;  // ms; their gap grows while the PC sleeps
+    bool meter_open = false;
+    std::vector<CpuTimes> meter_before, meter_now;
+
     ~Impl() {
         close();
+        close_meter();
         CloseHandle(wake);
     }
 
@@ -239,9 +248,35 @@ struct StatsEngine::Impl {
     void open() {
         if (opened) return;
         opened = true;
-        nvml.load();
+        open_meter();
         open_counters();
         process_buffer.assign(512 * 1024, 0);
+    }
+
+    /// NVML and the power counters: what the energy meter needs, kept between sessions.
+    void open_meter() {
+        if (meter_open) return;
+        meter_open = true;
+        nvml.load();
+        if (PdhOpenQueryW(nullptr, 0, &power_query) == ERROR_SUCCESS) {
+            if (PdhAddEnglishCounterW(power_query, L"\\Energy Meter(*)\\Power", 0, &energy_meters) != ERROR_SUCCESS)
+                energy_meters = nullptr;
+            if (PdhAddEnglishCounterW(power_query, L"\\Power Meter(*)\\Power", 0, &power_meters) != ERROR_SUCCESS)
+                power_meters = nullptr;
+            if (PdhAddEnglishCounterW(power_query, L"\\Thermal Zone Information(*)\\Temperature", 0,
+                                      &thermal_zones) != ERROR_SUCCESS)
+                thermal_zones = nullptr;
+            PdhCollectQueryData(power_query);
+        }
+    }
+
+    void close_meter() {
+        if (!meter_open) return;
+        meter_open = false;
+        if (power_query) PdhCloseQuery(power_query);
+        power_query = nullptr;
+        energy_meters = power_meters = thermal_zones = nullptr;
+        nvml.unload();
     }
 
     void close() {
@@ -249,16 +284,13 @@ struct StatsEngine::Impl {
         opened = false;
         if (query) PdhCloseQuery(query);
         if (gpu_query) PdhCloseQuery(gpu_query);
-        if (power_query) PdhCloseQuery(power_query);
-        query = gpu_query = power_query = nullptr;
+        query = gpu_query = nullptr;
         performance = disk_read = disk_write = gpu_engines = gpu_memory = nullptr;
         disks_read = disks_write = disks_idle = nullptr;
         hwinfo.close();
         adapters.clear();
         addresses.clear();
         addresses_at = disk_temps_at = 0;
-        energy_meters = power_meters = thermal_zones = nullptr;
-        nvml.unload();
         std::vector<uint8_t>().swap(process_buffer);
         std::vector<uint8_t>().swap(array_buffer);
         gpu_by_pid.clear();
@@ -285,17 +317,8 @@ struct StatsEngine::Impl {
             if (!nvml.present())
                 PdhAddEnglishCounterW(gpu_query, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &gpu_memory);
         }
-        // Power and temperature. Not every PC has these counter sets; a failed add leaves the
-        // counter null and the figure is simply not sent.
-        if (PdhOpenQueryW(nullptr, 0, &power_query) == ERROR_SUCCESS) {
-            if (PdhAddEnglishCounterW(power_query, L"\\Energy Meter(*)\\Power", 0, &energy_meters) != ERROR_SUCCESS)
-                energy_meters = nullptr;
-            if (PdhAddEnglishCounterW(power_query, L"\\Power Meter(*)\\Power", 0, &power_meters) != ERROR_SUCCESS)
-                power_meters = nullptr;
-            if (PdhAddEnglishCounterW(power_query, L"\\Thermal Zone Information(*)\\Temperature", 0,
-                                      &thermal_zones) != ERROR_SUCCESS)
-                thermal_zones = nullptr;
-        }
+        // Power and temperature (open_meter): not every PC has these counter sets; a failed
+        // add leaves the counter null and the figure is simply not sent.
     }
 
     /// Every instance of a wildcard counter, as (name, value).
@@ -541,6 +564,136 @@ struct StatsEngine::Impl {
         procs_time = 0;
     }
 
+    /// When the PC last started or woke, as (Unix seconds, "boot" or "wake").
+    static std::pair<int64_t, const char*> start_point() {
+        const int64_t now = unix_time();
+        const uint64_t up = GetTickCount64() / 1000;
+        ULONGLONG woke = 0;  // interrupt time of the last wake, in 100 ns units (0: never slept)
+        if (CallNtPowerInformation(LastWakeTime, nullptr, 0, &woke, sizeof woke) == 0 && woke > 0) {
+            // The tick count runs on the same clock as interrupt time, sleep included.
+            ULONGLONG nowi = GetTickCount64() * 10'000ULL;
+            if (nowi > woke) {
+                uint64_t ago = (nowi - woke) / 10'000'000ULL;
+                if (ago < up) return {now - static_cast<int64_t>(ago), "wake"};
+            }
+        }
+        return {now - static_cast<int64_t>(up), "boot"};
+    }
+
+    /// Starts the count at the last boot or wake when that was a few minutes ago (Halcyon Link
+    /// starting with Windows), the minutes before the first sample estimated from it;
+    /// otherwise it counts from now.
+    void begin_energy(double first_watts, bool estimate) {
+        auto [at, from] = start_point();
+        const int64_t now = unix_time();
+        if (now - at <= 15 * 60) {
+            energy.reset(at, from);
+            energy.add(first_watts, estimate, 0);
+            energy.add(first_watts, true, static_cast<uint64_t>(now - at) * 1000, UINT64_MAX);
+            energy_clock_offset = now_ms() - static_cast<uint64_t>(now - at) * 1000;
+        } else {
+            energy.reset(now, "start");
+            energy_clock_offset = 0;
+            energy.add(first_watts, estimate, now_ms());
+        }
+        energy_started = true;
+    }
+    uint64_t energy_clock_offset = 0;
+
+    /// The PC slept since the last sample when its sleep-aware clock moved on more than its
+    /// awake-only one.
+    bool slept() {
+        uint64_t tick = GetTickCount64();
+        ULONGLONG unbiased = 0;
+        QueryUnbiasedInterruptTime(&unbiased);
+        uint64_t awake = unbiased / 10'000;
+        bool out = last_tick && tick - last_tick > (awake - last_unbiased) + 5'000;
+        last_tick = tick;
+        last_unbiased = awake;
+        return out;
+    }
+
+    void count_energy(StatsSnapshot& s) {
+        if (s.power.parts.empty()) return;
+        if (slept() || !energy_started) {
+            begin_energy(s.power.total, s.power.estimate);
+        } else {
+            uint64_t t = now_ms();
+            energy.add(s.power.total, s.power.estimate, t > energy_clock_offset ? t - energy_clock_offset : t);
+        }
+        s.energy.wh = energy.wh();
+        s.energy.peak = energy.peak();
+        s.energy.since = energy.since();
+        s.energy.from = energy.from();
+        s.energy.estimate = energy.estimate();
+    }
+
+    /// Every part's power, from what was measured this sample and estimates for the rest.
+    void compute_power(StatsSnapshot& s, const std::vector<Sensor>& hw_powers, bool hw_fans) {
+        power::Inputs in;
+        in.laptop = s.battery >= 0;
+        in.cpu_w = s.cpu_power;
+        in.cpu_load = s.cpu;
+        in.gpu_w = s.gpu_power;
+        double psu = -1, mem = -1, gpu = -1;
+        for (const Sensor& x : hw_powers) {
+            if (x.kind == 's') psu = std::max(psu, x.value);
+            else if (x.kind == 'm') mem = std::max(mem, x.value);
+            else if (x.kind == 'g') gpu = std::max(gpu, x.value);
+        }
+        if (in.gpu_w < 0 && gpu >= 0) in.gpu_w = gpu;
+        in.mem_w = mem;
+        if (facts) {
+            in.dimms = facts->ram_slots_used;
+            in.ram_type = facts->ram_type;
+            for (const auto& d : facts->disks) {
+                power::Inputs::Disk disk{d.bus, d.ssd, 0};
+                for (const auto& io : s.disks)
+                    if (io.index == d.index) disk.active = io.active;
+                in.disks.push_back(std::move(disk));
+            }
+        }
+        in.ram_gb = static_cast<double>(s.ram_total) / (1u << 30);
+        in.fans_known = hw_fans;
+        for (const Sensor& f : s.fans)
+            if (f.kind != 'g') in.fan_rpm.push_back(f.value);
+        if (psu > 0) {
+            in.measured_total = psu;
+            in.measured_source = "psu";
+        } else if (in.laptop && !s.on_ac && s.battery_rate < -0.5) {
+            in.measured_total = -s.battery_rate;
+            in.measured_source = "battery";
+        } else if (s.sys_power > 0) {
+            in.measured_total = s.sys_power;
+            in.measured_source = "psys";
+        }
+        s.power = power::estimate(in);
+    }
+
+    /// While nobody watches: just enough for the energy count, every 10 seconds.
+    void meter_sample(const SystemInfo& info) {
+        open_meter();
+        StatsSnapshot s;
+        if (read_cpu(meter_now, info.cores) && meter_now.size() == meter_before.size()) {
+            double busy = 0, all = 0;
+            for (size_t i = 0; i < meter_now.size(); i++) {
+                double a = double(meter_now[i].kernel.QuadPart - meter_before[i].kernel.QuadPart) +
+                           double(meter_now[i].user.QuadPart - meter_before[i].user.QuadPart);
+                busy += a - double(meter_now[i].idle.QuadPart - meter_before[i].idle.QuadPart);
+                all += a;
+            }
+            s.cpu = all > 0 ? std::clamp(busy / all, 0.0, 1.0) : 0.0;
+        }
+        meter_before.swap(meter_now);
+        nvml.read(s);
+        sample_power(s);
+        MEMORYSTATUSEX memory{};
+        memory.dwLength = sizeof memory;
+        if (GlobalMemoryStatusEx(&memory)) s.ram_total = memory.ullTotalPhys;
+        compute_power(s, {}, false);
+        count_energy(s);
+    }
+
     std::shared_ptr<StatsSnapshot> sample_stats(const SystemInfo& info) {
         auto s = std::make_shared<StatsSnapshot>();
         s->revision = ++stats_rev;
@@ -615,10 +768,14 @@ struct StatsEngine::Impl {
         sample_power(*s);
         if (s->gpu_temp >= 0) s->temps.push_back({"GPU", 'g', s->gpu_temp});
         double hw_cpu = -1, hw_power = -1;
-        if (hwinfo.read(s->temps, s->fans, hw_cpu, hw_power)) {
+        std::vector<Sensor> hw_powers;
+        bool hw = hwinfo.read(s->temps, s->fans, hw_cpu, hw_power, &hw_powers);
+        if (hw) {
             if (hw_cpu >= 0) s->cpu_temp = hw_cpu;
             if (s->cpu_power < 0 && hw_power >= 0) s->cpu_power = hw_power;
         }
+        compute_power(*s, hw_powers, hw && !s->fans.empty());
+        count_energy(*s);
 
 
         DWORD drives = GetLogicalDrives();
@@ -808,7 +965,9 @@ void StatsEngine::run() {
         if (!stats && !procs) {
             active = false;
             impl_->close();
-            WaitForSingleObject(impl_->wake, INFINITE);
+            // Nobody watches: only the energy count goes on, every 10 seconds.
+            impl_->meter_sample(info_);
+            WaitForSingleObject(impl_->wake, 10'000);
             continue;
         }
         uint64_t t = now_ms();

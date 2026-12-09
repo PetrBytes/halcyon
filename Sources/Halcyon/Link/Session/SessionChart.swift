@@ -26,13 +26,15 @@ struct SessionChart: View {
     let palette: SessionPalette
     /// Fill under the first line.
     var fill = true
+    /// Chips that hide and show each line (off when the page has its own picker).
+    var showChips = true
 
     @State private var hidden: Set<String> = []
     @State private var hoverX: CGFloat?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if series.count > 1 { chips }
+            if showChips && series.count > 1 { chips }
             GeometryReader { geo in
                 let shown = series.filter { !hidden.contains($0.id) }
                 let top = maxValue ?? Self.niceTop(shown.compactMap { $0.values.suffix(slots).max() }.max() ?? 0)

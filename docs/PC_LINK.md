@@ -215,6 +215,20 @@ Power and temperature are best effort and need no drivers: `cpuPower` and `sysPo
 from the Energy Meter counters (RAPL `_PKG` and `_PSYS`, milliwatts) where Windows has them,
 `sysPower` otherwise from the Power Meter counters, and `gpuPower` from NVML.
 
+`power` is every part's draw (src/core/power.cpp): `{total, est, src, parts}` with `parts`
+an array of `{n, k, w, e?}` (name, kind `cpu` `gpu` `mem` `disk` `fan` `board` `psu` `rest`,
+watts, `e` true for an estimate). `src` says where the total comes from: `psu` (a power
+supply that reports its input to HWiNFO), `battery` (its discharge), `psys` (the platform
+meter), or `parts` (added up: CPU and GPU as measured, memory, drives, fans, the board and the
+power supply's loss from typical figures, `est` true). With a measured total the parts are the
+CPU, the GPU and `rest`, the difference.
+
+`energy` is the watt-hours used since the PC started or woke: `{wh, peak, since, from, est}`,
+`since` in Unix seconds, `from` `boot`, `wake` or `start` (Halcyon Link started more than 15
+minutes after the PC did; the count starts then). The PC keeps counting every 10 seconds while
+no one is subscribed (NVML and the power counters stay open for it, nothing else), notices
+sleep by its two clocks drifting apart, and starts again at each wake.
+
 `claude` (only for a Mac subscribed to it):
 
 - With sharing off on the PC (the default): `{"t":"claude","shared":false}`.

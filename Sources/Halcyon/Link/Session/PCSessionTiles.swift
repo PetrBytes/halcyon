@@ -108,11 +108,13 @@ struct SessionCard<Content: View>: View {
                     Text(trailing).font(.system(size: 11.5)).foregroundStyle(palette.muted.opacity(0.85)).lineLimit(1)
                 }
             }
+            // minHeight 0: content taller than the tile is cut at its bottom edge. Without it the
+            // card grew past its cell and, centred there, overlapped the tiles above and below.
             content()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(LinearGradient(colors: [Color.white.opacity(0.075), Color.white.opacity(0.035)],
@@ -365,19 +367,37 @@ private struct PowerTile: View {
     var body: some View {
         let s = ctx.link.stats
         let p = ctx.palette
+        let h = ctx.link.history
+        let chosen = PowerSeries.available(h).filter { ctx.settings.powerSeries.contains($0.rawValue) }
         SessionCard(title: "Power draw", symbol: "bolt.fill", tint: p.warm,
-                    trailing: s?.sysPower != nil ? "Whole system" : (s?.totalPower != nil ? "CPU + GPU" : nil), palette: p) {
+                    trailing: PowerFormat.short(s?.power, s), palette: p) {
             if let total = s?.totalPower {
                 VStack(alignment: .leading, spacing: 8) {
-                    BigReading(value: String(format: "%.0f", total), unit: "W", size: ctx.bigNumber)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        BigReading(value: String(format: "%.0f", total), unit: "W", size: ctx.bigNumber)
+                        if s?.power?.isEstimate == true { EstimateMark(palette: p) }
+                        Spacer(minLength: 4)
+                        if let e = s?.energy {
+                            let energy = PowerFormat.energy(e.wh)
+                            Text("\(energy.0) \(energy.1)").font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(p.muted)
+                                .help(PowerFormat.since(e))
+                        }
+                    }
                     HStack(spacing: 16) {
-                        if let w = s?.cpuPower { TileStat(label: "CPU", value: String(format: "%.0f W", w), palette: p, tint: p.primary) }
-                        if let w = s?.gpuPower { TileStat(label: "GPU", value: String(format: "%.0f W", w), palette: p, tint: p.secondary) }
+                        ForEach(chosen.filter { $0 != .total }.prefix(ctx.isWide ? 5 : 3)) { series in
+                            if let w = series.history(h)?.last {
+                                TileStat(label: series.title, value: PowerFormat.watts(w), palette: p, tint: series.tint(p))
+                            }
+                        }
                         if let r = s?.batteryRate, s?.onAC == false {
                             TileStat(label: "Battery", value: String(format: "%.0f W", abs(r)), palette: p)
                         }
                     }
-                    SessionGraph(values: ctx.recent(ctx.link.history.power), tint: p.warm, slots: ctx.slots)
+                    SessionMultiGraph(lines: (chosen.isEmpty ? [.total] : chosen).compactMap { series in
+                        series.history(h).map { SessionMultiGraph.Line(values: $0.values, tint: series.tint(p)) }
+                    }, slots: ctx.slots)
+                    .frame(minHeight: 0)
                 }
             } else {
                 unavailable("This PC doesn't report its power draw. NVIDIA graphics cards and most Intel and AMD laptops do.", p)
@@ -797,7 +817,12 @@ private struct ClaudeTile: View {
                     if usage.limits == nil {
                         Text(usage.hook == true ? "Plan limits appear after Claude Code's next reply."
                                                 : "Connect Claude Code in Halcyon Link to see plan limits.")
-                            .font(.system(size: 11.5)).foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
+                            .font(.system(size: 11.5)).foregroundStyle(p.muted).lineLimit(2)
+                    }
+                    if tokens == 0 && working == 0 {
+                        Text("Counts Claude Code run on the PC. Chats and cloud sessions aren't counted.")
+                            .font(.system(size: 11.5)).foregroundStyle(p.muted).lineLimit(3)
+                            .help("Claude Code in a terminal, an editor or the Claude app's Code tab on the PC. The PC checks every 10 seconds.")
                     }
                     if working > 0 {
                         Label("\(working) working", systemImage: "circle.fill")
@@ -853,19 +878,31 @@ private struct SystemTile: View {
             ("Up", LinkFormat.uptime(link.stats?.uptime)?.replacingOccurrences(of: "up ", with: "")),
             ("Link", link.latency.map { String(format: "%.0f ms · %@", $0, LinkFormat.rate(link.bandwidth)) }),
         ]
+        let shown = rows.filter { $0.1 != nil }
         SessionCard(title: "This PC", symbol: "pc", tint: p.primary, palette: p) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(rows.filter { $0.1 != nil }, id: \.0) { r in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(r.0).foregroundStyle(p.muted).frame(width: 74, alignment: .leading)
-                        Text(r.1 ?? "").lineLimit(1).truncationMode(.middle)
-                        Spacer(minLength: 0)
-                    }
-                    .font(.system(size: 12.5))
+            // As much as fits: every row and the note, every row, or the first four.
+            ViewThatFits(in: .vertical) {
+                list(shown, p, note: true)
+                list(shown, p, note: false)
+                list(Array(shown.prefix(4)), p, note: false)
+            }
+        }
+    }
+
+    private func list(_ rows: [(String, String?)], _ p: SessionPalette, note: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(rows, id: \.0) { r in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(r.0).foregroundStyle(p.muted).frame(width: 74, alignment: .leading)
+                    Text(r.1 ?? "").lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .font(.system(size: 12.5))
+            }
+            if note {
                 Label("End-to-end encrypted, local network only", systemImage: "lock.fill")
                     .font(.system(size: 11)).foregroundStyle(p.muted).lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.top, 2)
             }
         }
     }

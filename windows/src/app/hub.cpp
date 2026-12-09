@@ -43,6 +43,7 @@ bool Hub::start(const ServerOptions& options, std::function<void(int)> notify) {
         settings_.share_claude = root.bool_at("shareClaude").value_or(false);
     }
     claude.set_sharing(settings_.share_claude);
+    refresh_autostart();
 
     stats.start([this] {
         server.wake();
@@ -205,6 +206,33 @@ uint64_t Hub::stats_message(uint64_t seen, std::string& out) {
     };
     sensors("temps", s->temps, 10);
     sensors("fans", s->fans, 1);
+    // Every part's power: n name, k kind, w watts, e estimated (docs/PC_LINK.md).
+    if (!s->power.parts.empty()) {
+        w.key("power").begin_object();
+        w.field("total", round_to(s->power.total, 10));
+        w.field("est", s->power.estimate);
+        w.field("src", s->power.source);
+        w.key("parts").begin_array();
+        for (const auto& part : s->power.parts) {
+            w.begin_object();
+            w.field("n", part.name);
+            w.field("k", part.kind);
+            w.field("w", round_to(part.watts, 10));
+            if (part.estimate) w.field("e", true);
+            w.end_object();
+        }
+        w.end_array();
+        w.end_object();
+    }
+    if (s->energy.wh >= 0) {
+        w.key("energy").begin_object();
+        w.field("wh", round_to(s->energy.wh, 100));
+        w.field("peak", round_to(s->energy.peak, 10));
+        w.field("since", s->energy.since);
+        w.field("from", s->energy.from);
+        w.field("est", s->energy.estimate);
+        w.end_object();
+    }
     if (!s->disks.empty()) {
         w.key("disks").begin_array();
         for (const auto& d : s->disks) {
@@ -364,6 +392,18 @@ bool Hub::autostart() {
     DWORD size = sizeof value;
     return RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ, nullptr, value, &size) ==
            ERROR_SUCCESS;
+}
+
+/// Each version's download has its own file name (HalcyonLink-0.3.0-windows-x64.exe), so
+/// "Start with Windows" would keep starting the old one after an update: point it at this one.
+void Hub::refresh_autostart() {
+    if (dry_run) return;
+    wchar_t value[1100];
+    DWORD size = sizeof value;
+    if (RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS)
+        return;
+    std::wstring want = L"\"" + exe_path() + L"\" --tray";
+    if (_wcsicmp(value, want.c_str()) != 0) set_autostart(true);
 }
 
 void Hub::set_autostart(bool on) {

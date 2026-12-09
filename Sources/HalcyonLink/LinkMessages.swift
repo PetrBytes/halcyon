@@ -285,12 +285,17 @@ public struct PCStats: Codable, Equatable, Sendable {
     public var fans: [PCSensor]?
     public var disks: [PCDiskIO]?
     public var nets: [PCNetIO]?
+    /// Every part's power, measured or estimated (newer versions of Halcyon Link).
+    public var power: PCPower?
+    /// Energy used since the PC started or woke (newer versions of Halcyon Link).
+    public var energy: PCEnergy?
 
     public init() {}
 
-    /// Everything the PC draws that it can measure: the whole system when it reports that,
-    /// else the CPU package plus the GPU board.
+    /// The whole system's draw: every part, measured or estimated, when the PC sends them;
+    /// else what it measures for the whole system; else the CPU package plus the GPU board.
     public var totalPower: Double? {
+        if let p = power { return p.total }
         if let w = sysPower { return w }
         switch (cpuPower, gpuPower) {
         case let (c?, g?): return c + g
@@ -298,6 +303,62 @@ public struct PCStats: Codable, Equatable, Sendable {
         case let (nil, g?): return g
         default: return nil
         }
+    }
+}
+
+/// Every part's power. Estimates (`e`) come from typical figures for the part, never a reading.
+public struct PCPower: Codable, Equatable, Sendable {
+    public struct Part: Codable, Equatable, Sendable, Identifiable {
+        /// "CPU", "Memory", "Power supply loss"...
+        public var n: String
+        /// cpu gpu mem disk fan board psu rest
+        public var k: String
+        public var w: Double
+        public var e: Bool?
+        public var id: String { k }
+        public var isEstimate: Bool { e == true }
+
+        public init(n: String, k: String, w: Double, e: Bool? = nil) {
+            self.n = n
+            self.k = k
+            self.w = w
+            self.e = e
+        }
+    }
+
+    public var total: Double
+    /// The total includes an estimate.
+    public var est: Bool?
+    /// Where the total comes from: "psu" (the power supply's own reading), "battery", "psys"
+    /// (the platform's meter) or "parts" (added up).
+    public var src: String?
+    public var parts: [Part]
+
+    public init(total: Double, est: Bool?, src: String?, parts: [Part]) {
+        self.total = total
+        self.est = est
+        self.src = src
+        self.parts = parts
+    }
+
+    public var isEstimate: Bool { est == true }
+}
+
+/// Watt-hours since the PC started (`from` "boot"), woke ("wake") or Halcyon Link started ("start").
+public struct PCEnergy: Codable, Equatable, Sendable {
+    public var wh: Double
+    public var peak: Double?
+    /// Unix seconds.
+    public var since: Double
+    public var from: String
+    public var est: Bool?
+
+    public init(wh: Double, peak: Double?, since: Double, from: String, est: Bool?) {
+        self.wh = wh
+        self.peak = peak
+        self.since = since
+        self.from = from
+        self.est = est
     }
 }
 
