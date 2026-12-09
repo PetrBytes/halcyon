@@ -21,10 +21,20 @@ public final class DiscordMonitor: Monitor {
 
     /// The number on the badge, when it has one.
     public var unreadCount: Int? { badge.flatMap { Int($0) } }
+    /// New unread messages came in but Discord sent no notification for them, which is what
+    /// Do Not Disturb (or Discord's notifications turned off) looks like from outside.
+    public private(set) var previewsSilenced = false
+
+    /// When the unread count last went up while the widget was showing.
+    @ObservationIgnored private var lastRise: Date?
+    /// False until the first sample, so a count that was already there doesn't count as new.
+    @ObservationIgnored private var hasBaseline = false
 
     private init() {
         schedule.onStart = { [weak self] in
             self?.isInstalled = Discord.installedBundleID() != nil
+            self?.hasBaseline = false
+            self?.lastRise = nil
         }
         schedule.onTick = { [weak self] in await self?.refresh() }
     }
@@ -44,12 +54,33 @@ public final class DiscordMonitor: Monitor {
         if (running != nil) != isRunning { isRunning = running != nil }
         guard let running else {
             if badge != nil { badge = nil }
+            noteCount(nil)
             return
         }
         let label = await MetricsQueue.run { Discord.badge(bundleID: running) }
         guard schedule.isActive else { return }
         if label != badge { badge = label }
+        noteCount(unreadCount)
     }
+
+    private func noteCount(_ count: Int?) {
+        let now = Date()
+        let previous = hasBaseline ? lastCount : count
+        hasBaseline = true
+        lastCount = count
+        if (count ?? 0) == 0 {
+            lastRise = nil
+        } else if (count ?? 0) > (previous ?? 0) {
+            lastRise = now
+        }
+        // Only judged while previews are being read; otherwise there's nothing to compare with.
+        let notifications = DiscordNotificationsMonitor.shared
+        let silenced = notifications.previewAccess == .granted
+            && Discord.previewsMissing(since: lastRise, newestPreview: notifications.messages.first?.date, now: now)
+        if silenced != previewsSilenced { previewsSilenced = silenced }
+    }
+
+    @ObservationIgnored private var lastCount: Int?
 }
 
 /// A Discord notification macOS delivered.
@@ -102,6 +133,17 @@ public final class DiscordNotificationsMonitor: Monitor {
         }
     }
 
+    /// Discord's page in System Settings › Notifications, where its banners and sounds can be
+    /// turned off while notifications still reach Notification Center (and Halcyon).
+    public func openDiscordNotificationSettings() {
+        let id = Discord.installedBundleID() ?? Discord.bundleIDs[0]
+        let urls = ["x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)",
+                    "x-apple.systempreferences:com.apple.preference.notifications"]
+        for string in urls {
+            if let url = URL(string: string), NSWorkspace.shared.open(url) { return }
+        }
+    }
+
     public func openPrivacySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
             NSWorkspace.shared.open(url)
@@ -139,6 +181,14 @@ public final class DiscordNotificationsMonitor: Monitor {
 enum Discord {
     /// Stable, PTB and Canary.
     static let bundleIDs = ["com.hnc.Discord", "com.hnc.DiscordPTB", "com.hnc.DiscordCanary"]
+
+    /// Whether unread messages that arrived at `rise` came with no notification. Waits a few
+    /// seconds for the notification to land, and allows for the badge being read every 4 s.
+    static func previewsMissing(since rise: Date?, newestPreview: Date?, now: Date) -> Bool {
+        guard let rise, now.timeIntervalSince(rise) >= 8 else { return false }
+        guard let newestPreview else { return true }
+        return newestPreview < rise.addingTimeInterval(-20)
+    }
 
     static func runningBundleID() -> String? {
         bundleIDs.first { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }

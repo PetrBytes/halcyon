@@ -76,6 +76,20 @@ final class DiscordTests: XCTestCase {
         XCTAssertNil(Discord.asn(in: ""))
     }
 
+    func testNoticesUnreadMessagesWithoutPreviews() {
+        let rise = Date(timeIntervalSinceReferenceDate: 1_000_000)
+        // Nothing new, or too soon to tell.
+        XCTAssertFalse(Discord.previewsMissing(since: nil, newestPreview: nil, now: rise))
+        XCTAssertFalse(Discord.previewsMissing(since: rise, newestPreview: nil, now: rise.addingTimeInterval(3)))
+        // A notification landed around the time the count went up.
+        XCTAssertFalse(Discord.previewsMissing(since: rise, newestPreview: rise.addingTimeInterval(-3),
+                                               now: rise.addingTimeInterval(30)))
+        // The count went up and no notification came (Do Not Disturb).
+        XCTAssertTrue(Discord.previewsMissing(since: rise, newestPreview: nil, now: rise.addingTimeInterval(10)))
+        XCTAssertTrue(Discord.previewsMissing(since: rise, newestPreview: rise.addingTimeInterval(-3600),
+                                              now: rise.addingTimeInterval(10)))
+    }
+
     func testSplitsNotificationTitles() {
         let dm = DiscordNotifications.sender(fromTitle: "wumpus", subtitle: "")
         XCTAssertEqual(dm.sender, "wumpus")
