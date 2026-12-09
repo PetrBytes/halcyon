@@ -46,10 +46,10 @@ struct PageEnv {
     var step: Double { Double(max(settings.every, 1)) }
 
     /// A reading over the whole session.
-    func session(_ name: String) -> PCHistory.Running? { link.history.session[name] }
+    @MainActor func session(_ name: String) -> PCHistory.Running? { link.history.session[name] }
 
     /// Average, highest and (optionally) share above a level of a session-long reading.
-    func summary(_ name: String, _ format: (Double) -> String, above: Double? = nil,
+    @MainActor func summary(_ name: String, _ format: (Double) -> String, above: Double? = nil,
                  aboveLabel: String = "") -> [SummaryRow.Item] {
         guard let r = session(name), let avg = r.average, let high = r.highest else { return [] }
         var items = [SummaryRow.Item(label: "Average this session", value: format(avg)),
