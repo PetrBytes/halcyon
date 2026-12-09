@@ -254,16 +254,12 @@ struct MenuBarPane: View {
                 SettingsRow(symbol: "dock.rectangle", title: "Hide from the Dock") {
                     RowSwitch(title: "Hide from the Dock", isOn: $hideFromDock)
                 }
-                if !showMenuBarIcon && hideFromDock {
-                    RowNote(text: "Halcyon will keep running with no icons. To get back here, open it again from Applications, Spotlight or Launchpad.",
-                            tint: Palette.warning, symbol: "info.circle")
-                } else {
-                    RowNote(text: hideFromDock
-                            ? "Halcyon stays out of the Dock. Use the menu bar icon to open this window."
-                            : showMenuBarIcon
-                                ? "Halcyon is in the Dock only while this window is open."
-                                : "With the menu bar icon hidden, Halcyon stays in the Dock.")
-                }
+                .disabled(!showMenuBarIcon)
+                RowNote(text: !showMenuBarIcon
+                        ? "With the menu bar icon hidden, Halcyon stays in the Dock, so there's always a way back in."
+                        : hideFromDock
+                            ? "Halcyon stays out of the Dock. Use the menu bar icon to open this window. Can't see it? It may be behind the camera notch: hold Command and drag other icons out of the way."
+                            : "Halcyon is in the Dock only while this window is open.")
             }
 
             SettingsCard(title: "Panel tabs",

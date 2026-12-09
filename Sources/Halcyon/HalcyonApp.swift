@@ -105,7 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
-                AppDelegate.updateActivationPolicy()
+                // Not from inside the write: a switch in Settings writes the value while
+                // SwiftUI is still handling the click, and changing the activation policy
+                // there reorders windows under SwiftUI's feet.
+                AppDelegate.scheduleActivationPolicyUpdate()
                 ThemePreferences.apply()
                 Format.fahrenheit = UserDefaults.standard.bool(forKey: Format.fahrenheitKey)
                 KeepAwake.shared.applySettings()
@@ -195,26 +198,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Dock icon rules:
-    ///  - "Hide from the Dock" on: never in the Dock;
-    ///  - otherwise in the Dock while the main window is open, and always when the menu bar
-    ///    icon is hidden (so there is a visible way back in);
+    ///  - always when the menu bar icon is off or macOS doesn't show it, so there is always a
+    ///    visible way back in: "Hide from the Dock" counts only while the menu bar icon shows;
+    ///  - otherwise in the Dock while the main window is open, unless "Hide from the Dock" is on;
     ///  - always while a PC session is open: only a regular app can take a full-screen Space,
     ///    so an accessory app's session window couldn't enter full screen.
-    /// With both hidden the app runs in the background; opening it again from Applications,
-    /// Spotlight or Launchpad shows the window (applicationShouldHandleReopen).
     @MainActor
     static func updateActivationPolicy(closing: NSWindow? = nil) {
         let windowOpen = NSApp.windows.contains { isMainWindow($0) && $0 !== closing && $0.isVisible }
         shared?.model.windowVisible = windowOpen
         let sessionOpen = PCSessionController.shared.isOpen
             && closing?.identifier?.rawValue != PCSessionController.windowID
-        let showDock = sessionOpen || (!AppPreferences.hideFromDock && (windowOpen || !AppPreferences.showMenuBarIcon))
+        let menuBarIcon = AppPreferences.showMenuBarIcon && StatusItemController.shared?.isIconShown == true
+        let showDock = sessionOpen || !menuBarIcon || (windowOpen && !AppPreferences.hideFromDock)
         let policy: NSApplication.ActivationPolicy = showDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)
         if policy == .accessory, windowOpen || sessionOpen {
             // Switching to accessory deactivates the app; keep the open window in front.
             DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
+        }
+    }
+}
+
+extension AppDelegate {
+    @MainActor private static var policyUpdatePending = false
+
+    /// `updateActivationPolicy()` on the next turn of the run loop, once for any number of
+    /// calls before it: for settings changes, which arrive while SwiftUI handles a click.
+    @MainActor
+    static func scheduleActivationPolicyUpdate() {
+        guard !policyUpdatePending else { return }
+        policyUpdatePending = true
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                policyUpdatePending = false
+                updateActivationPolicy()
+            }
         }
     }
 }

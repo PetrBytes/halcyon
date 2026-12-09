@@ -19,6 +19,9 @@ import SystemMetrics
 ///  - `HALCYON_DEBUG_OPEN_WINDOW=<scene id>`: opens another window, e.g. `remote-pc` or `mixer`.
 ///  - `HALCYON_DEBUG_PC_SESSION=demo`: joins the PC session with a made-up PC (no network).
 ///    `customize` also opens the customise panel; `window` keeps it out of full screen.
+///  - `HALCYON_DEBUG_DOCK=1`: turns "Hide from the Dock" on at 3 s with the window open, closes
+///    the window at 5 s, opens it again at 7 s, and logs the Dock and menu bar state each time.
+///    There must always be a Dock icon or a menu bar icon, and Halcyon must not crash.
 ///  - `HALCYON_DEBUG_PERF=1`: plays `PerfScenario`'s timeline of HUD and panel use, which
 ///    scripts/ci-perf.sh measures, and writes what is on screen to the log (`log(_:)`).
 @MainActor
@@ -96,6 +99,24 @@ enum DebugHooks {
         if let scene = env["HALCYON_DEBUG_OPEN_WINDOW"], !scene.isEmpty {
             after(2) { WindowRouter.open(scene) }
         }
+        if env["HALCYON_DEBUG_DOCK"] == "1" {
+            after(1) { dockState("at launch") }
+            after(3) {
+                UserDefaults.standard.set(true, forKey: AppPreferences.hideFromDockKey)
+                dockState("hide from Dock turned on")
+                after(0.5) { dockState("0.5 s later") }
+            }
+            after(5) {
+                for window in NSApp.windows where AppDelegate.isMainWindow(window) && window.isVisible {
+                    window.performClose(nil)
+                }
+                after(0.5) { dockState("window closed") }
+            }
+            after(7) {
+                AppDelegate.showMainWindow()
+                after(0.5) { dockState("window opened again") }
+            }
+        }
         if env["HALCYON_DEBUG_PERF"] == "1" {
             PerfScenario.run()
         }
@@ -105,6 +126,19 @@ enum DebugHooks {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             MainActor.assumeIsolated { work() }
         }
+    }
+
+    /// One line on stderr: the Dock icon, the menu bar icon and the main window.
+    static func dockState(_ label: String) {
+        let defaults = UserDefaults.standard
+        let window = NSApp.windows.contains { AppDelegate.isMainWindow($0) && $0.isVisible }
+        let dock = NSApp.activationPolicy() == .regular
+        let icon = StatusItemController.shared?.isIconShown == true
+        let line = "DOCK \(label): dock icon \(dock ? "yes" : "no"), menu bar icon \(icon ? "yes" : "no"), "
+            + "window \(window ? "open" : "closed"), hideFromDock \(defaults.object(forKey: AppPreferences.hideFromDockKey) ?? "unset"), "
+            + "showMenuBarIcon \(defaults.object(forKey: AppPreferences.showMenuBarIconKey) ?? "unset")"
+            + (dock || icon ? "" : "  << NO WAY BACK IN")
+        FileHandle.standardError.write(Data((line + "\n").utf8))
     }
 
     /// Clicks Halcyon's own status item button.
