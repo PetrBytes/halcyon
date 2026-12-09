@@ -144,8 +144,17 @@ final class StatusItemController: NSObject {
 
     var isOpen: Bool { panel?.isVisible == true }
 
+    /// When the panel last closed. A click on the icon while the panel is open first takes key
+    /// focus away from the panel, which closes it, and only then reaches `toggle`: that click
+    /// means "close", so it mustn't open the panel again.
+    private var closedAt: TimeInterval = 0
+
     @objc private func toggle(_ sender: Any?) {
-        if isOpen { close() } else { open() }
+        if isOpen {
+            close()
+        } else if ProcessInfo.processInfo.systemUptime - closedAt > 0.15 {
+            open()
+        }
     }
 
     func open() {
@@ -172,12 +181,16 @@ final class StatusItemController: NSObject {
         item?.button?.highlight(false)
         guard let panel, panel.isVisible else { return }
         panel.orderOut(nil)
+        closedAt = ProcessInfo.processInfo.systemUptime
     }
 
     private func makePanel() -> MenuBarPanelWindow {
         let root = MenuBarPanel(model: model)
             .environmentObject(model)
             .themed(background: false)
+            // No keyboard focus rings: the panel takes key to get Escape and text fields, and
+            // then marks its first button (Settings) with a blue square that looks selected.
+            .focusEffectDisabled()
             .background(PanelMaterial())
             .clipShape(RoundedRectangle(cornerRadius: MenuBarPanelWindow.cornerRadius, style: .continuous))
         let panel = MenuBarPanelWindow(content: NSHostingView(rootView: root))
