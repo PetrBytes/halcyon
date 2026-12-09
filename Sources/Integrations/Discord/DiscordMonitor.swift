@@ -100,6 +100,15 @@ public final class DiscordNotificationsMonitor: Monitor {
             self?.watcher?.stop()
             self?.watcher = nil
         }
+        // Coming back from System Settings after turning on Full Disk Access: check again
+        // straight away instead of at the next 30 s tick.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.schedule.isActive, self.previewAccess != .granted else { return }
+                self.schedule.sampleNow()
+            }
+        }
     }
 
     public func openPrivacySettings() {

@@ -109,6 +109,11 @@ and a row in Settings › Menu Bar. Adding a widget: implement `HUDWidget` and r
   visibility flags is wrongly on, every view that reads the model (the hidden main window too)
   redraws each second; `[perf]` runs log the flags at each phase.
 
+- **Permissions asked again after every update** came from ad-hoc signing: macOS keys them to
+  the signature's designated requirement, which was the build's own hash. Builds are now signed
+  with one self-signed certificate (secret `MACOS_SIGNING_P12`, docs/SIGNING.md). Don't go back
+  to `--sign -`, and don't change the bundle id or the certificate.
+
 ## The icon
 
 Edit `assets/brand/halcyon-icon.svg`, then run `python3 scripts/make-icon.py` (needs Pillow
