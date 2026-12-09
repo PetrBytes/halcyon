@@ -1,0 +1,129 @@
+==> Building Halcyon 0.3.0 (build 139) for: arm64
+Building for production...
+[0/15] Write sources
+[9/15] Write swift-version-7974D3F7F03D5E95.txt
+[10/17] Compiling CSMART smart.c
+[12/18] Compiling FanControlEngine Curve.swift
+[13/19] Compiling HalcyonAudio AppVolumeTap.swift
+[14/20] Compiling HUDKit GlobalHotKey.swift
+[15/20] Compiling SystemMetrics CPUMonitor.swift
+[16/22] Compiling FanControlCore AppleSMC.swift
+[17/23] Compiling FanControlHelper HelperDaemon.swift
+[17/23] Write Objects.LinkFileList
+[18/23] Linking halcyon-helper
+[20/23] Compiling HalcyonLink FramedConnection.swift
+/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:69:72: warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
+10 |     public static let serviceType = "_halcyonlink._tcp"
+11 | 
+12 |     public struct Found: Identifiable, Hashable {
+   |                   `- note: consider making struct 'Found' conform to the 'Sendable' protocol
+13 |         public let name: String
+14 |         /// Fingerprint of the PC's identity key from the TXT record, if advertised.
+   :
+67 |             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+68 |             DispatchQueue.main.async {
+69 |                 MainActor.assumeIsolated { LinkDiscovery.shared.update(list) }
+   |                                                                        `- warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure [#SendableClosureCaptures]
+70 |             }
+71 |         }
+
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+[21/23] Compiling Integrations ClaudeMonitor.swift
+[22/24] Compiling Halcyon ActivityView.swift
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Clipboard/ClipboardPanel.swift:120:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+118 |         guard keyMonitor == nil else { return }
+119 |         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+120 |             MainActor.assumeIsolated { ClipboardPanel.shared.handle(event) ? nil : event }
+    |                       `- warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+121 |         }
+122 |     }
+
+:1:1: note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+1 | @_nonSendable(_assumed)
+  | `- note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionController.swift:59:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+ 57 |         }
+ 58 |         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+ 59 |             MainActor.assumeIsolated {
+    |                       `- warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+ 60 |                 PCSessionController.shared.handleKey(event) ? nil : event
+ 61 |             }
+
+:1:1: note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+1 | @_nonSendable(_assumed)
+  | `- note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionTiles.swift:78:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+ 76 |     var isWide: Bool { size == .wide || size == .large }
+ 77 |     var bigNumber: CGFloat { size == .large ? 64 : (size == .small ? 38 : 46) }
+ 78 |     var link: LinkSession { .shared }
+    |                              `- warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+ 79 | 
+ 80 |     /// The part of a history the graphs show.
+
+/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkSession.swift:15:23: note: class property declared here
+ 13 | @MainActor @Observable
+ 14 | public final class LinkSession {
+ 15 |     public static let shared = LinkSession()
+    |                       `- note: class property declared here
+ 16 | 
+ 17 |     public enum Phase: Equatable, Sendable {
+
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/SessionPages.swift:44:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+  42 |     let palette: SessionPalette
+  43 |     let settings: PCSessionSettings
+  44 |     var link: LinkSession { .shared }
+     |                              `- warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+  45 |     var slots: Int { max(20, settings.graphSeconds / max(settings.every, 1)) }
+  46 |     var step: Double { Double(max(settings.every, 1)) }
+
+/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkSession.swift:15:23: note: class property declared here
+ 13 | @MainActor @Observable
+ 14 | public final class LinkSession {
+ 15 |     public static let shared = LinkSession()
+    |                       `- note: class property declared here
+ 16 | 
+ 17 |     public enum Phase: Equatable, Sendable {
+
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Overlay/CalendarWidget.swift:34:27: warning: 'authorized' was deprecated in macOS 14.0: Check for full access or write only access [#DeprecatedDeclaration]
+ 32 |     var canRead: Bool {
+ 33 |         if #available(macOS 14.0, *) { return status == .fullAccess }
+ 34 |         return status == .authorized
+    |                           `- warning: 'authorized' was deprecated in macOS 14.0: Check for full access or write only access [#DeprecatedDeclaration]
+ 35 |     }
+ 36 | 
+
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/QuickMenu/QuickMenu.swift:171:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+169 |         removeMonitors()
+170 |         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+171 |             MainActor.assumeIsolated {
+    |                       `- warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+172 |                 guard event.keyCode == UInt16(kVK_Escape), QuickMenu.shared.isOpen else { return event }
+173 |                 QuickMenu.shared.close()
+
+:1:1: note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+1 | @_nonSendable(_assumed)
+  | `- note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[22/24] Write Objects.LinkFileList
+[23/24] Linking Halcyon
+Build complete! (116.64s)
+Non-fat file: /Users/runner/work/halcyon/halcyon/.build/arm64-apple-macosx/release/Halcyon is architecture: arm64
+Non-fat file: /Users/runner/work/halcyon/halcyon/.build/arm64-apple-macosx/release/halcyon-helper is architecture: arm64
+==> Assembling Halcyon.app
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app/Contents/Info.plist: OK
+==> Stripping debug symbols
+==> Ad-hoc signing
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app/Contents/Resources/halcyon-helper: replacing existing signature
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app: replacing existing signature
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app: valid on disk
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app: satisfies its Designated Requirement
+==> Packaging
+created: /Users/runner/work/halcyon/halcyon/dist/Halcyon-0.3.0.dmg
+==> Done
+total 12152
+-rw-r--r--@ 1 runner  staff   3.2M Dec  9 00:30 Halcyon-0.3.0.dmg
+-rw-r--r--  1 runner  staff   2.7M Dec  9 00:30 Halcyon-0.3.0.zip
+-rw-r--r--  1 runner  staff   168B Dec  9 00:30 SHA256SUMS.txt

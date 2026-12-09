@@ -1,0 +1,26 @@
+== Dock checks:
+== dock-hide: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+DOCK at launch: dock icon yes, menu bar icon yes, window open, hideFromDock unset, showMenuBarIcon unset
+DOCK hide from Dock turned on: dock icon yes, menu bar icon yes, window open, hideFromDock 1, showMenuBarIcon unset
+DOCK 0.5 s later: dock icon no, menu bar icon yes, window open, hideFromDock 1, showMenuBarIcon unset
+DOCK window closed: dock icon no, menu bar icon yes, window closed, hideFromDock 1, showMenuBarIcon unset
+DOCK window opened again: dock icon no, menu bar icon yes, window open, hideFromDock 1, showMenuBarIcon unset
+== dock-hide-no-menu-bar-icon: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+DOCK at launch: dock icon yes, menu bar icon no, window open, hideFromDock unset, showMenuBarIcon 0
+DOCK hide from Dock turned on: dock icon yes, menu bar icon no, window open, hideFromDock 1, showMenuBarIcon 0
+DOCK 0.5 s later: dock icon yes, menu bar icon no, window open, hideFromDock 1, showMenuBarIcon 0
+DOCK window closed: dock icon yes, menu bar icon no, window closed, hideFromDock 1, showMenuBarIcon 0
+DOCK window opened again: dock icon yes, menu bar icon no, window open, hideFromDock 1, showMenuBarIcon 0
+== dock-hidden-at-launch: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+DOCK at launch: dock icon no, menu bar icon yes, window open, hideFromDock 1, showMenuBarIcon unset
+DOCK hide from Dock turned on: dock icon no, menu bar icon yes, window open, hideFromDock 1, showMenuBarIcon unset
+DOCK 0.5 s later: dock icon no, menu bar icon yes, window open, hideFromDock 1, showMenuBarIcon unset
+DOCK window closed: dock icon no, menu bar icon yes, window closed, hideFromDock 1, showMenuBarIcon unset
+DOCK window opened again: dock icon no, menu bar icon yes, window open, hideFromDock 1, showMenuBarIcon unset
+== dock-and-icon-hidden-at-launch: HALCYON_MOCK=1 HALCYON_DEBUG_ACTIVATE=1 HALCYON_DEBUG_DOCK=1 HALCYON_START_PAGE=menuBar
+DOCK at launch: dock icon yes, menu bar icon no, window open, hideFromDock 1, showMenuBarIcon 0
+DOCK hide from Dock turned on: dock icon yes, menu bar icon no, window open, hideFromDock 1, showMenuBarIcon 0
+DOCK 0.5 s later: dock icon yes, menu bar icon no, window open, hideFromDock 1, showMenuBarIcon 0
+DOCK window closed: dock icon yes, menu bar icon no, window closed, hideFromDock 1, showMenuBarIcon 0
+DOCK window opened again: dock icon yes, menu bar icon no, window open, hideFromDock 1, showMenuBarIcon 0
+OK: always a Dock icon or a menu bar icon
