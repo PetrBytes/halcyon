@@ -1,0 +1,4 @@
+status: failure
+branch: claude/project-thread-h8he10
+commit: d020743d8b3e3d398ec8b2211c62c2c68ffdfda6
+run: https://github.com/PetrBytes/halcyon/actions/runs/49793840883

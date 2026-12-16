@@ -1,0 +1,7 @@
+2030:/Users/runner/work/halcyon/halcyon/Tests/FanControlCoreTests/SMCTests.swift:128: error: -[FanControlCoreTests.FanControllerTests testSensorReader] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(61.75)")
+2031:/Users/runner/work/halcyon/halcyon/Tests/FanControlCoreTests/SMCTests.swift:129: error: -[FanControlCoreTests.FanControllerTests testSensorReader] : XCTAssertEqual failed: ("Optional(false)") is not equal to ("Optional(true)")
+2032:/Users/runner/work/halcyon/halcyon/Tests/FanControlCoreTests/SMCTests.swift:130: error: -[FanControlCoreTests.FanControllerTests testSensorReader] : XCTAssertEqual failed: ("nil") is not equal to ("Optional(61.75)")
+2033:Test Case '-[FanControlCoreTests.FanControllerTests testSensorReader]' failed (0.287 seconds).
+2036:Test Suite 'FanControllerTests' failed at 2026-12-16 12:19:36.819.
+2224:Test Suite 'HalcyonPackageTests.xctest' failed at 2026-12-16 12:19:40.634.
+2226:Test Suite 'All tests' failed at 2026-12-16 12:19:40.634.
