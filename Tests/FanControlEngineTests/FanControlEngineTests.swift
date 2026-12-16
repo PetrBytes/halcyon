@@ -81,6 +81,20 @@ final class ControllerTests: XCTestCase {
         XCTAssertTrue(ctl.emergencyActive)
     }
 
+    func testEmergencyClearsOnlyWellBelowThreshold() {
+        var p = profile(curve: FanCurve.defaultCurve(sensorIDs: ["cpu"]), mode: .fixed)
+        p.emergencyTemperature = 95
+        let ctl = CurveController()
+        _ = ctl.tick(profile: p, readings: ["cpu": 96], fans: [fan])
+        XCTAssertTrue(ctl.emergencyActive)
+        _ = ctl.tick(profile: p, readings: ["cpu": 92], fans: [fan])
+        XCTAssertTrue(ctl.emergencyActive, "stays on until 5 °C below the threshold")
+        _ = ctl.tick(profile: p, readings: ["cpu": 89], fans: [fan])
+        XCTAssertFalse(ctl.emergencyActive)
+        _ = ctl.tick(profile: p, readings: ["cpu": 93], fans: [fan])
+        XCTAssertFalse(ctl.emergencyActive, "doesn't come back on below the threshold")
+    }
+
     func testUntrustedSensorCannotTriggerEmergency() {
         var p = profile(curve: FanCurve.defaultCurve(sensorIDs: ["cpu"]), mode: .fixed)
         p.emergencyTemperature = 95

@@ -1,4 +1,5 @@
 import AppKit
+import FanControlCore
 import HUDKit
 import SwiftUI
 import SystemMetrics
@@ -164,7 +165,7 @@ private struct HUDTemperatureStats: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            HUDStat("CPU", Format.temp(model.sensor(id: "virtual.cpu.max")?.celsius))
+            HUDStat("CPU", Format.temp(model.sensor(id: SensorCatalog.cpuSensorID)?.celsius))
             HUDStat("GPU", Format.temp(model.sensor(id: "virtual.gpu.max")?.celsius))
         }
         .padding(.top, 2)

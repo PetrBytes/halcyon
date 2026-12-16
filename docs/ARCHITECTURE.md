@@ -63,8 +63,14 @@ use a plain launchd daemon:
   fan goes back to automatic.
 - On SIGTERM / uninstall, every fan goes back to automatic.
 - Targets are clamped to the fan's own min/max RPM from the SMC.
-- If any CPU/GPU sensor goes above 100 °C, fans return to automatic so macOS's own
-  thermal management takes over.
+- If a trusted CPU/GPU sensor stays at 100 °C or above for three watchdog ticks
+  (about 6 s), every fan goes to full speed and stays there until it is below 90 °C.
+  Meanwhile only full-speed requests are accepted (and `setAllAuto`, so quitting still
+  hands the fans back). Before v0.3.1 it put the fans on Auto and refused every write,
+  which also blocked the app's own emergency "full speed".
+- A sensor counts as trusted only while its last 30 readings hold at least 3 different
+  values. Apple Silicon has `T` keys that are limits, not temperatures; some step once at
+  boot and then hold (an M2 Pro's `Tf06`: 119 °C, then 98 °C after a restart).
 - It periodically re-applies manual mode, because on M3+ macOS's `thermalmonitord`
   takes fans back and sleep/wake resets the unlock.
 - Keep Awake with the lid closed (`setLidAwake`) turns system sleep off with

@@ -119,6 +119,10 @@ final class FanControllerTests: XCTestCase {
         // Nothing has moved yet, so nothing is trusted and there is no aggregate.
         XCTAssertFalse(first.contains { $0.isReliable && !$0.isVirtual })
         XCTAssertNil(first.first { $0.id == "virtual.cpu.max" })
+        smc.set("Tp01", "flt ", 4, 61.5)
+        _ = r.sensors()
+        // One step isn't enough: a limit key can step once at boot and then hold.
+        XCTAssertNil(r.sensors().first { $0.id == "virtual.cpu.max" })
         smc.set("Tp01", "flt ", 4, 61.75)
         let s = r.sensors()
         XCTAssertEqual(s.first { $0.id == "virtual.cpu.max" }?.celsius, 61.75)
@@ -142,6 +146,23 @@ final class FanControllerTests: XCTestCase {
         XCTAssertEqual(s.first { $0.id == "Tp01" }?.isReliable, true)
         XCTAssertEqual(s.first { $0.id == "virtual.all.max" }?.celsius ?? 0, 60.4, accuracy: 0.01)
         XCTAssertEqual(r.hottestCPUorGPU() ?? 0, 60.4, accuracy: 0.01)
+    }
+
+    /// After a restart Tf06 can step from one constant to another (119 -> 98 °C) and hold.
+    /// A single step must not make it a trusted temperature.
+    func testKeyThatStepsOnceIsIgnored() {
+        let smc = FakeSMC.appleSilicon()
+        smc.set("Tf06", "flt ", 4, 118.96875)
+        let r = SensorReader(smc: smc)
+        for i in 0..<40 {
+            if i == 2 { smc.set("Tf06", "flt ", 4, 98.0) }
+            smc.set("Tp01", "flt ", 4, 55 + Double(i % 4) * 0.25)
+            _ = r.sensors()
+        }
+        let s = r.sensors()
+        XCTAssertEqual(s.first { $0.id == "Tf06" }?.isReliable, false)
+        XCTAssertLessThan(r.hottestCPUorGPU() ?? 0, 60)
+        XCTAssertLessThan(s.first { $0.id == SensorCatalog.cpuSensorID }?.celsius ?? 0, 60)
     }
 
     func testSensorDecodesWithoutReliabilityField() throws {

@@ -41,7 +41,7 @@ private struct FansTemperatureStrip: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            tile("CPU", symbol: "cpu", celsius: model.sensor(id: "virtual.cpu.max")?.celsius)
+            tile("CPU", symbol: "cpu", celsius: model.sensor(id: SensorCatalog.cpuSensorID)?.celsius)
             tile("GPU", symbol: "rectangle.3.group", celsius: model.sensor(id: "virtual.gpu.max")?.celsius)
             tile("Hottest", symbol: "flame", celsius: model.sensor(id: "virtual.all.max")?.celsius)
         }
