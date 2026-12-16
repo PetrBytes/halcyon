@@ -30,18 +30,21 @@ public final class SensorReader {
         return found
     }
 
-    // Sensors whose value has changed at least once since this reader started.
-    // A real thermal sensor's reading wobbles in its low bits within seconds; a key that
-    // holds the exact same value forever is a constant (limit, calibration value, unused
-    // slot), not a temperature.
-    private var firstValue: [String: Double] = [:]
-    private var changed: Set<String> = []
+    // A real thermal sensor's reading wobbles in its low bits every second or two. A key
+    // that holds one value, or steps once (at boot, say) and then holds, is a limit,
+    // calibration value or unused slot, not a temperature: on an M2 Pro `Tf06` reads a
+    // constant 119 °C, and after a restart it can settle at another constant such as 98 °C.
+    // So a key is trusted only while its recent readings show at least
+    // `minimumDistinctReadings` different values.
+    static let historyLength = 30
+    static let minimumDistinctReadings = 3
+    private var history: [String: [Double]] = [:]
 
-    /// Real sensors plus virtual "hottest" sensors, sorted for display.
+    /// Real sensors plus virtual ones (CPU, hottest CPU/GPU/overall), sorted for display.
     ///
     /// Call it regularly (the app and helper do, every 1-2 s): reliability is learned over
     /// time. Right after startup every real sensor is still "unreliable" until its value
-    /// first moves, which normally takes a few seconds.
+    /// has moved a couple of times, which normally takes a few seconds.
     public func sensors() -> [Sensor] {
         var out: [Sensor] = []
         for key in temperatureKeys() {
@@ -52,7 +55,7 @@ public final class SensorReader {
                               isReliable: noteReading(key, c) && believable))
         }
         // Aggregates only use sensors we trust.
-        out += SensorCatalog.virtualSensors(from: out.filter(\.isReliable))
+        out += SensorCatalog.virtualSensors(from: out.filter(\.isReliable), powerWatts: systemPowerWatts())
         return SensorCatalog.sorted(out)
     }
 
@@ -65,13 +68,21 @@ public final class SensorReader {
         return d
     }
 
-    /// Records a reading; returns true once the key's value has ever changed.
+    /// Records a reading; returns true while the key's recent readings keep moving.
     private func noteReading(_ key: String, _ c: Double) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        if changed.contains(key) { return true }
-        guard let first = firstValue[key] else { firstValue[key] = c; return false }
-        if c != first { changed.insert(key); return true }
-        return false
+        var h = history[key, default: []]
+        h.append(c)
+        if h.count > Self.historyLength { h.removeFirst(h.count - Self.historyLength) }
+        history[key] = h
+        return Set(h).count >= Self.minimumDistinctReadings
+    }
+
+    /// What the whole Mac draws, in watts, from the SMC (`PSTR`), if this Mac has it.
+    /// Used to lean the CPU temperature toward its hottest core under load.
+    public func systemPowerWatts() -> Double? {
+        guard let w = try? smc.readDouble("PSTR"), w.isFinite, w >= 0, w < 1000 else { return nil }
+        return w
     }
 
     /// Hottest trusted CPU/GPU reading, used by the helper's overheat failsafe.

@@ -14,13 +14,16 @@ public enum HelperProtocol {
     public static let legacyLabels = ["com.petrbytes.macfancontrol.helper"]
     /// Bump when the request/response format or helper behavior changes, so the
     /// app knows to reinstall the helper.
-    public static let version = "3"
+    public static let version = "4"
     public static let socketPath = "/var/run/\(label).sock"
     public static let installedBinaryPath = "/Library/PrivilegedHelperTools/\(label)"
     public static let installedPlistPath = "/Library/LaunchDaemons/\(label).plist"
     public static let heartbeatTimeout: TimeInterval = 15
-    /// Fans go back to auto if any CPU/GPU sensor reaches this (°C).
+    /// Every fan goes to full speed if a trusted CPU/GPU sensor stays at or above this (°C)
+    /// for `overheatTicks` watchdog ticks, and stays there until it is 10 °C cooler.
     public static let overheatCelsius: Double = 100
+    /// Watchdog ticks (2 s each) the overheat reading must hold before it trips.
+    public static let overheatTicks = 3
     /// Keep Awake with the lid closed: the helper turns system sleep off (`pmset disablesleep`)
     /// for this long after each `setLidAwake` request, so the app renews it more often (every
     /// 30 s). If the app quits, crashes or hangs, the Mac can sleep again within this time.

@@ -16,8 +16,8 @@ public struct Sensor: Identifiable, Hashable, Codable, Sendable {
     public var group: SensorGroup
     /// True for computed sensors such as "CPU (hottest)".
     public var isVirtual: Bool
-    /// False for keys that look like temperatures but aren't: their value has not changed
-    /// since we started reading, or it is outside any plausible range. Many Apple Silicon
+    /// False for keys that look like temperatures but aren't: their value has stopped
+    /// moving (see `SensorReader`), or it is outside any plausible range. Many Apple Silicon
     /// Macs expose fixed limits/constants under "T" keys (e.g. Tf06 = 119 °C on an M2 Pro).
     /// Unreliable sensors are shown, but never count toward the "hottest" values or the
     /// emergency / overheat checks.

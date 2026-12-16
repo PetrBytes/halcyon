@@ -13,6 +13,8 @@ final class HelperDaemon {
     private var targets: [Int: Double] = [:]
     private var lastContact = Date()
     private var overheatTripped = false
+    /// Watchdog ticks in a row with a CPU/GPU sensor at or above `overheatCelsius`.
+    private var overheatStreak = 0
     /// Keep Awake with the lid closed: system sleep is off while this is held.
     private var lidAwake = LidAwakeLease()
 
@@ -48,8 +50,9 @@ final class HelperDaemon {
             guard let fan = req.fan, let rpm = req.rpm, rpm.isFinite else {
                 return HelperResponse(ok: false, error: "setTarget needs fan and rpm")
             }
-            if overheatTripped {
-                return HelperResponse(ok: false, error: "Overheat protection is active; fans stay automatic until the Mac cools below \(Int(HelperProtocol.overheatCelsius - 10)) °C")
+            // Overheat: fans stay at full speed. A full-speed request is fine; anything lower waits.
+            if overheatTripped, rpm < maxRPM(fan) - 50 {
+                return HelperResponse(ok: false, error: overheatMessage)
             }
             do {
                 try controller.setManual(fan, rpm: rpm)
@@ -61,6 +64,9 @@ final class HelperDaemon {
             }
         case .setAuto:
             guard let fan = req.fan else { return HelperResponse(ok: false, error: "setAuto needs fan") }
+            if overheatTripped, targets[fan] != nil {
+                return HelperResponse(ok: false, error: overheatMessage)
+            }
             targets[fan] = nil
             do {
                 try controller.setAuto(fan)
@@ -82,6 +88,31 @@ final class HelperDaemon {
             let errs = controller.setAllAuto()
             return errs.isEmpty ? HelperResponse(ok: true, manualFans: [])
                                 : HelperResponse(ok: false, error: errs.map { "\($0)" }.joined(separator: "; "))
+        }
+    }
+
+    private var overheatMessage: String {
+        "Overheat protection: a chip passed \(Int(HelperProtocol.overheatCelsius)) °C, so the fans stay at full speed until it cools below \(Int(HelperProtocol.overheatCelsius - 10)) °C"
+    }
+
+    /// The fan's top speed from the SMC.
+    private func maxRPM(_ fan: Int) -> Double {
+        (try? smc.readDouble("F\(fan)Mx")) ?? .infinity
+    }
+
+    /// Overheat: every fan to full speed. Under manual control, so macOS can't slow them
+    /// while the chip is this hot. A fan that refuses goes back to automatic.
+    private func allFansToFullSpeed() {
+        for fan in controller.fans() {
+            let rpm = fan.maxRPM
+            do {
+                try controller.setManual(fan.id, rpm: rpm)
+                targets[fan.id] = rpm
+            } catch {
+                log("Fan \(fan.id) to full speed failed: \(error); leaving it automatic")
+                targets[fan.id] = nil
+                try? controller.setAuto(fan.id)
+            }
         }
     }
 
@@ -131,14 +162,13 @@ final class HelperDaemon {
 
         // Overheat failsafe: checked even when nothing is manual so the
         // "cooled down" condition can clear.
+        // It must hold for a few ticks, so one bad reading (right after boot, say) can't trip it.
         let hottest = sensors.hottestCPUorGPU() ?? 0
-        if !overheatTripped && hottest >= HelperProtocol.overheatCelsius {
+        overheatStreak = hottest >= HelperProtocol.overheatCelsius ? overheatStreak + 1 : 0
+        if !overheatTripped && overheatStreak >= HelperProtocol.overheatTicks {
             overheatTripped = true
-            if !targets.isEmpty {
-                log("Overheat (\(hottest) °C): returning all fans to automatic")
-                targets.removeAll()
-                controller.setAllAuto()
-            }
+            log("Overheat (\(hottest) °C): every fan to full speed")
+            allFansToFullSpeed()
         } else if overheatTripped && hottest < HelperProtocol.overheatCelsius - 10 {
             overheatTripped = false
             log("Cooled down (\(hottest) °C): manual control allowed again")

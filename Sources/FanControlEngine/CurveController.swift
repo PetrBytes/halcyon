@@ -52,6 +52,10 @@ public final class CurveController {
     /// True while the emergency override is active.
     public private(set) var emergencyActive = false
 
+    /// Once on, the emergency override stays on until every trusted sensor is this many
+    /// degrees below the emergency temperature, so fans don't flap around the threshold.
+    public static let emergencyClearMargin = 5.0
+
     /// Curve outputs below this count as 0 % (smoothing only approaches 0 asymptotically).
     public static let fanOffBelowPercent = 0.5
 
@@ -75,8 +79,10 @@ public final class CurveController {
         lastTick = now
 
         // Only trusted sensors may trigger the emergency override (nil = all of them).
+        let threshold = emergencyActive ? profile.emergencyTemperature - Self.emergencyClearMargin
+                                        : profile.emergencyTemperature
         emergencyActive = readings.contains { id, celsius in
-            celsius >= profile.emergencyTemperature && (emergencySensorIDs?.contains(id) ?? true)
+            celsius >= threshold && (emergencySensorIDs?.contains(id) ?? true)
         }
 
         // Evaluate each curve once, even if several fans use it.

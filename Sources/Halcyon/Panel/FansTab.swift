@@ -11,9 +11,8 @@ struct FansTab: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if model.emergencyActive {
-                PanelNotice(text: "Emergency: every controlled fan is at full speed.",
-                            symbol: "exclamationmark.triangle.fill", tint: Palette.critical)
+            if let notice = model.emergencyNotice {
+                PanelNotice(text: notice, symbol: "exclamationmark.triangle.fill", tint: Palette.critical)
             }
             if let error = model.lastError {
                 PanelNotice(text: error, symbol: "exclamationmark.circle", tint: Palette.warning)
@@ -73,7 +72,7 @@ struct TemperatureTiles: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            tile("cpu", "CPU", model.sensor(id: "virtual.cpu.max")?.celsius)
+            tile("cpu", "CPU", model.sensor(id: SensorCatalog.cpuSensorID)?.celsius)
             tile("rectangle.3.group", "GPU", model.sensor(id: "virtual.gpu.max")?.celsius)
             if includeHottest {
                 tile("flame", "Hottest", model.sensor(id: "virtual.all.max")?.celsius)

@@ -50,7 +50,7 @@ private struct FansWidgetView: View {
             }
             if context.isOn("temps") {
                 HStack(spacing: 6) {
-                    HUDStat("CPU", Format.temp(model.sensor(id: "virtual.cpu.max")?.celsius))
+                    HUDStat("CPU", Format.temp(model.sensor(id: SensorCatalog.cpuSensorID)?.celsius))
                     HUDStat("GPU", Format.temp(model.sensor(id: "virtual.gpu.max")?.celsius))
                 }
                 .padding(.top, 2)

@@ -91,15 +91,37 @@ public enum SensorCatalog {
         }
     }
 
-    /// Computed sensors that are handy for fan curves: hottest CPU, hottest GPU,
-    /// hottest overall. Ids are stable: "virtual.cpu.max" etc.
-    public static func virtualSensors(from real: [Sensor]) -> [Sensor] {
+    /// Id of the CPU temperature Halcyon shows and its default curve follows.
+    public static let cpuSensorID = "virtual.cpu"
+
+    /// How far the CPU temperature leans from the average toward the hottest core, 0...1,
+    /// for what the Mac draws: an idle Mac (5 W or less) shows the plain average, and
+    /// from 40 W up it shows the hottest core. Without a power reading it sits halfway.
+    public static func peakWeight(powerWatts: Double?) -> Double {
+        guard let w = powerWatts else { return 0.5 }
+        return min(max((w - 5) / 35, 0), 1)
+    }
+
+    /// Computed sensors that are handy for fan curves. Ids are stable:
+    /// - "virtual.cpu": the CPU temperature. The average of every trusted CPU sensor,
+    ///   pulled toward the hottest one as power draw rises (`peakWeight`). One odd key
+    ///   or one busy core can't swing it far while the Mac is idle.
+    /// - "virtual.cpu.max", "virtual.gpu.max", "virtual.all.max": the hottest of each.
+    public static func virtualSensors(from real: [Sensor], powerWatts: Double? = nil) -> [Sensor] {
         func hottest(_ id: String, _ name: String, _ group: SensorGroup, _ list: [Sensor]) -> Sensor? {
             guard let m = list.map(\.celsius).max() else { return nil }
             return Sensor(id: id, name: name, celsius: m, group: group, isVirtual: true)
         }
         let r = real.filter { !$0.isVirtual }
+        let cpu = r.filter { $0.group == .cpu }.map(\.celsius)
+        var weighted: Sensor?
+        if let peak = cpu.max() {
+            let average = cpu.reduce(0, +) / Double(cpu.count)
+            let celsius = average + (peak - average) * peakWeight(powerWatts: powerWatts)
+            weighted = Sensor(id: cpuSensorID, name: "CPU", celsius: celsius, group: .cpu, isVirtual: true)
+        }
         return [
+            weighted,
             hottest("virtual.cpu.max", "CPU (hottest)", .cpu, r.filter { $0.group == .cpu }),
             hottest("virtual.gpu.max", "GPU (hottest)", .gpu, r.filter { $0.group == .gpu }),
             hottest("virtual.all.max", "Hottest sensor", .other,

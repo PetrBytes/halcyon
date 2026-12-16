@@ -293,9 +293,8 @@ struct StatusBanners: View {
                     Button("Stop Boost") { model.toggleBoost() }.padding(.top, 10)
                 }
             }
-            if model.emergencyActive {
-                banner("A sensor reached the emergency temperature. All controlled fans are at full speed.",
-                       symbol: "exclamationmark.triangle.fill", color: Palette.critical)
+            if let notice = model.emergencyNotice {
+                banner(notice, symbol: "exclamationmark.triangle.fill", color: Palette.critical)
             }
             if model.isMock {
                 banner("Demo mode: these fans and sensors are simulated. Nothing on your Mac is changed.",
@@ -434,7 +433,7 @@ struct SidebarStatusCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                let cpu = model.sensor(id: "virtual.cpu.max")?.celsius
+                let cpu = model.sensor(id: SensorCatalog.cpuSensorID)?.celsius
                 Text(Format.temp(cpu))
                     .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(cpu.map(temperatureColor) ?? Color.secondary)
