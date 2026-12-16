@@ -119,7 +119,7 @@ final class FanControllerTests: XCTestCase {
         // Nothing has moved yet, so nothing is trusted and there is no aggregate.
         XCTAssertFalse(first.contains { $0.isReliable && !$0.isVirtual })
         XCTAssertNil(first.first { $0.id == "virtual.cpu.max" })
-        smc.set("Tp01", "flt ", 4, 61.5)
+        smc.set("Tp01", "flt ", 4, 62)   // was 61.5
         _ = r.sensors()
         // One step isn't enough: a limit key can step once at boot and then hold.
         XCTAssertNil(r.sensors().first { $0.id == "virtual.cpu.max" })
