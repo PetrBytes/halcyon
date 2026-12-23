@@ -1,0 +1,300 @@
+2026-12-23 13:18:58.990 appintentsmetadataprocessor[3540:14672] Extracted no relevant App Intents symbols, skipping writing output
+
+79%: Link FanControlEngine_Module.o (x86_64)
+79%: Link FanControlEngine_Module.o (arm64)
+79%: Link FanControlCore_Module.o (x86_64)
+79%: Create universal binary FanControlEngine_Module.o
+80%: Link FanControlCore_Module.o (arm64)
+80%: Create universal binary FanControlCore_Module.o
+80%: Planning Swift module FanControlHelper (x86_64)
+80%: Planning Swift module FanControlHelper (arm64)
+80%: Compiling HelperDaemon.swift, main.swift
+80%: Compile 2 Swift source files (x86_64)
+80%: Compiling HelperDaemon.swift, main.swift
+80%: Discovering Swift tasks after 'Compiling GlobalHotKey.swift, HUDController.swift, HUDParts.swift, HUDStore.swift, HUDStyle.swift, IconBitmap.swift, Palette.swift, Widget.swift'
+80%: Compile 2 Swift source files (arm64)
+80%: Unblock downstream dependents of HUDKit_Module (arm64)
+80%: Discovering Swift tasks after 'Compiling HelperDaemon.swift, main.swift'
+80%: Unblock downstream dependents of halcyon-helper (x86_64)
+80%: Copy HUDKit.swiftmodule (arm64)
+80%: Copy FanControlHelper.swiftmodule (x86_64)
+80%: Copy FanControlHelper.swiftdoc (x86_64)
+80%: Copy FanControlHelper.abi.json (x86_64)
+80%: Copy FanControlHelper.swiftsourceinfo (x86_64)
+80%: Copy HUDKit.swiftdoc (arm64)
+80%: Copy HUDKit.abi.json (arm64)
+80%: Copy HUDKit.swiftsourceinfo (arm64)
+80%: Compile halcyon-helper (x86_64)
+80%: Compile halcyon-helper (arm64)
+80%: Extract app intents metadata
+2026-12-23 13:19:02.339 appintentsmetadataprocessor[3561:14810] Starting appintentsmetadataprocessor export
+2026-12-23 13:19:02.349 appintentsmetadataprocessor[3561:14810] Extracted no relevant App Intents symbols, skipping writing output
+
+80%: Extract app intents metadata
+2026-12-23 13:19:02.366 appintentsmetadataprocessor[3562:14816] Starting appintentsmetadataprocessor export
+2026-12-23 13:19:02.376 appintentsmetadataprocessor[3562:14816] Extracted no relevant App Intents symbols, skipping writing output
+
+83%: Planning Swift module HalcyonLink (x86_64)
+83%: Planning Swift module HalcyonLink (arm64)
+83%: Discovering Swift tasks after 'Compiling HelperDaemon.swift, main.swift'
+83%: Unblock downstream dependents of halcyon-helper (arm64)
+83%: Compile HalcyonLink_Module (x86_64)
+83%: Copy FanControlHelper.swiftmodule (arm64)
+83%: Copy FanControlHelper.swiftdoc (arm64)
+83%: Copy FanControlHelper.abi.json (arm64)
+83%: Copy FanControlHelper.swiftsourceinfo (arm64)
+83%: Compiling Clang module dnssd
+83%: Compiling Clang module LocalAuthentication
+84%: Compiling Clang module Network
+84%: Compiling FramedConnection.swift, LinkCrypto.swift, LinkDiscovery.swift, LinkKeyStore.swift, LinkMessages.swift, LinkSession.swift
+84%: Compile HalcyonLink_Module (arm64)
+84%: Compiling Clang module LocalAuthentication
+84%: Compile 6 Swift source files (x86_64)
+84%: Compiling Clang module dnssd
+84%: Compiling Clang module Network
+84%: Compiling FramedConnection.swift, LinkCrypto.swift, LinkDiscovery.swift, LinkKeyStore.swift, LinkMessages.swift, LinkSession.swift
+84%: Compile 6 Swift source files (arm64)
+85%: Discovering Swift tasks after 'Compiling GlobalHotKey.swift, HUDController.swift, HUDParts.swift, HUDStore.swift, HUDStyle.swift, IconBitmap.swift, Palette.swift, Widget.swift'
+85%: Unblock downstream dependents of HUDKit_Module (x86_64)
+85%: Merge Objective-C generated interface headers
+85%: Copy HUDKit.swiftmodule (x86_64)
+85%: Copy HUDKit.swiftdoc (x86_64)
+85%: Copy HUDKit.abi.json (x86_64)
+85%: Copy HUDKit.swiftsourceinfo (x86_64)
+85%: Register execution policy exception for HalcyonAudio_Module.o
+85%: Planning Swift module Integrations (arm64)
+86%: Planning Swift module Integrations (x86_64)
+86%: Compiling Clang module ScriptingBridge
+86%: Compiling Clang module SQLite3
+86%: Compiling Clang module ScriptingBridge
+86%: Compiling Clang module SQLite3
+86%: Compiling ClaudeMonitor.swift, ClaudePricing.swift, ClaudeRemoteUsage.swift, ClaudeStatusHook.swift, ClaudeUsageLedger.swift, ClaudeUsageModels.swift, ClaudeWidget.swift, DevTasksMonitor.swift, DevTasksWidget.swift, DiscordMonitor.swift, DiscordNotifications.swift, DiscordWidget.swift, DownloadsMonitor.swift, DownloadsWidget.swift, IntegrationWidgets.swift, SpotifyMonitor.swift, SpotifyScripting.swift, SpotifyWidget.swift, ByteScan.swift, FSEventsWatcher.swift, IntegrationFormat.swift
+86%: Compile 21 Swift source files (x86_64)
+capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure
+/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:69:72: warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure
+                MainActor.assumeIsolated { LinkDiscovery.shared.update(list) }
+                                                                       ^
+/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:12:19: note: consider making struct 'Found' conform to the 'Sendable' protocol
+    public struct Found: Identifiable, Hashable {
+                  ^
+                                               , Sendable
+
+86%: Compiling ClaudeMonitor.swift, ClaudePricing.swift, ClaudeRemoteUsage.swift, ClaudeStatusHook.swift, ClaudeUsageLedger.swift, ClaudeUsageModels.swift, ClaudeWidget.swift, DevTasksMonitor.swift, DevTasksWidget.swift, DiscordMonitor.swift, DiscordNotifications.swift, DiscordWidget.swift, DownloadsMonitor.swift, DownloadsWidget.swift, IntegrationWidgets.swift, SpotifyMonitor.swift, SpotifyScripting.swift, SpotifyWidget.swift, ByteScan.swift, FSEventsWatcher.swift, IntegrationFormat.swift
+86%: Discovering Swift tasks after 'Compiling FramedConnection.swift, LinkCrypto.swift, LinkDiscovery.swift, LinkKeyStore.swift, LinkMessages.swift, LinkSession.swift'
+86%: Compile 21 Swift source files (arm64)
+capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure
+/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:69:72: warning: capture of 'list' with non-Sendable type '[LinkDiscovery.Found]' in a '@Sendable' closure
+                MainActor.assumeIsolated { LinkDiscovery.shared.update(list) }
+                                                                       ^
+/Users/runner/work/halcyon/halcyon/Sources/HalcyonLink/LinkDiscovery.swift:12:19: note: consider making struct 'Found' conform to the 'Sendable' protocol
+    public struct Found: Identifiable, Hashable {
+                  ^
+                                               , Sendable
+
+86%: Unblock downstream dependents of HalcyonLink_Module (x86_64)
+86%: Discovering Swift tasks after 'Compiling FramedConnection.swift, LinkCrypto.swift, LinkDiscovery.swift, LinkKeyStore.swift, LinkMessages.swift, LinkSession.swift'
+86%: Unblock downstream dependents of HalcyonLink_Module (arm64)
+86%: Copy HalcyonLink.swiftmodule (x86_64)
+86%: Merge Objective-C generated interface headers
+86%: Copy HalcyonLink.swiftdoc (x86_64)
+86%: Copy HalcyonLink.abi.json (x86_64)
+86%: Copy HalcyonLink.swiftmodule (arm64)
+86%: Copy HalcyonLink.swiftdoc (arm64)
+86%: Copy HalcyonLink.abi.json (arm64)
+86%: Copy HalcyonLink.swiftsourceinfo (x86_64)
+86%: Copy HalcyonLink.swiftsourceinfo (arm64)
+86%: Compile Integrations_Module (x86_64)
+86%: Compile Integrations_Module (arm64)
+86%: Link HUDKit_Module.o (x86_64)
+86%: Link HUDKit_Module.o (arm64)
+89%: Create universal binary HUDKit_Module.o
+89%: Extract app intents metadata
+2026-12-23 13:19:15.093 appintentsmetadataprocessor[3823:15652] Starting appintentsmetadataprocessor export
+2026-12-23 13:19:15.103 appintentsmetadataprocessor[3823:15652] Extracted no relevant App Intents symbols, skipping writing output
+
+89%: Register execution policy exception for HUDKit_Module.o
+89%: Register execution policy exception for FanControlEngine_Module.o
+89%: Register execution policy exception for FanControlCore_Module.o
+89%: Register execution policy exception for CSMART_Module.o
+89%: Link halcyon-helper (x86_64)
+90%: Link halcyon-helper (arm64)
+91%: Create universal binary halcyon-helper
+91%: Generate halcyon-helper.dSYM for halcyon-helper
+91%: Link SystemMetrics_Module.o (x86_64)
+91%: Link SystemMetrics_Module.o (arm64)
+91%: Create universal binary SystemMetrics_Module.o
+91%: Extract app intents metadata
+2026-12-23 13:19:15.711 appintentsmetadataprocessor[3877:15774] Starting appintentsmetadataprocessor export
+2026-12-23 13:19:15.719 appintentsmetadataprocessor[3877:15774] Extracted no relevant App Intents symbols, skipping writing output
+
+91%: Register execution policy exception for halcyon-helper
+91%: Register execution policy exception for SystemMetrics_Module.o
+91%: Link HalcyonLink_Module.o (x86_64)
+91%: Link HalcyonLink_Module.o (arm64)
+92%: Create universal binary HalcyonLink_Module.o
+92%: Extract app intents metadata
+2026-12-23 13:19:15.858 appintentsmetadataprocessor[3884:15795] Starting appintentsmetadataprocessor export
+2026-12-23 13:19:15.868 appintentsmetadataprocessor[3884:15795] Extracted no relevant App Intents symbols, skipping writing output
+
+92%: Register execution policy exception for HalcyonLink_Module.o
+93%: Discovering Swift tasks after 'Compiling ClaudeMonitor.swift, ClaudePricing.swift, ClaudeRemoteUsage.swift, ClaudeStatusHook.swift, ClaudeUsageLedger.swift, ClaudeUsageModels.swift, ClaudeWidget.swift, DevTasksMonitor.swift, DevTasksWidget.swift, DiscordMonitor.swift, DiscordNotifications.swift, DiscordWidget.swift, DownloadsMonitor.swift, DownloadsWidget.swift, IntegrationWidgets.swift, SpotifyMonitor.swift, SpotifyScripting.swift, SpotifyWidget.swift, ByteScan.swift, FSEventsWatcher.swift, IntegrationFormat.swift'
+93%: Unblock downstream dependents of Integrations_Module (x86_64)
+93%: Copy Integrations.swiftmodule (x86_64)
+93%: Copy Integrations.swiftdoc (x86_64)
+93%: Copy Integrations.abi.json (x86_64)
+93%: Copy Integrations.swiftsourceinfo (x86_64)
+94%: Discovering Swift tasks after 'Compiling ClaudeMonitor.swift, ClaudePricing.swift, ClaudeRemoteUsage.swift, ClaudeStatusHook.swift, ClaudeUsageLedger.swift, ClaudeUsageModels.swift, ClaudeWidget.swift, DevTasksMonitor.swift, DevTasksWidget.swift, DiscordMonitor.swift, DiscordNotifications.swift, DiscordWidget.swift, DownloadsMonitor.swift, DownloadsWidget.swift, IntegrationWidgets.swift, SpotifyMonitor.swift, SpotifyScripting.swift, SpotifyWidget.swift, ByteScan.swift, FSEventsWatcher.swift, IntegrationFormat.swift'
+94%: Unblock downstream dependents of Integrations_Module (arm64)
+94%: Merge Objective-C generated interface headers
+94%: Copy Integrations.swiftmodule (arm64)
+94%: Copy Integrations.swiftdoc (arm64)
+94%: Copy Integrations.abi.json (arm64)
+94%: Copy Integrations.swiftsourceinfo (arm64)
+94%: Link Integrations_Module.o (arm64)
+94%: Link Integrations_Module.o (x86_64)
+94%: Planning Swift module Halcyon (x86_64)
+94%: Planning Swift module Halcyon (arm64)
+96%: Create universal binary Integrations_Module.o
+96%: Extract app intents metadata
+2026-12-23 13:19:29.653 appintentsmetadataprocessor[4083:16519] Starting appintentsmetadataprocessor export
+2026-12-23 13:19:29.683 appintentsmetadataprocessor[4083:16519] Extracted no relevant App Intents symbols, skipping writing output
+
+96%: Register execution policy exception for Integrations_Module.o
+96%: Compiling Clang module _LocationEssentials
+96%: Compiling Clang module ServiceManagement
+96%: Compiling Clang module UserNotifications
+96%: Compiling Clang module _LocationEssentials
+95%: Compiling Clang module CoreLocation
+95%: Compiling Clang module UserNotifications
+95%: Compiling Clang module ServiceManagement
+95%: Compiling Clang module CoreLocation
+95%: Compiling Clang module EventKit
+96%: Compile Halcyon (x86_64)
+96%: Compile Halcyon (arm64)
+96%: Compiling Clang module EventKit
+96%: Compiling ActivityView.swift, AppModel.swift, ClipboardHistory.swift, ClipboardPanel.swift, ClipboardViews.swift, DebugHooks.swift, FocusTimer.swift, HalcyonApp.swift, KeepAwake.swift, KeepAwakeViews.swift, LaunchAtLogin.swift, LegacyMigration.swift, Charts.swift, ClaudeRemoteBridge.swift, LinkFormat.swift, PCLinkPane.swift, PairingView.swift, RemotePCWindow.swift, PCSessionController.swift, PCSessionSettings.swift, PCSessionTiles.swift, PCSessionView.swift, SessionChart.swift, SessionCustomizePanel.swift, SessionPages.swift, SessionPower.swift, SessionSidebar.swift, WindowRouter.swift, MixerControls.swift, MixerPanel.swift, CalendarWidget.swift, DiskWidget.swift, DisplaysWidget.swift, FansWidget.swift, HUDSetup.swift, MailWidget.swift, NetworkPowerWidgets.swift, StickyNoteWidget.swift, SystemWidgets.swift, WidgetsSettingsPane.swift, DisksTab.swift, FansTab.swift, MenuBarPanel.swift, PanelKit.swift, StatusItemController.swift, SystemTab.swift, AskEngine.swift, FloatingPanel.swift, ProcessRunner.swift, QuickMenu.swift, QuickMenuViews.swift, WarpVPN.swift, ServiceFactory.swift, Panes.swift, SettingsKit.swift, TemperatureAlerts.swift, UIDump.swift, Updater.swift, Appearance.swift, Brand.swift, BrandGlyph.swift, CurveEditorView.swift, CurvesView.swift, FansView.swift, Formatting.swift, MainWindow.swift, SensorsView.swift, Theme.swift
+96%: Compile 68 Swift source files (arm64)
+96%: Compiling ActivityView.swift, AppModel.swift, ClipboardHistory.swift, ClipboardPanel.swift, ClipboardViews.swift, DebugHooks.swift, FocusTimer.swift, HalcyonApp.swift, KeepAwake.swift, KeepAwakeViews.swift, LaunchAtLogin.swift, LegacyMigration.swift, Charts.swift, ClaudeRemoteBridge.swift, LinkFormat.swift, PCLinkPane.swift, PairingView.swift, RemotePCWindow.swift, PCSessionController.swift, PCSessionSettings.swift, PCSessionTiles.swift, PCSessionView.swift, SessionChart.swift, SessionCustomizePanel.swift, SessionPages.swift, SessionPower.swift, SessionSidebar.swift, WindowRouter.swift, MixerControls.swift, MixerPanel.swift, CalendarWidget.swift, DiskWidget.swift, DisplaysWidget.swift, FansWidget.swift, HUDSetup.swift, MailWidget.swift, NetworkPowerWidgets.swift, StickyNoteWidget.swift, SystemWidgets.swift, WidgetsSettingsPane.swift, DisksTab.swift, FansTab.swift, MenuBarPanel.swift, PanelKit.swift, StatusItemController.swift, SystemTab.swift, AskEngine.swift, FloatingPanel.swift, ProcessRunner.swift, QuickMenu.swift, QuickMenuViews.swift, WarpVPN.swift, ServiceFactory.swift, Panes.swift, SettingsKit.swift, TemperatureAlerts.swift, UIDump.swift, Updater.swift, Appearance.swift, Brand.swift, BrandGlyph.swift, CurveEditorView.swift, CurvesView.swift, FansView.swift, Formatting.swift, MainWindow.swift, SensorsView.swift, Theme.swift
+96%: Compile 68 Swift source files (x86_64)
+conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+'authorized' was deprecated in macOS 14.0: Check for full access or write only access
+conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Clipboard/ClipboardPanel.swift:120:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+            MainActor.assumeIsolated { ClipboardPanel.shared.handle(event) ? nil : event }
+                      ^
+note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+@_nonSendable(_assumed)
+^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionController.swift:59:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+            MainActor.assumeIsolated {
+                      ^
+note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+@_nonSendable(_assumed)
+^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionTiles.swift:78:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+    var link: LinkSession { .shared }
+                             ^
+HalcyonLink.LinkSession.shared:2:29: note: class property declared here
+@MainActor public class let shared: HalcyonLink.LinkSession}
+                            ^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/SessionPages.swift:44:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+    var link: LinkSession { .shared }
+                             ^
+HalcyonLink.LinkSession.shared:2:29: note: class property declared here
+@MainActor public class let shared: HalcyonLink.LinkSession}
+                            ^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Overlay/CalendarWidget.swift:34:27: warning: 'authorized' was deprecated in macOS 14.0: Check for full access or write only access
+        return status == .authorized
+                          ^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/QuickMenu/QuickMenu.swift:171:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+            MainActor.assumeIsolated {
+                      ^
+note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+@_nonSendable(_assumed)
+^
+
+97%: Discovering Swift tasks after 'Compiling ActivityView.swift, AppModel.swift, ClipboardHistory.swift, ClipboardPanel.swift, ClipboardViews.swift, DebugHooks.swift, FocusTimer.swift, HalcyonApp.swift, KeepAwake.swift, KeepAwakeViews.swift, LaunchAtLogin.swift, LegacyMigration.swift, Charts.swift, ClaudeRemoteBridge.swift, LinkFormat.swift, PCLinkPane.swift, PairingView.swift, RemotePCWindow.swift, PCSessionController.swift, PCSessionSettings.swift, PCSessionTiles.swift, PCSessionView.swift, SessionChart.swift, SessionCustomizePanel.swift, SessionPages.swift, SessionPower.swift, SessionSidebar.swift, WindowRouter.swift, MixerControls.swift, MixerPanel.swift, CalendarWidget.swift, DiskWidget.swift, DisplaysWidget.swift, FansWidget.swift, HUDSetup.swift, MailWidget.swift, NetworkPowerWidgets.swift, StickyNoteWidget.swift, SystemWidgets.swift, WidgetsSettingsPane.swift, DisksTab.swift, FansTab.swift, MenuBarPanel.swift, PanelKit.swift, StatusItemController.swift, SystemTab.swift, AskEngine.swift, FloatingPanel.swift, ProcessRunner.swift, QuickMenu.swift, QuickMenuViews.swift, WarpVPN.swift, ServiceFactory.swift, Panes.swift, SettingsKit.swift, TemperatureAlerts.swift, UIDump.swift, Updater.swift, Appearance.swift, Brand.swift, BrandGlyph.swift, CurveEditorView.swift, CurvesView.swift, FansView.swift, Formatting.swift, MainWindow.swift, SensorsView.swift, Theme.swift'
+97%: Unblock downstream dependents of Halcyon (arm64)
+97%: Link Halcyon (arm64)
+97%: Copy Halcyon.swiftmodule (arm64)
+97%: Copy Halcyon.swiftdoc (arm64)
+97%: Copy Halcyon.abi.json (arm64)
+97%: Copy Halcyon.swiftsourceinfo (arm64)
+conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+'authorized' was deprecated in macOS 14.0: Check for full access or write only access
+conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Clipboard/ClipboardPanel.swift:120:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+            MainActor.assumeIsolated { ClipboardPanel.shared.handle(event) ? nil : event }
+                      ^
+note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+@_nonSendable(_assumed)
+^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionController.swift:59:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+            MainActor.assumeIsolated {
+                      ^
+note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+@_nonSendable(_assumed)
+^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/PCSessionTiles.swift:78:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+    var link: LinkSession { .shared }
+                             ^
+HalcyonLink.LinkSession.shared:2:29: note: class property declared here
+@MainActor public class let shared: HalcyonLink.LinkSession}
+                            ^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Link/Session/SessionPages.swift:44:30: warning: main actor-isolated class property 'shared' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+    var link: LinkSession { .shared }
+                             ^
+HalcyonLink.LinkSession.shared:2:29: note: class property declared here
+@MainActor public class let shared: HalcyonLink.LinkSession}
+                            ^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/Overlay/CalendarWidget.swift:34:27: warning: 'authorized' was deprecated in macOS 14.0: Check for full access or write only access
+        return status == .authorized
+                          ^
+/Users/runner/work/halcyon/halcyon/Sources/Halcyon/QuickMenu/QuickMenu.swift:171:23: warning: conformance of 'NSEvent' to 'Sendable' is unavailable; this is an error in the Swift 6 language mode
+            MainActor.assumeIsolated {
+                      ^
+note: conformance of 'NSEvent' to 'Sendable' has been explicitly marked unavailable here
+@_nonSendable(_assumed)
+^
+
+98%: Discovering Swift tasks after 'Compiling ActivityView.swift, AppModel.swift, ClipboardHistory.swift, ClipboardPanel.swift, ClipboardViews.swift, DebugHooks.swift, FocusTimer.swift, HalcyonApp.swift, KeepAwake.swift, KeepAwakeViews.swift, LaunchAtLogin.swift, LegacyMigration.swift, Charts.swift, ClaudeRemoteBridge.swift, LinkFormat.swift, PCLinkPane.swift, PairingView.swift, RemotePCWindow.swift, PCSessionController.swift, PCSessionSettings.swift, PCSessionTiles.swift, PCSessionView.swift, SessionChart.swift, SessionCustomizePanel.swift, SessionPages.swift, SessionPower.swift, SessionSidebar.swift, WindowRouter.swift, MixerControls.swift, MixerPanel.swift, CalendarWidget.swift, DiskWidget.swift, DisplaysWidget.swift, FansWidget.swift, HUDSetup.swift, MailWidget.swift, NetworkPowerWidgets.swift, StickyNoteWidget.swift, SystemWidgets.swift, WidgetsSettingsPane.swift, DisksTab.swift, FansTab.swift, MenuBarPanel.swift, PanelKit.swift, StatusItemController.swift, SystemTab.swift, AskEngine.swift, FloatingPanel.swift, ProcessRunner.swift, QuickMenu.swift, QuickMenuViews.swift, WarpVPN.swift, ServiceFactory.swift, Panes.swift, SettingsKit.swift, TemperatureAlerts.swift, UIDump.swift, Updater.swift, Appearance.swift, Brand.swift, BrandGlyph.swift, CurveEditorView.swift, CurvesView.swift, FansView.swift, Formatting.swift, MainWindow.swift, SensorsView.swift, Theme.swift'
+98%: Unblock downstream dependents of Halcyon (x86_64)
+98%: Link Halcyon (x86_64)
+98%: Copy Halcyon.swiftmodule (x86_64)
+98%: Copy Halcyon.swiftdoc (x86_64)
+98%: Copy Halcyon.abi.json (x86_64)
+98%: Copy Halcyon.swiftsourceinfo (x86_64)
+99%: Create universal binary Halcyon
+99%: Generate Halcyon.dSYM for Halcyon
+99%: Register execution policy exception for Halcyon
+100%: Build succeeded
+Build complete!
+Architectures in the fat file: /Users/runner/work/halcyon/halcyon/.build/apple/Products/Release/Halcyon are: x86_64 arm64 
+Architectures in the fat file: /Users/runner/work/halcyon/halcyon/.build/apple/Products/Release/halcyon-helper are: x86_64 arm64 
+==> Assembling Halcyon.app
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app/Contents/Info.plist: OK
+==> Stripping debug symbols
+==> Signing
+Signing with the Halcyon certificate (3A1B9C2BA5E1D9E4855EB7A1D43BC806CE05FEF5)
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app/Contents/Resources/halcyon-helper: replacing existing signature
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app: replacing existing signature
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app: valid on disk
+/Users/runner/work/halcyon/halcyon/build/Halcyon.app: satisfies its Designated Requirement
+Designated requirement:
+  identifier "com.petrbytes.halcyon" and certificate root = H"3a1b9c2ba5e1d9e4855eb7a1d43bc806ce05fef5"
+Identifier=com.petrbytes.halcyon
+Authority=Halcyon Code Signing
+Certificate matches the Halcyon one
+==> Packaging
+created: /Users/runner/work/halcyon/halcyon/dist/Halcyon-0.3.0.dmg
+==> Done
+total 23176
+-rw-r--r--@ 1 runner  staff   6.0M Dec 23 13:21 Halcyon-0.3.0.dmg
+-rw-r--r--  1 runner  staff   5.4M Dec 23 13:20 Halcyon-0.3.0.zip
+-rw-r--r--  1 runner  staff   168B Dec 23 13:21 SHA256SUMS.txt
