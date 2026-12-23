@@ -62,7 +62,7 @@ struct SensorsView: View {
             }
             Section {
                 Toggle("Show ignored sensors (\(ignoredCount))", isOn: $showIgnored)
-                Text("Ignored sensors are SMC keys that never change (fixed limits, not temperatures) or that read colder than a running chip can be. Idle performance cores on Apple Silicon report placeholder values around 5-8 °C and come back as soon as they're busy. Ignored readings are never used for the \"hottest\" values or the emergency check.")
+                Text("Ignored sensors are SMC keys that have stopped moving (fixed limits, not temperatures; some step once at startup and then hold) or that read colder than a running chip can be. Idle performance cores on Apple Silicon report placeholder values around 5-8 °C and come back as soon as they're busy. Ignored readings are never used for the \"hottest\" values or the emergency check.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

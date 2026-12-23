@@ -37,6 +37,20 @@ final class SensorCatalogTests: XCTestCase {
         XCTAssertEqual(v.first { $0.id == "virtual.cpu.max" }?.celsius, 70)
         XCTAssertEqual(v.first { $0.id == "virtual.all.max" }?.celsius, 70)
         XCTAssertNil(v.first { $0.id == "virtual.gpu.max" })
+        XCTAssertEqual(v.first { $0.id == SensorCatalog.cpuSensorID }?.celsius, 65)  // no power: halfway
+    }
+
+    func testCPUTemperatureLeansToPeakWithPower() {
+        let s = [Sensor(id: "Tp01", name: "a", celsius: 40, group: .cpu),
+                 Sensor(id: "Tp02", name: "b", celsius: 40, group: .cpu),
+                 Sensor(id: "Tp03", name: "c", celsius: 40, group: .cpu),
+                 Sensor(id: "Tp04", name: "d", celsius: 100, group: .cpu)]
+        func cpu(_ watts: Double) -> Double? {
+            SensorCatalog.virtualSensors(from: s, powerWatts: watts).first { $0.id == SensorCatalog.cpuSensorID }?.celsius
+        }
+        XCTAssertEqual(cpu(3), 55)            // idle: the average
+        XCTAssertEqual(cpu(40), 100)          // heavy load: the hottest core
+        XCTAssertEqual(cpu(22.5) ?? 0, 77.5, accuracy: 0.001)
     }
 
     func testMockService() throws {

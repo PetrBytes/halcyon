@@ -168,8 +168,8 @@ Changing fan speeds is low risk when done sensibly, but it is not risk free.
 - **Never leave a fixed low speed running under heavy load** (games, video
   export, compiling).
 - **The helper fails safe.** If the app quits, crashes or hangs for 15 seconds,
-  if the helper is stopped, or if a CPU/GPU sensor passes 100 °C, every fan goes
-  back to automatic control. Fan targets are clamped to each fan's own min/max RPM.
+  or if the helper is stopped, every fan goes back to automatic control. If a
+  CPU/GPU sensor stays above 100 °C, every fan runs at full speed until it cools. Fan targets are clamped to each fan's own min/max RPM.
 - If you ever see fans stuck at an odd speed, reopen the app and set every fan
   to **Auto**, or restart the Mac.
 - Fanless Macs (MacBook Air with Apple Silicon) have nothing to control; the

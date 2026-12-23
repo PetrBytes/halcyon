@@ -58,16 +58,18 @@ final class AppModel: ObservableObject {
         self.uninstallHelper = uninstallHelper
         self.store = store
         do {
-            library = try store.load() ?? ProfileLibrary.makeDefault(sensorIDs: ["virtual.cpu.max"])
+            library = try store.load() ?? ProfileLibrary.makeDefault(sensorIDs: [SensorCatalog.cpuSensorID])
         } catch {
-            library = ProfileLibrary.makeDefault(sensorIDs: ["virtual.cpu.max"])
+            library = ProfileLibrary.makeDefault(sensorIDs: [SensorCatalog.cpuSensorID])
             lastError = "Could not read saved profiles (\(error.localizedDescription)). Starting with defaults."
         }
-        if library.profiles.isEmpty { library = ProfileLibrary.makeDefault(sensorIDs: ["virtual.cpu.max"]) }
+        if library.profiles.isEmpty { library = ProfileLibrary.makeDefault(sensorIDs: [SensorCatalog.cpuSensorID]) }
+        let migrated = Self.migrateToWeightedCPU(&library)
         if library.activeProfile?.id != library.activeProfileID {
             library.activeProfileID = library.profiles.first?.id
         }
         if let startupMessage { lastError = startupMessage }
+        if migrated { scheduleSave() }
     }
 
     // MARK: - Control loop
@@ -124,10 +126,13 @@ final class AppModel: ObservableObject {
         }
         var readings: [String: Double] = [:]
         readings.reserveCapacity(newSensors.count)
+        // The emergency check follows the CPU temperature, not single cores: a core can spike
+        // past the limit for a moment, and the helper's own overheat backstop (100 °C held for
+        // a few seconds) covers a core that really runs away.
         var trusted = Set<String>()
         for s in newSensors {
             readings[s.id] = s.celsius
-            if s.isReliable { trusted.insert(s.id) }
+            if s.isReliable, Self.countsForEmergency(s) { trusted.insert(s.id) }
         }
         let inputs = newFans.map { FanInput(key: String($0.id), minRPM: $0.minRPM, maxRPM: $0.maxRPM) }
         var commands = controller.tick(profile: profile, readings: readings, fans: inputs,
@@ -176,6 +181,42 @@ final class AppModel: ObservableObject {
         }
     }
 
+    nonisolated static func countsForEmergency(_ s: Sensor) -> Bool {
+        if s.id == SensorCatalog.cpuSensorID { return true }
+        if s.id == "virtual.all.max" { return false }
+        return s.group != .cpu
+    }
+
+    /// Curves made before v0.3.1 followed the hottest CPU key, which one odd SMC key could
+    /// hold at 98 °C on its own. Once, move them to the weighted CPU temperature.
+    private static let migratedCPUKey = "migratedToWeightedCPU"
+    private static func migrateToWeightedCPU(_ library: inout ProfileLibrary) -> Bool {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: migratedCPUKey) else { return false }
+        defaults.set(true, forKey: migratedCPUKey)
+        for p in library.profiles.indices {
+            for c in library.profiles[p].curves.indices {
+                library.profiles[p].curves[c].sensorIDs = library.profiles[p].curves[c].sensorIDs
+                    .map { $0 == "virtual.cpu.max" ? SensorCatalog.cpuSensorID : $0 }
+            }
+        }
+        return true
+    }
+
+    /// What the emergency banner says, matched to what the fans are really doing.
+    var emergencyNotice: String? {
+        guard emergencyActive else { return nil }
+        let hot = sensors.filter { $0.isReliable && Self.countsForEmergency($0) }.max { $0.celsius < $1.celsius }
+        let what = hot.map { "\($0.name) is at \(Format.temp($0.celsius))" } ?? "A sensor reached the emergency temperature"
+        let manual = fans.filter(\.isManual)
+        if manual.isEmpty {
+            return "\(what). Halcyon isn't controlling any fan, so macOS is cooling the Mac."
+        }
+        let atFull = manual.allSatisfy { ($0.targetRPM ?? $0.currentRPM) >= $0.maxRPM - 100 }
+        return atFull ? "\(what). The fans Halcyon controls are at full speed."
+                      : "\(what). Moving the fans Halcyon controls to full speed."
+    }
+
     // MARK: - Publishing (kept cheap: SwiftUI re-renders every observer on each change)
 
     /// True while the main window or the menu bar popover is on screen. When nothing is
@@ -205,7 +246,7 @@ final class AppModel: ObservableObject {
 
     private func publish(sensors newSensors: [Sensor], fans newFans: [Fan], percents: [Int: Double], force: Bool = false) {
         latestSensors = newSensors; latestFans = newFans; latestPercents = percents
-        let headline = newSensors.first { $0.id == "virtual.cpu.max" }?.celsius
+        let headline = newSensors.first { $0.id == SensorCatalog.cpuSensorID }?.celsius
             ?? newSensors.first { $0.id == "virtual.all.max" }?.celsius
         menuBar.update(temperature: headline, rpm: newFans.first?.currentRPM)
         guard uiVisible || force else { return }
@@ -293,7 +334,7 @@ final class AppModel: ObservableObject {
     }
 
     func addProfile() {
-        let p = Profile.makeDefault(name: uniqueProfileName("New profile"), sensorIDs: ["virtual.cpu.max"])
+        let p = Profile.makeDefault(name: uniqueProfileName("New profile"), sensorIDs: [SensorCatalog.cpuSensorID])
         library.profiles.append(p)
         library.activeProfileID = p.id
     }
@@ -340,7 +381,7 @@ final class AppModel: ObservableObject {
     @discardableResult
     func addCurve() -> UUID {
         var c = FanCurve.defaultCurve(name: "Curve \(activeProfile.curves.count + 1)",
-                                      sensorIDs: ["virtual.cpu.max"])
+                                      sensorIDs: [SensorCatalog.cpuSensorID])
         c.id = UUID()
         activeProfile.curves.append(c)
         return c.id
